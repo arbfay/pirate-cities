@@ -2,10 +2,6 @@ import { h, svg, setText, setClass, fmtClock } from './dom.js';
 import { icon } from './icons.js';
 import { WEATHERS, QUALITIES } from './catalog.js';
 import { dayPhase } from './topbar.js';
-// perfguard is not in src/modules/registry.js (core, not ours to edit — see
-// docs/requests/perfguard.md). Importing it here is what starts hardware detection and the
-// runtime frame-time guard today; `attach()` is idempotent, so registering the module later
-// changes nothing.
 import { attach as attachPerfguard } from '../perfguard/index.js';
 
 /** Settings dropdown: time of day, weather, graphics quality, post effects, interface. */

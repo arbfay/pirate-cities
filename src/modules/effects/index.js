@@ -253,8 +253,8 @@ export function update(dt, elapsed) {
   // ---------- standing water (geometry pools in the camber + the shared drainage map) ----------
   {
     const rv = world.roads ? world.roads.version ?? 0 : -1;
-    // debounce: the demo city rebuilds roads dozens of times while it lays the grid
-    if (rv !== S.puddleVersion && S.time - (S.puddleBuiltAt ?? -9) > 1.2) {
+    // Build once for the completed grid on the first draw, then throttle live edits.
+    if (engine.renderEnabled && rv !== S.puddleVersion && S.time - (S.puddleBuiltAt ?? -9) > 1.2) {
       S.puddleVersion = rv;
       S.puddleBuiltAt = S.time;
       S.puddleCount = S.puddles.build();
@@ -270,12 +270,13 @@ export function update(dt, elapsed) {
     gf.setSun(sunDir);
     u.uTime.value = S.time;
     // contact shadows need a direction: they follow the sun and fade out under overcast / at night
+    const low = engine.quality.name === 'low';
     const direct = sunUp * (1 - 0.62 * cloud) * (1 - night);
     const sf = S.surface;
-    u.uContact.value.set(S.enabled.contact ? 0.80 * direct * sf.contact : 0, 1.55);
+    u.uContact.value.set(!low && S.enabled.contact ? 0.80 * direct * sf.contact : 0, 1.55);
     // fine AO is always on — it is the term that makes a prop sit on the ground
     u.uAO.value.set(S.enabled.contact ? 0.78 * sf.ao : 0, 0.55 * sf.aoRadius);
-    const wetFx = wetOn && S.enabled.reflections ? S.wetness : 0;
+    const wetFx = !low && wetOn && S.enabled.reflections ? S.wetness : 0;
     u.uWet.value = wetFx;
     u.uReflect.value = (0.95 + 0.35 * night) * sf.reflect;
     u.uRipple.value = S.rainAmt;

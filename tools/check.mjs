@@ -2,7 +2,8 @@
 /**
  * Smoke test: loads the game, waits until ready, prints module status, errors and perf stats as JSON.
  * Exit code 1 if any module failed or console errors occurred.
- *   node tools/check.mjs [--url http://127.0.0.1:5180/?seed=3] [--frames 120]
+ *   node tools/check.mjs [--url http://127.0.0.1:5180/?seed=3] [--frames 120] [--cpu 4]
+ * --cpu applies a CPU slowdown factor during gameplay only. GPU speed is unchanged.
  */
 import puppeteer from 'puppeteer-core';
 import { createRequire } from 'node:module';
@@ -32,7 +33,11 @@ const args = Object.fromEntries(process.argv.slice(2).map((a, i, arr) => a.start
 const CHROME = resolveChrome();
 const url = new URL(args.url || 'http://127.0.0.1:5180/');
 if (!url.searchParams.has('headless')) url.searchParams.set('headless', '1');
-const frames = +args.frames || 120;
+const frames = Number.isInteger(+args.frames) && +args.frames > 0 ? +args.frames : 120;
+const cpuSlowdown = Number(args.cpu ?? 1);
+if (args.cpu === true || !Number.isFinite(cpuSlowdown) || cpuSlowdown < 1) {
+  throw new Error('--cpu requires a slowdown factor of at least 1');
+}
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, defaultViewport: { width: 1920, height: 1080 }, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio', '--enable-unsafe-swiftshader'] });
 const logs = [];
@@ -43,8 +48,29 @@ try {
   page.on('pageerror', (e) => logs.push({ type: 'pageerror', text: String(e && e.message || e) }));
   await page.goto(url.toString(), { waitUntil: 'domcontentloaded', timeout: 150000 });
   await page.waitForFunction('window.__game && window.__game.ready === true', { timeout: 150000, polling: 200 });
-  await page.evaluate((f) => window.__game.waitStable(f), frames);
-  const stats = await page.evaluate(() => window.__game.stats());
+  if (cpuSlowdown > 1) await page.emulateCPUThrottling(cpuSlowdown);
+  const stats = await page.evaluate(async (count) => {
+    // The game clock is fixed in headless mode and CPU submission time excludes GPU stalls.
+    // Measure actual frame intervals, including time waiting for the next animation frame.
+    const game = window.__game;
+    const intervals = [];
+    await game.waitStable(1);
+    const start = performance.now();
+    let last = start;
+    for (let i = 0; i < count; i++) {
+      await game.waitStable(1);
+      const now = performance.now();
+      intervals.push(now - last);
+      last = now;
+    }
+    intervals.sort((a, b) => a - b);
+    return {
+      ...game.stats(),
+      measuredFps: +(1000 * count / (last - start)).toFixed(1),
+      p95FrameMs: +intervals[Math.ceil(count * 0.95) - 1].toFixed(1),
+    };
+  }, frames);
+  stats.cpuSlowdown = cpuSlowdown;
   const summary = await page.evaluate(() => window.__game.sceneSummary());
   const errors = logs.filter((l) => l.type === 'error' || l.type === 'pageerror');
   const failed = Object.entries(stats.moduleStatus).filter(([, s]) => !s.ok);

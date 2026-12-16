@@ -199,7 +199,8 @@ export function update(dt, elapsed) {
   if (grid.dirty) rebuildFromRoads('roads');
   const night = world.env ? world.env.nightFactor : 0;
   overlay.update(elapsed, camera, night);
-  if (ground) ground.update(dt, elapsed, night);
+  // Bake lot surfaces once the demo's roads and building footprints are complete.
+  if (ground && ctxRef.engine.renderEnabled) ground.update(dt, elapsed, night);
 
   if (!overlay.visible) { if (overlay.uniforms.uHover.value !== -1) overlay.setHover(-1); return; }
   let hover = -1;

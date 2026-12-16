@@ -29,9 +29,9 @@ export const name = 'menu';
 
 const STORE_KEY = 'fable.menu.v2';
 const QUALITIES = [
-  ['low', 'Low', 'Fastest. No ambient occlusion, no reflections.'],
-  ['medium', 'Medium', 'For laptops and integrated graphics.'],
-  ['high', 'High', 'Recommended. Soft shadows, AO, water reflections.'],
+  ['low', 'Low', 'For slower computers. Lighter shadows and a 720p pixel budget.'],
+  ['medium', 'Medium', 'For laptops and integrated graphics. Up to 1080p at 16:9.'],
+  ['high', 'High', 'Soft shadows, ambient occlusion and water reflections.'],
   ['ultra', 'Ultra', '4K shadows and the longest draw distance.'],
 ];
 
@@ -101,7 +101,7 @@ export function showStartScreen(ctx, opts = {}) {
   };
 
   // ---- backdrop + seed preview ------------------------------------------------------------
-  bootVisuals(seed0, reduced);
+  bootVisuals(seed0, reduced, currentQuality);
 
   // ---- seed field -------------------------------------------------------------------------
   let mapTimer = 0;
@@ -227,12 +227,12 @@ export function hide() {
 
 // ------------------------------------------------------------------------------------- internals
 
-function bootVisuals(seed, reduced) {
+function bootVisuals(seed, reduced, quality) {
   makeHeightSource(seed).then(async (src) => {
     if (!root) return;
     source = src;
     paintSeedMap();
-    const tier = (window.innerWidth * window.innerHeight) < 620000 || (navigator.hardwareConcurrency || 8) <= 4 ? 'low' : 'high';
+    const tier = quality === 'low' || (window.innerWidth * window.innerHeight) < 620000 || (navigator.hardwareConcurrency || 8) <= 4 ? 'low' : 'high';
     try {
       const { Backdrop } = await import('./Backdrop.js');
       if (!root) return;
@@ -242,7 +242,7 @@ function bootVisuals(seed, reduced) {
       await backdrop.setSource(src);
       if (!root || !backdrop) return;
       root.dataset.bg = '1';
-      if (!reduced) backdrop.start(); else backdrop.renderOnce();
+      if (!reduced && root.dataset.phase === 'choose') backdrop.start(); else backdrop.renderOnce();
     } catch (err) {
       // no WebGL for a second context — the CSS sky + the relief chart already carry the screen
       backdrop = null;

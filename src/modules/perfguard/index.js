@@ -6,26 +6,18 @@
  * such a machine should start at, and steps the preset down if the machine turns out to be
  * slower than it looked. It never steps up, never picks `ultra`, and never fires more than twice.
  *
- * ── Where it runs ─────────────────────────────────────────────────────────────────────────────
- * `src/modules/registry.js` is core, so perfguard is not registered yet; the ui module imports
- * `attach(ctx)` from here (`src/modules/ui/settings.js`) and that is what starts it today.
- * `attach()` is idempotent and also called from `init()`, so the day the integrator adds
- *   { name: 'perfguard', order: 1, load: () => import('./perfguard/index.js') }
- * nothing here has to change. See docs/requests/perfguard.md for the two-line change in
- * `main.js` that would let the detected preset reach the world BEFORE it is generated — that is
- * the only way the baked half of a preset (vegetation density, instance counts, texture size,
- * shadow cascade count) can follow the detection at all.
+ * Config chooses the initial preset using the renderer's context. The guard uses the
+ * same hardware report to explain that choice and monitors frame intervals after loading.
  *
  * ── URL parameters ────────────────────────────────────────────────────────────────────────────
  *   ?perfguard=0   detection still runs and is reported, but nothing is ever changed
  *   ?perfguard=1   force both on, even under ?headless=1
  *   ?perftarget=N  override the guard's target fps (for verifying it fires)
  *
- * Both the boot-time auto-pick and the guard are OFF whenever the URL pins the world
- * (`?quality=`, `?headless=1`, `?showcase=`), so every screenshot, showcase and check URL in
- * ARCHITECTURE §7 renders exactly what it asked for and stays reproducible.
+ * Explicit quality pins the initial preset. Headless runs and showcases also disable
+ * runtime changes unless perfguard=1.
  */
-import { detectHardware, recommendQuality, describeHardware, isCheaper, stepDown, PRESET_ORDER } from '../../shared/quality.js';
+import { describeHardware, stepDown, PRESET_ORDER } from '../../shared/quality.js';
 import { applyRuntimePreset, thinTraffic, baseQualityName } from './apply.js';
 import { createGuard, GUARD_DEFAULTS } from './guard.js';
 
@@ -59,32 +51,7 @@ export function attach(ctx) {
   if (S) return S.api;
   const { engine, events, config, world } = ctx;
 
-  // --- 1. hardware detection ---------------------------------------------------------------
-  // Always runs, even when we are forbidden from acting on it: the numbers belong in the
-  // screenshot log and the settings panel regardless.
-  let hardware, recommendation;
-  try {
-    hardware = detectHardware(engine.renderer && engine.renderer.getContext());
-    recommendation = recommendQuality(hardware);
-  } catch (err) {
-    console.warn('[perfguard] hardware detection failed', err);
-    hardware = { renderer: 'detection failed', gpuTier: 1, gpuLabel: 'unknown', cores: 0, memoryGB: null, dpr: 1, viewport: [0, 0], mobile: false, gpuConfidence: 'guessed' };
-    recommendation = { name: 'medium', base: 'medium', reasons: ['detection threw: ' + (err && err.message)], hardware };
-  }
-
-  const param = config.params ? config.params.get('perfguard') : null;
-  const pinnedQuality = !!(config.params && config.params.has('quality'));
-  // `?headless=1` and `?showcase=` are the reliable *tooling* markers — tools/shot.mjs and
-  // tools/check.mjs both force headless. `?quality=` alone is NOT: the start screen's own quality
-  // control reloads the page with it (menu/index.js applyQuality), so a player who picked
-  // "Medium" arrives with `?quality=medium` and still deserves the safety net.
-  const toolingUrl = !!config.headless || !!config.showcase;
-  const force = param === '1';
-  const off = param === '0';
-  /** Boot-time auto-pick: skipped whenever a preset was asked for explicitly, by anyone. */
-  const autoPickEnabled = force || !(off || pinnedQuality || toolingUrl);
-  /** Runtime guard: off only for tooling, so screenshots stay deterministic. */
-  const enabled = force || !(off || toolingUrl);
+  const { hardware, recommendation, enabled, autoPickEnabled } = config.graphics;
   const targetFps = Number(config.params && config.params.get('perftarget')) || GUARD_DEFAULTS.targetFps;
 
   const log = [];
@@ -136,29 +103,12 @@ export function attach(ctx) {
     return result;
   }
 
-  // --- 2. the boot decision ------------------------------------------------------------------
-  const running = engine.quality.name;
-  S.recommendedApplied = false;
-  if (autoPickEnabled && isCheaper(recommendation.name, running)) {
-    moveTo(recommendation.name, `hardware detection: ${describeHardware(hardware)}`, {
-      notify: {
-        title: `Graphics set to ${cap(recommendation.name)}`,
-        text: `Picked for ${hardware.gpuLabel}. Change it any time in Settings.`,
-      },
-    });
-    S.recommendedApplied = true;
-    store.set(STORE_KEY, recommendation.name);
-  } else {
-    console.info(`[perfguard] ${describeHardware(hardware)} → recommends ${recommendation.name}; running ${running}` +
-      `${autoPickEnabled ? '' : ' (preset pinned by the URL)'}${enabled ? '' : ' (guard off for this URL)'}`);
-  }
-
   // --- 3. the runtime guard --------------------------------------------------------------------
   const autoPref = store.get(AUTO_KEY);
   S.auto = enabled && autoPref !== '0';
 
   function tick() {
-    if (!S || !S.auto || S.userOverride || guard.exhausted) return;
+    if (!S || !S.auto || S.userOverride || guard.exhausted || engine.quality.name === 'low') return;
     const now = performance.now();
     if (document.hidden) { guard.forget(now); S.lastT = 0; return; }
     if (!S.lastT) { S.lastT = now; return; }
@@ -169,7 +119,6 @@ export function attach(ctx) {
 
     const from = engine.quality.name;
     const to = stepDown(from, 1);
-    if (to === from) { guard.stepped(now); return; }   // already at `low`, nothing left
     const second = guard.steps >= 1;
     moveTo(to, `sustained shortfall: median ${guard.medianMs.toFixed(1)} ms over ${(guard.options.sustainMs / 1000)} s (target ${targetFps} fps)`, {
       deepStep: second,

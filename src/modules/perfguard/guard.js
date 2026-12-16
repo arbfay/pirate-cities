@@ -91,7 +91,7 @@ export function createGuard(options = {}) {
       if (nowMs - lastEval < opt.evaluateMs) return null;
       lastEval = nowMs;
       // a partial window is not evidence — need most of `windowMs` worth of frames
-      if (frames.length < 20 || (times[times.length - 1] - times[0]) < opt.windowMs * 0.6) return null;
+      if (frames.length < 5 || (times[times.length - 1] - times[0]) < opt.windowMs * 0.6) return null;
 
       const sorted = frames.slice().sort((a, b) => a - b);
       const median = sorted[sorted.length >> 1];

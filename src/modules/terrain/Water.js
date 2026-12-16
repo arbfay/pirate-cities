@@ -40,9 +40,12 @@ function heightTexture(grid) {
   tex.generateMipmaps = false;
   tex.colorSpace = THREE.NoColorSpace;
   tex.internalFormat = 'R16F';
-  const update = () => {
+  const update = (i0 = 0, j0 = 0, i1 = N - 1, j1 = N - 1) => {
     const src = grid.data;
-    for (let i = 0; i < src.length; i++) data[i] = THREE.DataUtils.toHalfFloat(src[i]);
+    for (let j = j0; j <= j1; j++) {
+      const end = j * N + i1;
+      for (let i = j * N + i0; i <= end; i++) data[i] = THREE.DataUtils.toHalfFloat(src[i]);
+    }
     tex.needsUpdate = true;
   };
   update();
@@ -213,7 +216,7 @@ reflectedLight.indirectSpecular += uNightSheen * (0.16 + 0.84 * pow(1.0 - gWNdot
   }
 
   /** Re-upload the in-map height texture after terrain edits. */
-  updateHeightTexture() { this.heightFine.update(); }
+  updateHeightTexture(i0, j0, i1, j1) { this.heightFine.update(i0, j0, i1, j1); }
 
   /** Rebuild the water geometry (after terrain edits that might have exposed/covered water). */
   rebuildGeometry() {

@@ -25,7 +25,7 @@ async function boot() {
   const events = new EventBus();
   const engine = new Engine({ canvas, config, events });
   const world = new World(config);
-  const assets = new AssetLoader(engine.renderer, events);
+  const assets = new AssetLoader(engine.renderer, events, engine.maxAnisotropy);
   const input = new Input(canvas);
   const cameraController = new CameraController(engine.camera, input, world, canvas);
 
@@ -51,7 +51,6 @@ async function boot() {
     cameraController.update(dt);
   });
   engine.onAfterRender(() => input.endFrame());
-  engine.start();
 
   // --- start screen: runs BEFORE module init so it can choose the seed the world is built from ---
   if (config.menu) {
@@ -103,6 +102,10 @@ async function boot() {
     }
     i++;
   }
+  // Demo construction waits for update ticks to flush edits. Skip the hidden scene
+  // draws until the opening camera is in place. Showcases can rely on real renders.
+  engine.renderEnabled = !!config.showcase;
+  engine.start();
   events.emit('modules:ready');
 
   // --- module showcases (?showcase=roads,props) ---
@@ -149,8 +152,20 @@ async function boot() {
     }
   }
   debug.setCamera(config.cam, true) || debug.setCamera('city', true);
-  setLoading(1, 'Ready');
+  if (!engine.renderEnabled) {
+    setLoading(0.97, 'Preparing graphics');
+    engine.stop();
+    try {
+      await engine.prepareScene();
+    } catch (err) {
+      console.warn('[main] shader precompilation failed, compiling on first draw', err);
+    } finally {
+      engine.start();
+    }
+  }
+  engine.renderEnabled = true;
   await debug.waitStable(2);
+  setLoading(1, 'Ready');
   document.getElementById('loading')?.classList.add('hidden');
   debug.ready = true;
   events.emit('game:ready');

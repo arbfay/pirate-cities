@@ -122,23 +122,28 @@ export class TerrainChunks {
     }
   }
 
-  /** Rebuild chunks intersecting a world rect after the heightmap changed. */
-  rebuildRegion(x0, z0, x1, z1) {
+  /** A junction and its connecting roads often edit the same chunk in one tick. */
+  rebuildRegions(regions) {
     const { chunkSize, hm, count } = this;
-    const cx0 = Math.max(0, Math.floor((Math.min(x0, x1) + hm.half) / chunkSize)), cx1 = Math.min(count - 1, Math.floor((Math.max(x0, x1) + hm.half) / chunkSize));
-    const cz0 = Math.max(0, Math.floor((Math.min(z0, z1) + hm.half) / chunkSize)), cz1 = Math.min(count - 1, Math.floor((Math.max(z0, z1) + hm.half) / chunkSize));
-    const dirtySupers = [];
-    for (let cz = cz0; cz <= cz1; cz++) for (let cx = cx0; cx <= cx1; cx++) {
-      const c = this.chunks[cz * count + cx];
+    const chunkIndex = (pos) => Math.floor((pos + hm.half) / chunkSize);
+    const dirtyChunks = new Set();
+    for (const { x0, z0, x1, z1 } of regions) {
+      const cx0 = Math.max(0, chunkIndex(x0)), cx1 = Math.min(count - 1, chunkIndex(x1));
+      const cz0 = Math.max(0, chunkIndex(z0)), cz1 = Math.min(count - 1, chunkIndex(z1));
+      for (let cz = cz0; cz <= cz1; cz++) {
+        for (let cx = cx0; cx <= cx1; cx++) dirtyChunks.add(this.chunks[cz * count + cx]);
+      }
+    }
+    const dirtySupers = new Set();
+    for (const c of dirtyChunks) {
       for (const g of c.geos) if (g) g.dispose();
       c.geos = [null, null, null, null];
       this._measure(c);
       c.mesh.castShadow = this.castShadow && (c.maxH - c.minH) > 4;
       c.mesh.geometry = this._geometry(c, c.lod);
-      if (c.superChunk && !c.superChunk._dirty) { c.superChunk._dirty = true; dirtySupers.push(c.superChunk); }
+      if (c.superChunk) dirtySupers.add(c.superChunk);
     }
     for (const s of dirtySupers) {
-      s._dirty = false;
       let mn = Infinity, mx = -Infinity;
       for (const c of s.children) { mn = Math.min(mn, c.minH); mx = Math.max(mx, c.maxH); }
       s.minH = mn; s.maxH = mx;

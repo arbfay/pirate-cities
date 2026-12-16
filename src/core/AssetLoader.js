@@ -8,7 +8,7 @@ import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
  * Cached asset loading. All paths are relative to /public, e.g. assets.loadTexture('/assets/shared/grass/albedo.jpg').
  */
 export class AssetLoader {
-  constructor(renderer, events) {
+  constructor(renderer, events, maxAnisotropy) {
     this.renderer = renderer;
     this.events = events;
     this.manager = new THREE.LoadingManager();
@@ -22,7 +22,7 @@ export class AssetLoader {
     this.hdrLoader = new HDRLoader(this.manager);
     this.exrLoader = new EXRLoader(this.manager);
     this.cache = new Map();
-    this.maxAnisotropy = renderer ? renderer.capabilities.getMaxAnisotropy() : 1;
+    this.maxAnisotropy = maxAnisotropy ?? renderer?.capabilities.getMaxAnisotropy() ?? 1;
   }
 
   /**

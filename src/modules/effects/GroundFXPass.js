@@ -122,7 +122,7 @@ void main() {
 
   // ---------------- fine ambient occlusion (0.4-0.6 m: kerbs, eaves, object bases) ----------------
   float ao = 1.0;
-  if (uAO.x > 0.001) {
+  if (dist < 460.0 && uAO.x > 0.001) {
     float r = uAO.y;
     float occ = 0.0;
     // 8 fixed hemisphere directions; the only per-pixel variation is a 2x2 Bayer rotation INSIDE one
@@ -149,7 +149,7 @@ void main() {
 
   // ---------------- contact shadow (short march toward the sun) ----------------
   float shadow = 1.0;
-  if (uContact.x > 0.001) {
+  if (dist < 380.0 && uContact.x > 0.001) {
     float len = uContact.y * (1.0 + smoothstep(20.0, 220.0, dist) * 2.2);   // keep it readable at range
     float stepLen = len / 12.0;
     vec3 O = P + N * (0.012 + dist * 0.0025);

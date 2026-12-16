@@ -24,6 +24,7 @@ export class RoadRenderer {
     this.network = network;
     this.materials = materials;
     this.quality = ctx.engine.quality.density;
+    this.castShadows = ctx.engine.quality.name !== 'low';
     this.group = new THREE.Group();
     this.group.name = 'roads';
     ctx.scene.add(this.group);
@@ -136,7 +137,7 @@ export class RoadRenderer {
         mesh = new THREE.Mesh(geo, this.materials.get(mat));
         mesh.name = 'roads/' + mat;
         mesh.receiveShadow = true;
-        mesh.castShadow = CAST_SHADOW.has(mat);
+        mesh.castShadow = this.castShadows && CAST_SHADOW.has(mat);
         mesh.matrixAutoUpdate = false;
         // large static geometry shows up in planar water reflections; the fading skirt is kept out of the
         // GTAO pre-pass (it would leave an AO halo along the fade) — the main camera renders that layer too
@@ -204,7 +205,8 @@ export class RoadRenderer {
       const cap = Math.ceil(items.length * 1.25) + 16;
       mesh = new THREE.InstancedMesh(geometry, material, cap);
       mesh.name = name;
-      mesh.castShadow = true;
+      // On Low, skip city-wide batches of small road furniture in the shadow pass.
+      mesh.castShadow = this.castShadows;
       mesh.receiveShadow = true;
       mesh.layers.enable(this.engine.LAYER_REFLECTED);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

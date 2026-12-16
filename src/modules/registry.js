@@ -8,6 +8,7 @@
  * the whole game down; its status is recorded in window.__game.moduleStatus.
  */
 export const MODULES = [
+  { name: 'perfguard', order: 1, load: () => import('./perfguard/index.js') },
   // The menu is imported directly by main.js BEFORE this list runs, so its start screen can pick the
   // seed. It is listed here only so it appears in moduleStatus and gets its update() registered.
   { name: 'menu', order: 5, load: () => import('./menu/index.js') },

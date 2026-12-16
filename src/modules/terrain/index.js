@@ -329,20 +329,19 @@ export function update(dt, elapsed) {
   const { ctx, chunks, water, vegetation, hm } = S;
   const { camera, engine, world, scene } = ctx;
 
-  // apply pending heightmap edits (batched; a few regions per frame keeps the frame smooth)
+  // Flush bulk generation together. Keep a bounded edit queue per tick during play.
   if (S.dirty.length) {
-    let budget = 8;
+    const regions = S.dirty.splice(0, engine.renderEnabled ? 8 : S.dirty.length);
+    chunks.rebuildRegions(regions);
     let minI = Infinity, maxI = -Infinity, minJ = Infinity, maxJ = -Infinity;
-    while (S.dirty.length && budget-- > 0) {
-      const r = S.dirty.shift();
-      chunks.rebuildRegion(r.x0, r.z0, r.x1, r.z1);
+    for (const r of regions) {
       vegetation.resnap(r.x0, r.z0, r.x1, r.z1);
       minI = Math.min(minI, r.i0); maxI = Math.max(maxI, r.i1); minJ = Math.min(minJ, r.j0); maxJ = Math.max(maxJ, r.j1);
     }
     const NRES = hm.N - 1;
     S.fillNormals(Math.max(0, minI - 1), Math.min(NRES - 1, maxI + 1), Math.max(0, minJ - 1), Math.min(NRES - 1, maxJ + 1));
     S.normalTex.needsUpdate = true;
-    water.updateHeightTexture();
+    water.updateHeightTexture(minI, minJ, maxI, maxJ);
     // edits near the waterline change the shore distance field (recomputed once the queue drains)
     const N = hm.N, d = hm.data, wl = hm.waterLevel;
     for (let j = Math.max(0, minJ); j <= Math.min(N - 1, maxJ) && !S.shoreDirty; j += 2) for (let i = Math.max(0, minI); i <= Math.min(N - 1, maxI); i += 2) {
@@ -371,7 +370,10 @@ export function update(dt, elapsed) {
   chunks.update(camera);
   vegetation.update(camera, dt, elapsed, world.env);
   water.update(dt, elapsed, engine, world.env);
-  if (water.reflectionsEnabled) water.renderReflection(engine.renderer, scene, camera);
+  if (engine.renderEnabled && water.reflectionsEnabled) {
+    if (engine.quality.reflections) water.renderReflection(engine.renderer, scene, camera);
+    else water.uniforms.uReflectionStrength.value = 0;
+  }
 }
 
 export function dispose() {

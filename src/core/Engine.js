@@ -62,9 +62,6 @@ export class Engine {
     this.canvas = canvas;
     this.config = config;
     this.events = events;
-    this.quality = QUALITY[config.quality] || QUALITY.high;
-    const q = this.quality;
-
     const renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: false,
@@ -73,7 +70,9 @@ export class Engine {
       alpha: false,
       preserveDrawingBuffer: !!config.headless,
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
+    config.configureGraphics(renderer.getContext());
+    this.quality = QUALITY[config.quality];
+    const q = this.quality;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.AgXToneMapping;
     renderer.toneMappingExposure = 1.0;
@@ -240,6 +239,7 @@ export class Engine {
     const depthTexture = new THREE.DepthTexture(rtW, rtH, THREE.UnsignedInt248Type);
     depthTexture.format = THREE.DepthStencilFormat;
     const renderTarget = new THREE.WebGLRenderTarget(rtW, rtH, { type: THREE.HalfFloatType, depthTexture, depthBuffer: true, stencilBuffer: true });
+    // Construct at ratio 1. resize() passes the actual integer buffer dimensions to every pass.
     this.composer = new EffectComposer(renderer, renderTarget);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
@@ -429,6 +429,7 @@ export class Engine {
     this._registered = new WeakSet();
     this.errors = [];
     this._running = false;
+    this.renderEnabled = true;
 
     this._onResize = () => this.resize();
     window.addEventListener('resize', this._onResize);
@@ -442,11 +443,13 @@ export class Engine {
   }
 
   resize() {
-    const w = window.innerWidth, h = window.innerHeight;
-    this.renderer.setSize(w, h, false);
+    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+    const ratio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio,
+      Math.sqrt(this.quality.maxPixels / (w * h)));
+    this.renderer.setDrawingBufferSize(w, h, ratio);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.composer.setSize(w, h);
+    this.composer.setSize(this.canvas.width, this.canvas.height);
     this.csm.updateFrustums();     // recomputes every cascade's world extent…
     this._applyCascadeShadow();    // …so the per-cascade bias/softness must follow it
     this.events?.emit('engine:resize', { width: w, height: h });
@@ -674,6 +677,20 @@ export class Engine {
     this.renderer.setAnimationLoop(null);
   }
 
+  async prepareScene() {
+    const renderer = this.renderer;
+    if (!renderer.extensions.has('KHR_parallel_shader_compile')) return;
+    this._scanMaterials();
+    // Compile for the same linear colour target used by the first scene pass.
+    const previousTarget = renderer.getRenderTarget();
+    try {
+      if (this.postEnabled) renderer.setRenderTarget(this.composer.readBuffer);
+      await renderer.compileAsync(this.scene, this.camera);
+    } finally {
+      renderer.setRenderTarget(previousTarget);
+    }
+  }
+
   _tick() {
     const now = performance.now();
     let dt = (now - this._lastTime) / 1000;
@@ -694,6 +711,16 @@ export class Engine {
       }
     }
 
+    if (this.renderEnabled) this._render(dt);
+
+    for (const cb of this._afterRenderCallbacks) {
+      try { cb(dt, this.elapsed); } catch (err) { this._reportError(cb, err); }
+    }
+    const frameMs = performance.now() - now;
+    this._fpsSamples[this._fpsIdx++ % this._fpsSamples.length] = frameMs;
+  }
+
+  _render(dt) {
     this.camera.updateMatrixWorld();
     this.csm.update();
     if (this._materialsDirty || this.frame % 180 === 0) this._scanMaterials();
@@ -705,12 +732,6 @@ export class Engine {
     } catch (err) {
       this._reportError('render', err);
     }
-
-    for (const cb of this._afterRenderCallbacks) {
-      try { cb(dt, this.elapsed); } catch (err) { this._reportError(cb, err); }
-    }
-    const frameMs = performance.now() - now;
-    this._fpsSamples[this._fpsIdx++ % this._fpsSamples.length] = frameMs;
   }
 
   _reportError(source, err) {

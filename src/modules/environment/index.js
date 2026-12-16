@@ -59,7 +59,8 @@ export async function init(ctx) {
   const sky = new SkyDome({ seed });
   const clouds = new CloudLayer({ seed, quality: engine.quality });
   const weather = new Weather(seed, config.weather);
-  const probe = new EnvProbe(renderer, sky, clouds);
+  const probeSize = { low: 128, medium: 256, high: 512, ultra: 512 }[engine.quality.name];
+  const probe = new EnvProbe(renderer, sky, clouds, { size: probeSize });
   const cloudShadow = new CloudShadowMap(clouds.weather, clouds.noise, clouds.uniforms.uWeatherScale.value);
   scene.add(sky.mesh);
   scene.add(clouds.compositeMesh);
@@ -536,7 +537,7 @@ function computeFrame(dt, elapsed, force) {
   clouds.compositeMesh.visible = cloudsOn;
   clouds.probeMesh.visible = cloudsOn;
   if (jumped) clouds.resetHistory();
-  if (cloudsOn && dt > 0) clouds.renderOffscreen(engine.renderer, camera);
+  if (engine.renderEnabled && cloudsOn && dt > 0) clouds.renderOffscreen(engine.renderer, camera);
 
   // --- cloud shadows: same weather field the clouds threshold, projected along the light, drifting with the wind ---
   // shadow darkness: fair-weather cumulus keep a little light in the shade (thin edges), decks block more; at low sun

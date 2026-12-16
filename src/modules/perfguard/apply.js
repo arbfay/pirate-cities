@@ -6,7 +6,8 @@ import { QUALITY } from '../../core/Config.js';
  * Two kinds of knob live in `engine.quality`:
  *
  *   LIVE — owned by the renderer, changeable on any frame:
- *     pixelRatio          the drawing buffer; quadratic in every per-pixel cost
+ *     pixelRatio/maxPixels drawing buffer limits for both the scene and the composer
+ *     reflections         skip the planar reflection if the world was built with one
  *     gtao / bloom / smaa post passes
  *     shadowMapSize       shadow map resolution (dispose the maps, three reallocates them)
  *     shadowDistance      csm.maxFar — a smaller cascade frustum culls MORE geometry out of the
@@ -14,7 +15,7 @@ import { QUALITY } from '../../core/Config.js';
  *     drawDistance        read per frame by effects (fog/particle fade)
  *
  *   BAKED — read once in a module's `init()` and turned into geometry, instance counts and
- *   textures (`density`, `propDensity`, `particles`, `textureSize`, `cascades`, `reflections`,
+ *   textures (`density`, `propDensity`, `particles`, `textureSize`, `cascades`,
  *   `lightBudget`, `anisotropy`). Those cannot change without regenerating the city, and two of
  *   them MUST NOT change at runtime at all: `cascades` and `lightBudget` add or remove lights,
  *   which makes three re-derive NUM_*_LIGHTS and recompile every registered material
@@ -24,7 +25,7 @@ import { QUALITY } from '../../core/Config.js';
  * That split is why the boot-time preset belongs in `Config`, before the Engine exists
  * (docs/requests/perfguard.md); the runtime guard can only ever reach the live half.
  */
-export const LIVE_KNOBS = ['pixelRatio', 'gtao', 'bloom', 'smaa', 'shadowMapSize', 'shadowDistance', 'drawDistance'];
+export const LIVE_KNOBS = ['pixelRatio', 'maxPixels', 'reflections', 'gtao', 'bloom', 'smaa', 'shadowMapSize', 'shadowDistance', 'drawDistance'];
 
 /**
  * `engine.quality` is one of the shared `QUALITY.*` objects from Config.js. Modules capture it by
@@ -57,14 +58,7 @@ export function applyRuntimePreset(engine, presetName) {
   const changed = [];
   if (from === presetName) return { from, to: presetName, changed };
 
-  // --- 1. drawing buffer -------------------------------------------------------------------
-  if (target.pixelRatio !== q.pixelRatio) {
-    const pr = Math.min(window.devicePixelRatio || 1, target.pixelRatio);
-    if (Math.abs(engine.renderer.getPixelRatio() - pr) > 1e-3) {
-      engine.renderer.setPixelRatio(pr);
-      changed.push(`pixelRatio ${engine.renderer.getPixelRatio().toFixed(2)}`);
-    }
-  }
+  const previousRatio = engine.renderer.getPixelRatio();
 
   // --- 2. post passes ----------------------------------------------------------------------
   const post = engine.post || {};
@@ -108,6 +102,8 @@ export function applyRuntimePreset(engine, presetName) {
   Object.assign(q, target, { __perfguard: true, __base: base });
   // resize AFTER the preset is published: composer.setSize reallocates every pass target
   engine.resize();
+  const ratio = engine.renderer.getPixelRatio();
+  if (ratio !== previousRatio) changed.push('pixelRatio ' + ratio.toFixed(2));
   return { from, to: presetName, changed };
 }
 

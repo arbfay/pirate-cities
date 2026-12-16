@@ -1,3 +1,5 @@
+import { detectHardware, isCheaper, recommendQuality } from '../shared/quality.js';
+
 /**
  * Runtime configuration parsed from URL parameters.
  *   ?demo=1        build the demo city on start (default 1)
@@ -24,7 +26,7 @@ export class Config {
     this.seed = int(p.get('seed'), 1337);
     this.time = float(p.get('time'), 14.0);
     this.cam = p.get('cam') || 'city';
-    this.quality = QUALITY[p.get('quality')] ? p.get('quality') : 'high';
+    this.quality = Object.hasOwn(QUALITY, p.get('quality')) ? p.get('quality') : 'high';
     this.paused = p.get('paused') === '1';
     this.focus = p.get('focus') ? p.get('focus').split(',').map((s) => s.trim()).filter(Boolean) : null;
     this.weather = p.get('weather') || 'clear';
@@ -43,6 +45,19 @@ export class Config {
   }
   get(name, fallback = null) {
     return this.params.has(name) ? this.params.get(name) : fallback;
+  }
+
+  // Use the game's WebGL context before allocating shadows or generating any scenery.
+  configureGraphics(gl) {
+    const hardware = detectHardware(gl);
+    const recommendation = recommendQuality(hardware);
+    const guard = this.get('perfguard');
+    const enabled = guard === '1' || (guard !== '0' && !this.headless && !this.showcase);
+    const autoPickEnabled = guard === '1' || (enabled && !Object.hasOwn(QUALITY, this.get('quality')));
+    if (autoPickEnabled && isCheaper(recommendation.name, this.quality)) {
+      this.quality = recommendation.name;
+    }
+    this.graphics = { hardware, recommendation, enabled, autoPickEnabled };
   }
 }
 
@@ -63,25 +78,25 @@ function float(v, d) {
  */
 export const QUALITY = {
   low: {
-    name: 'low', pixelRatio: 1, shadowMapSize: 1024, cascades: 2, shadowDistance: 600,
-    gtao: false, bloom: true, smaa: true, anisotropy: 4, drawDistance: 2500,
+    name: 'low', pixelRatio: 1, maxPixels: 1280 * 720, shadowMapSize: 1024, cascades: 1, shadowDistance: 600,
+    gtao: false, bloom: false, smaa: true, anisotropy: 4, drawDistance: 2500,
     density: 0.4, reflections: false, particles: 0.3, textureSize: 1024,
     propDensity: 0.4, lightBudget: 8,
   },
   medium: {
-    name: 'medium', pixelRatio: 1, shadowMapSize: 2048, cascades: 3, shadowDistance: 900,
+    name: 'medium', pixelRatio: 1, maxPixels: 1920 * 1080, shadowMapSize: 2048, cascades: 2, shadowDistance: 900,
     gtao: true, bloom: true, smaa: true, anisotropy: 8, drawDistance: 3500,
     density: 0.7, reflections: false, particles: 0.6, textureSize: 1024,
     propDensity: 0.7, lightBudget: 16,
   },
   high: {
-    name: 'high', pixelRatio: 1.5, shadowMapSize: 2048, cascades: 4, shadowDistance: 1400,
+    name: 'high', pixelRatio: 1.5, maxPixels: Infinity, shadowMapSize: 2048, cascades: 4, shadowDistance: 1400,
     gtao: true, bloom: true, smaa: true, anisotropy: 16, drawDistance: 5000,
     density: 1.0, reflections: true, particles: 1.0, textureSize: 2048,
     propDensity: 1.0, lightBudget: 32,
   },
   ultra: {
-    name: 'ultra', pixelRatio: 2, shadowMapSize: 4096, cascades: 4, shadowDistance: 2000,
+    name: 'ultra', pixelRatio: 2, maxPixels: Infinity, shadowMapSize: 4096, cascades: 4, shadowDistance: 2000,
     gtao: true, bloom: true, smaa: true, anisotropy: 16, drawDistance: 8000,
     density: 1.3, reflections: true, particles: 1.3, textureSize: 2048,
     propDensity: 1.4, lightBudget: 48,
