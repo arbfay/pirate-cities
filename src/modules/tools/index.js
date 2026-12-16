@@ -1,3 +1,4 @@
+import { SERVICE_TYPES } from '../../shared/portServices.js';
 /**
  * tools — the player's hands on the canvas.
  *
@@ -30,7 +31,7 @@ import { createSelectTool, createBulldozeTool } from './entitytool.js';
 export const name = 'tools';
 
 const LIFT = 0.16;
-const KEY_TOOLS = { 1: { tool: 'road', options: { type: 'local', cost: roadBuildCost('local') } }, 2: { tool: 'zone', options: { type: 'res-low' } }, 3: { tool: 'service', options: { type: 'police', cost: 50000 } }, 4: { tool: 'bulldoze', options: { refund: 0.5 } } };
+const KEY_TOOLS = { 1: { tool: 'road', options: { type: 'local', cost: roadBuildCost('local') } }, 2: { tool: 'zone', options: { type: 'res-low' } }, 3: { tool: 'service', options: { type: 'well', cost: SERVICE_TYPES.well.cost } }, 4: { tool: 'bulldoze', options: { refund: 0.5 } } };
 
 let ctxRef = null;
 let group = null;

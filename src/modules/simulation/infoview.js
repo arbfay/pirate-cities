@@ -9,7 +9,7 @@
  * 'all' / 'utilities' show the composite (weakest service) with a boundary line instead of rings.
  */
 import * as THREE from 'three';
-import { SERVICE_IDS, SERVICE_TYPES, UTILITY_IDS } from './services.js';
+import { LOCAL_IDS, SERVICE_TYPES, PROVISIONS } from './services.js';
 import { smoothstep } from '../../shared/math.js';
 
 const MAX_RINGS = 48;
@@ -136,7 +136,7 @@ export class InfoViewOverlay {
   markDirty() { this._dirty = true; }
 
   /** The types a view resolves to; single services get rings, composites get the boundary line. */
-  typesFor(type) { return type === 'all' ? SERVICE_IDS : type === 'utilities' ? UTILITY_IDS : type ? [type] : []; }
+  typesFor(type) { return type === 'all' ? LOCAL_IDS : type === 'utilities' ? PROVISIONS : type ? [type] : []; }
 
   setType(type) {
     const was = !!this.type;
@@ -153,7 +153,6 @@ export class InfoViewOverlay {
     if (!was) this._setDesaturate(true);
     const def = SERVICE_TYPES[type];
     const cov = new THREE.Color(def ? def.color : 0x35d38a);
-    if (cov.r + cov.g + cov.b > 2.6) cov.set(0x35d38a);  // white services (health) → green
     if (!def) cov.set(0x35d38a);
     this._color = cov;
     this.material.uniforms.colCovered.value.copy(cov).convertSRGBToLinear();
@@ -167,7 +166,7 @@ export class InfoViewOverlay {
   legend(type) {
     if (!type) return null;
     const def = SERVICE_TYPES[type];
-    const name = def ? def.name : type === 'utilities' ? 'Utilities' : 'All services';
+    const name = def ? def.name : type === 'utilities' ? 'Provisions' : 'All services';
     const hex = '#' + (this._color || new THREE.Color(0x35d38a)).getHexString();
     return {
       title: `${name} coverage`,
@@ -290,6 +289,7 @@ export class InfoViewOverlay {
     const single = types.length === 1;
     this._rings = single ? bList.slice(0, MAX_RINGS).map((b) => ({ x: b.x, z: b.z, r: b.radius })) : [];
     this.material.uniforms.ringCount.value = this._rings.length;
+    this._supply = types.map(t => svc.strain[t]);
     this._lastB = world.buildings.version;
     this._lastR = world.roads.version;
     this._updateRings(true);
@@ -328,6 +328,8 @@ export class InfoViewOverlay {
     this.material.uniforms.dim.value = 1 - 0.8 * (world.env.nightFactor || 0);
     if (!this._drapedReady && world.terrain.ready) this._drape();
     if (this._frame % 30 === 0 && (world.buildings.version !== this._lastB || world.roads.version !== this._lastR)) this._dirty = true;
+    if (this._frame % 30 === 0 && this.typesFor(this.type).some((t, i) =>
+      Math.abs(this.services.strain[t] - (this._supply?.[i] ?? -1)) > 0.01)) this._dirty = true;
     if (this._dirty) this._bake();
     if (this._frame % 4 === 0) this._updateRings();
   }

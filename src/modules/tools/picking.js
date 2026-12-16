@@ -84,7 +84,8 @@ export function createPicker(ctx) {
 
 /** Slab test against an axis-aligned box in the record's local (yaw-rotated) frame. */
 function rayBoxT(ray, b, world) {
-  const yaw = b.yaw || 0;
+  // Service recipes use THREE's +Y rotation, opposite to the tools' XZ convention.
+  const yaw = -(b.yaw || 0);
   const c = Math.cos(-yaw), s = Math.sin(-yaw);
   const ox = ray.origin.x - b.x, oz = ray.origin.z - b.z;
   const lox = ox * c - oz * s, loz = ox * s + oz * c;
@@ -111,7 +112,7 @@ export function footprintOf(hit, world) {
   if (!hit || !hit.entity) return null;
   const e = hit.entity;
   if (hit.kind === 'building' || hit.kind === 'service') {
-    return { x: e.x, z: e.z, w: e.w || 16, d: e.d || 16, yaw: e.yaw || 0, height: e.height || 10, y: e.y != null ? e.y : world.terrain.getHeight(e.x, e.z) };
+    return { x: e.x, z: e.z, w: e.w || 16, d: e.d || 16, yaw: (hit.kind === 'service' ? -e.yaw : e.yaw) || 0, height: e.height || 10, y: e.y != null ? e.y : world.terrain.getHeight(e.x, e.z) };
   }
   if (hit.kind === 'lot') {
     return { x: e.x, z: e.z, w: e.w || 16, d: e.d || 16, yaw: e.yaw || 0, height: 0, y: world.terrain.getHeight(e.x, e.z) };

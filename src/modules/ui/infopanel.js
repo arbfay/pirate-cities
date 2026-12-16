@@ -6,8 +6,7 @@ import { thumb } from './thumbs.js';
 import { streetName, districtName, buildingName, debugId } from './names.js';
 
 const ZONE_ICON = { 'res-low': 'house', 'res-high': 'apartments', 'com-low': 'shop', 'com-high': 'tower', ind: 'industry', office: 'office' };
-const SERVICE_ALIAS = { 'power-plant': 'power', 'water-tower': 'water', clinic: 'health', school: 'education', landfill: 'garbage' };
-const SERVICE_ORDER = ['power', 'water', 'sewage', 'garbage', 'police', 'fire', 'health', 'education'];
+const SERVICE_ORDER = Object.keys(SERVICES).filter(id => SERVICES[id].radius);
 
 /**
  * Selected-entity info panel (left side). `show(selectionOrEntity)`, `hide()`.
@@ -71,7 +70,7 @@ export function createInfoPanel(hud) {
     return { __view: true, kind, icon: 'target', title: ent.name || ent.label || `${kind} #${ent.id ?? ''}`, sub: ent.desc || '', fields: [], entity: ent };
   }
   function isServiceRecord(b) {
-    return !!b && (b.kind === 'service' || (num(b.radius) && num(b.capacity) && (SERVICES[b.type] || SERVICES[SERVICE_ALIAS[b.type]])));
+    return !!b && (b.kind === 'service' || (num(b.radius) && num(b.capacity) && SERVICES[b.type]));
   }
 
   /** Service coverage at a point — only when the simulation exposes it. → { id: 0..1 } | null */
@@ -108,7 +107,7 @@ export function createInfoPanel(hud) {
     if (num(b.landValue)) fields.push({ k: 'Land value', v: fmtPct(b.landValue), icon: 'landvalue', bar: b.landValue, barColor: '#ffd66b' });
     if (num(b.upkeep)) fields.push({ k: 'Upkeep', v: fmtMoney(-b.upkeep), icon: 'coin', cls: 'is-bad', small: `/ ${per()}` });
     if (num(b.taxes)) fields.push({ k: 'Taxes', v: fmtMoney(b.taxes), icon: 'taxes', cls: 'is-good', small: `/ ${per()}` });
-    if (num(b.education)) fields.push({ k: 'Education', v: fmtPct(b.education), icon: 'education', bar: b.education, barColor: '#ffa726' });
+    if (num(b.education)) fields.push({ k: 'Skilled crews', v: fmtPct(b.education), icon: 'guild', bar: b.education, barColor: '#ffa726' });
     if (!built) fields.push({ k: 'Construction', v: fmtPct(b.progress || 0), icon: 'crane', cls: 'is-warn', bar: b.progress || 0, barColor: '#ffc247', span: true });
     const district = districtName(b.x, b.z);
     return {
@@ -124,20 +123,26 @@ export function createInfoPanel(hud) {
   }
   /** City service building (world.services.list record). */
   function describeService(s) {
-    const id = SERVICES[s.type] ? s.type : SERVICE_ALIAS[s.type] || s.type;
+    const id = s.type;
     const def = SERVICES[id] || {};
     const eff = num(s.efficiency) ? Math.max(0, Math.min(1, s.efficiency)) : null;
     const fields = [];
     if (eff != null) fields.push({ k: 'Efficiency', v: fmtPct(eff), icon: 'efficiency', cls: eff >= 0.85 ? 'is-good' : eff >= 0.6 ? 'is-warn' : 'is-bad', bar: eff, barColor: eff >= 0.85 ? '#6fe08c' : eff >= 0.6 ? '#ffc247' : '#ff6b6b' });
-    fields.push({ k: 'Capacity', v: num(s.capacity) ? fmtInt(s.capacity) : '—', icon: 'people', small: num(s.capacity) ? 'citizens' : null });
+    fields.push({ k: 'Capacity', v: num(s.capacity) ? fmtInt(s.capacity) : '—', icon: id === 'hide' ? 'coin' : 'people', small: def.unit });
     fields.push({ k: 'Workers', v: num(s.workers) ? fmtInt(s.workers) : '—', icon: 'jobs', small: num(s.staff) ? `${fmtInt(s.staff)} present` : null });
-    fields.push({ k: 'Range', v: num(s.radius) ? fmtInt(s.radius) : '—', icon: 'target', small: 'm' });
+    if (id === 'pub') fields.push({ k: 'Kitchen trade', v: fmtPct(s.siteFactor), icon: 'well', small: s.siteFactor < 1 ? 'Needs water' : 'Supplied' });
+    if (id === 'hide') {
+      const e = world.economy;
+      const protectedGold = Math.min(Math.max(0, e.money), e.port?.storage || 0);
+      fields.push({ k: 'All hides', v: fmtMoney(protectedGold), icon: 'hide', small: 'secured' });
+    }
+    if (s.radius) fields.push({ k: 'Range', v: num(s.radius) ? fmtInt(s.radius) : '—', icon: 'target', small: 'm' });
     if (num(s.upkeep)) fields.push({ k: 'Upkeep', v: fmtMoney(-s.upkeep), icon: 'coin', cls: 'is-bad', small: `/ ${per()}` });
     if (num(def.cost)) fields.push({ k: 'Build cost', v: fmtMoney(def.cost), icon: 'coin' });
     if (s.state && s.state !== 'built' && s.state !== 'active') fields.push({ k: 'Status', v: String(s.state), icon: 'crane', cls: 'is-warn', span: true });
     const district = districtName(s.x, s.z);
     return {
-      __view: true, kind: 'service', entity: s, icon: def.icon || 'services', thumb: SERVICES[id] ? id : null, chip: def.color || '#4fc3f7', kindLabel: 'City service',
+      __view: true, kind: 'service', entity: s, icon: def.icon || 'services', thumb: SERVICES[id] ? id : null, chip: def.color || '#4fc3f7', kindLabel: 'Port service',
       title: s.name || def.label || id, sub: `${def.label || id}${district ? ` · ${district}` : ''}${debugId(s.id != null ? `#${s.id}` : null)}`,
       fields, focus: num(s.x) && num(s.z) ? { x: s.x, z: s.z, size: Math.max(s.w || 30, s.d || 30, s.height || 10) } : null,
     };

@@ -32,6 +32,7 @@ export function describe(hit, world) {
     };
   }
   if (hit.kind === 'service') {
+    if (e.type === 'hide') return { title: e.name, value: `ƒ${e.capacity.toLocaleString('en-US')}`, sub: 'Port-wide protection against theft' };
     return { title: e.name || 'Service', value: `${Math.round(e.radius || 0)} m`, sub: `${Math.round((e.efficiency != null ? e.efficiency : 1) * 100)}% efficiency · ${e.workers || 0} staff` };
   }
   if (hit.kind === 'road') {

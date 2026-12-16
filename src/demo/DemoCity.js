@@ -96,27 +96,24 @@ export async function buildDemoCity(ctx) {
   // Blocks are addressed by (i, j) = (column gap, row gap) of the main grid. Some are held back from
   // zoning: civic blocks take a service building, park blocks keep the terrain's trees, landmark
   // blocks are built by the demo itself, and one is zoned last so there is a live building site.
-  // Nine blocks, not fourteen: every reserved block is frontage the city cannot build on, and on a
-  // cramped site that is the difference between 15k residents and 9k. The rest of the service
-  // buildings find their own plot through tryPlace()'s spiral search.
+  // Place pubs near the wells that supply their kitchens.
   const CIVIC = new Map([
-    ['4,1', 'police'], ['8,4', 'fire'], ['3,3', 'health'], ['9,2', 'education'],
-    ['1,5', 'education'], ['6,5', 'fire'], ['10,0', 'water'], ['2,1', 'health'], ['7,3', 'police'],
-    ['5,6', 'education'], ['11,4', 'health'], ['0,2', 'education'],
-    ['1,0', 'police'], ['10,6', 'fire'],
+    ['4,1', 'well'], ['8,4', 'pub'], ['3,3', 'church'], ['9,2', 'guild'],
+    ['1,5', 'granary'], ['6,5', 'well'], ['10,0', 'well'], ['2,1', 'pub'], ['7,3', 'watch'],
+    ['5,6', 'guild'], ['11,4', 'granary'], ['0,2', 'watch'],
+    ['1,0', 'customs'], ['10,6', 'well'],
   ]);
-  // Heavy utilities need a plot no lot may claim, so the zoning field carves these discs out and the
-  // buildings are placed before anything grows.
+  // Reserve plots near the workshops and scattered outlying settlements.
   const UTIL = [
-    { t: 'power', u: IND_U1 - 40, v: IND_V0 + 34, r: 62 },
-    { t: 'power', u: -310, v: COAST_V + GRID_V0 - 96, r: 62 },
-    { t: 'sewage', u: IND_U0 - 130, v: IND_V0 + 18, r: 56 },
-    { t: 'sewage', u: -300, v: HW_V + 150, r: 56 },
-    { t: 'garbage', u: 470, v: HW_V + 58, r: 64 },
-    { t: 'fire', u: IND_U0 + 200, v: IND_V1 - 34, r: 42 },
-    { t: 'police', u: GRID_U0 - 300, v: COAST_V + ROWS[4] + 30, r: 42 },
-    { t: 'water', u: GRID_U0 - 316, v: COAST_V + ROWS[6] - 30, r: 40 },
-    { t: 'water', u: GRID_U1 + 246, v: COAST_V + ROWS[2] - 20, r: 40 },
+    { t: 'granary', u: IND_U1 - 40, v: IND_V0 + 34, r: 30 },
+    { t: 'granary', u: -310, v: COAST_V + GRID_V0 - 96, r: 30 },
+    { t: 'customs', u: IND_U0 - 130, v: IND_V0 + 18, r: 30 },
+    { t: 'customs', u: -300, v: HW_V + 150, r: 30 },
+    { t: 'hide', u: 470, v: HW_V + 58, r: 30 },
+    { t: 'watch', u: IND_U0 + 200, v: IND_V1 - 34, r: 30 },
+    { t: 'church', u: GRID_U0 - 300, v: COAST_V + ROWS[4] + 30, r: 30 },
+    { t: 'well', u: GRID_U0 - 316, v: COAST_V + ROWS[6] - 30, r: 30 },
+    { t: 'well', u: GRID_U1 + 246, v: COAST_V + ROWS[2] - 20, r: 30 },
   ];
   const PARKS = new Set(['5,1', '8,2', '2,3', '9,5']);
   const SITE_BLOCK = '2,2';   // zoned last -> visible construction

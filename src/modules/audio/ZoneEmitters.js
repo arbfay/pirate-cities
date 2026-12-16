@@ -32,8 +32,8 @@ export function categorize(rec) {
   return null;
 }
 
-/** world.services types → an ambience category (utilities hum, schools murmur, stations idle). */
-const SERVICE_CATEGORY = { power: 'ind', sewage: 'ind', garbage: 'ind', water: 'ind', education: 'com', health: 'office', police: 'office', fire: 'office' };
+// Water trickles at wells. The harbour crowd gathers around places of trade.
+const SERVICE_CATEGORY = { well: 'park', pub: 'com', customs: 'com', guild: 'com', granary: 'com' };
 
 /** Cluster lots/buildings/services near `target` into CELL-sized cells per category. */
 export function collectZoneSources(world, target, simulatedLots, radius = 330) {
@@ -61,8 +61,6 @@ export function collectZoneSources(world, target, simulatedLots, radius = 330) {
       add(b, area * (b.state === 'construction' ? 1.2 : 0.7 + 0.15 * (b.floors || b.level || 1)));
     }
   }
-  // service buildings have their own character: utilities hum like industry, schools sound like a
-  // crowd, stations/clinics are office HVAC (simulation renders them, so they are really there)
   const services = world.services?.list;
   if (services && services.length) {
     for (const sv of services) {

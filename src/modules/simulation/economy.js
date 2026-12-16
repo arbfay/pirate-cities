@@ -3,7 +3,7 @@
  *
  *  - Occupancy is per building and counted in **whole households**: every game hour each finished
  *    home draws for arrivals at a rate proportional to its *empty* homes, scaled by residential
- *    demand, happiness and local utilities. A finished house takes its first household within a game
+ *    demand, happiness and local provisions. A finished house takes its first household within a game
  *    hour or two and is full in half a game day, so "the house is finished" and "someone lives there"
  *    are never far apart. Households leave again when the city is unhappy or jobless.
  *  - Vacancy (which drives residential demand down) is measured only over homes that have already had
@@ -20,7 +20,7 @@
  * Everything here is O(buildings) once per game hour and O(1) per minute.
  */
 import { clamp, clamp01, lerp, damp } from '../../shared/math.js';
-import { SERVICE_IDS, UTILITY_IDS } from './services.js';
+import { LOCAL_IDS } from './services.js';
 import { MONTHS } from './clock.js';
 import { roadUpkeep } from '../../shared/roadPrices.js';
 
@@ -72,6 +72,27 @@ const HOUSEHOLD_SIZES = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 5]; // drawn per mo
 // start is 100 % unemployed, happiness falls to the clamp and the first residents move straight out.
 function informalJobs(pop) { return Math.min(45, 10 + pop * 0.08); }
 
+const SLOT = Object.fromEntries(LOCAL_IDS.map((id, index) => [id, index]));
+
+// A local parish can absorb half the pressure to leave during hard times.
+export function departureRate(hardship, water, grain, relief) {
+  const shortage = (1 - Math.min(water, grain)) * 0.035 / HOURS_PER_DAY;
+  return (hardship + shortage) * (1 - 0.5 * relief);
+}
+
+// Weekly rates. Gold in a hide remains available to spend. The watch deters theft
+// of the exposed balance, and the rate scales up as the settlement grows.
+export function portAccounts(e, storage) {
+  const gold = Math.max(0, e.money);
+  const protectedGold = Math.min(gold, storage);
+  const exposed = gold - protectedGold;
+  const theft = exposed * 0.005 * Math.min(1, e.population / 400) * (1 - 0.8 * e.coverage.watch);
+  const excise = e.population * e.coverage.pub * 0.32;
+  const tradeJobs = (e.jobsByClass.commercial + e.jobsByClass.industrial) * e.jobFill;
+  const duties = tradeJobs * e.coverage.customs * (0.65 + e.education * 0.55);
+  return { protectedGold, storage, exposed, theft, excise, duties };
+}
+
 export class Economy {
   constructor(world, events, services, rng) {
     this.world = world;
@@ -84,19 +105,19 @@ export class Economy {
       unemployment: 0,
       jobFill: 0,
       net: 0,
-      education: 0.1,
+      education: 0.1, disorder: 0,
       pollution: 0,
       congestion: 0,
       landValue: 0.3,
       residentialCapacity: 0,
       jobsByClass: { commercial: 0, industrial: 0, office: 0, services: 0 },
-      coverage: Object.fromEntries(SERVICE_IDS.map((id) => [id, 0])),
+      coverage: Object.fromEntries(LOCAL_IDS.map((id) => [id, 0])),
       budget: null,
       milestone: null,
       alerts: [],
     });
     if (!e.taxRate) e.taxRate = { residential: 0.1, commercial: 0.1, industrial: 0.1, office: 0.1 };
-    this._occ = new Map(); // building id → { occ, cls, cap, cov: Float32Array(8), covVersion, seen }
+    this._occ = new Map(); // building id → { occ, cls, cap, cov: Float32Array(LOCAL_IDS.length), covVersion, seen }
     this._hourlyNet = 0;
     this._minuteInHour = 0;
     this._period = this._emptyPeriod();
@@ -109,8 +130,8 @@ export class Economy {
     this._buildingSource = null;
     this._lastBuildingsVersion = -1;
     this._lastServicesVersion = -1;
-    this._sumCov = new Float64Array(SERVICE_IDS.length);
-    this._sumCovCap = new Float64Array(SERVICE_IDS.length); // capacity-weighted fallback while pop === 0
+    this._sumCov = new Float64Array(LOCAL_IDS.length);
+    this._sumCovCap = new Float64Array(LOCAL_IDS.length); // capacity-weighted fallback while pop === 0
     this.hourCount = 0;
     this._newCityBonus = 1;
     this.quiet = false; // set while fast-forwarding: no per-week notifications
@@ -118,7 +139,7 @@ export class Economy {
   }
 
   _emptyPeriod() {
-    return { income: 0, expenses: 0, taxes: { residential: 0, commercial: 0, industrial: 0, office: 0 }, services: 0, roads: 0, admin: 0, hours: 0 };
+    return { income: 0, expenses: 0, taxes: { residential: 0, commercial: 0, industrial: 0, office: 0 }, services: 0, roads: 0, admin: 0, excise: 0, duties: 0, theft: 0, hours: 0 };
   }
   hoursInPeriod() { return HOURS_PER_WEEK; }
 
@@ -181,13 +202,13 @@ export class Economy {
     const sumCov = this._sumCov; sumCov.fill(0);
     const sumCovCap = this._sumCovCap; sumCovCap.fill(0);
     let covWeight = 0, capWeight = 0;
-    let industrialNearHomes = 0;
+    let industrialNearHomes = 0, customsJobs = 0, unpatrolled = 0;
 
     // move-in / move-out rates for this hour (per empty home / per resident household)
     const happy = e.happiness;
     const demandRes = e.demand.residential;
-    const utilities = this._utilityFactor(e);
-    const moveInRate = FILL_PER_HOUR * (0.25 + 0.75 * demandRes) * lerp(0.55, 1, happy) * utilities * this._newCityBonus;
+    const provisions = this._provisionFactor(e);
+    const moveInRate = FILL_PER_HOUR * (0.25 + 0.75 * demandRes) * lerp(0.55, 1, happy) * provisions * this._newCityBonus;
     const moveOutRate = (happy < 0.35 ? (0.35 - happy) * 0.3 : 0) / HOURS_PER_DAY;
     const unemploymentOut = (e.unemployment > 0.18 ? (e.unemployment - 0.18) * 0.15 : 0) / HOURS_PER_DAY;
     const leaveRate = moveOutRate + unemploymentOut;
@@ -199,14 +220,14 @@ export class Economy {
       if (!cls) continue;
       let st = this._occ.get(b.id);
       if (!st) {
-        st = { occ: 0, hh: 0, homes: 0, cls, cap: 0, cov: new Float32Array(SERVICE_IDS.length), covVersion: -1, seen: 0, since: seenTag, x: b.x, z: b.z };
+        st = { occ: 0, hh: 0, homes: 0, cls, cap: 0, cov: new Float32Array(LOCAL_IDS.length), covVersion: -1, seen: 0, since: seenTag, x: b.x, z: b.z };
         this._occ.set(b.id, st);
       }
       st.seen = seenTag;
       st.cls = cls;
       if (st.covVersion !== sVersion || st.x !== b.x || st.z !== b.z) {
         st.x = b.x; st.z = b.z; st.covVersion = sVersion;
-        for (let k = 0; k < SERVICE_IDS.length; k++) st.cov[k] = svc.rawCoverageAt(b.x, b.z, SERVICE_IDS[k]);
+        for (let k = 0; k < LOCAL_IDS.length; k++) st.cov[k] = svc.rawCoverageAt(b.x, b.z, LOCAL_IDS[k]);
       }
       if (cls === 'residential') {
         const cap = Number.isFinite(b.residents) && b.residents > 0 ? b.residents : estimateCapacity(b, cls);
@@ -217,9 +238,10 @@ export class Economy {
         st.homes = homes;
         const wanted = homes <= 2 ? homes : Math.max(2, Math.round(homes * TARGET_OCCUPANCY));
         if (st.hh > homes) { st.occ *= homes / st.hh; st.hh = homes; } // capacity shrank (level change)
-        // local desirability: utilities matter most, then safety/health, pollution hurts
-        const lp = st.cov[0] * svc.strain.power, lw = st.cov[1] * svc.strain.water;
-        const localUtil = 0.25 + 0.75 * Math.min(1, (lp + lw) * 0.5 + 0.15);
+        const water = st.cov[SLOT.well] * svc.strain.well;
+        const grain = st.cov[SLOT.granary] * svc.strain.granary;
+        const relief = st.cov[SLOT.church] * svc.strain.church;
+        const localUtil = 0.36 + 0.32 * (water + grain);
         const free = wanted - st.hh;
         if (free > 0) {
           // expected arrivals this hour, resolved into WHOLE households
@@ -235,8 +257,9 @@ export class Economy {
             st.occ += size;
           }
         }
-        if (leaveRate > 0 && st.hh > 0) {
-          const expected = st.hh * leaveRate;
+        const departures = departureRate(leaveRate, water, grain, relief);
+        if (departures > 0 && st.hh > 0) {
+          const expected = st.hh * departures;
           let n = Math.floor(expected);
           if (this.rng() < expected - n) n++;
           if (n > st.hh) n = st.hh;
@@ -253,16 +276,18 @@ export class Economy {
         const w = st.occ;
         if (w > 0) {
           covWeight += w;
-          for (let k = 0; k < SERVICE_IDS.length; k++) sumCov[k] += st.cov[k] * w;
+          unpatrolled += w * st.cov[SLOT.pub] * (1 - st.cov[SLOT.watch] * svc.strain.watch);
+          for (let k = 0; k < LOCAL_IDS.length; k++) sumCov[k] += st.cov[k] * w;
         }
         if (cap > 0) {
           capWeight += cap;
-          for (let k = 0; k < SERVICE_IDS.length; k++) sumCovCap[k] += st.cov[k] * cap;
+          for (let k = 0; k < LOCAL_IDS.length; k++) sumCovCap[k] += st.cov[k] * cap;
         }
       } else {
         const cap = Number.isFinite(b.jobs) && b.jobs > 0 ? b.jobs : estimateCapacity(b, cls);
         st.cap = cap;
         jobs[cls] += cap;
+        if (cls !== 'office') customsJobs += cap * st.cov[SLOT.customs];
         taxJobs[cls] += cap * levelTaxFactor(b.level);
         if (cls === 'industrial') pollutionSources.push(b);
       }
@@ -303,19 +328,19 @@ export class Economy {
     const demandByType = {};
     // weighted by residents; before anyone has moved in, by the capacity that is waiting for them —
     // otherwise a brand-new city reads coverage 0 everywhere and the move-in rate is throttled by the
-    // very utilities the player already built.
-    const covOf = (k) => (covWeight > 0 ? sumCov[k] / covWeight : capWeight > 0 ? sumCovCap[k] / capWeight : 0);
-    for (let k = 0; k < SERVICE_IDS.length; k++) {
-      const id = SERVICE_IDS[k];
-      const raw = covOf(k);
-      let served = id === 'education' ? raw * pop * 0.22 : raw * pop;
-      if (UTILITY_IDS.includes(id)) served += raw * totalJobs * 0.6;
-      demandByType[id] = Math.max(0, served);
+    // very provisions the player already built.
+    const tradeJobs = jobs.commercial + jobs.industrial;
+    const covOf = k => LOCAL_IDS[k] === 'customs' ? (tradeJobs ? customsJobs / tradeJobs : 0)
+      : covWeight > 0 ? sumCov[k] / covWeight : capWeight > 0 ? sumCovCap[k] / capWeight : 0;
+    for (let k = 0; k < LOCAL_IDS.length; k++) {
+      const id = LOCAL_IDS[k];
+      const eligible = id === 'guild' ? pop * 0.15 : id === 'customs' ? tradeJobs * e.jobFill : pop;
+      demandByType[id] = covOf(k) * eligible;
     }
     const efficiency = e.money < 0 ? 0.6 : 1;
     svc.updateStrain(demandByType, efficiency);
-    for (let k = 0; k < SERVICE_IDS.length; k++) {
-      const id = SERVICE_IDS[k];
+    for (let k = 0; k < LOCAL_IDS.length; k++) {
+      const id = LOCAL_IDS[k];
       cov[id] = clamp01(covOf(k) * svc.strain[id]);
     }
 
@@ -335,7 +360,7 @@ export class Economy {
       industrialNearHomes = n ? hit / pop : 0;
     }
     // city-wide part of the pollution index; the "industry next door" part depends on where you stand
-    const pollutionBase = indShare * 0.35 + (1 - cov.garbage) * 0.1 * Math.min(1, pop / 500) + (1 - cov.sewage) * 0.1 * Math.min(1, pop / 500);
+    const pollutionBase = indShare * 0.35;
     e.pollution = clamp01(pollutionBase + industrialNearHomes * 0.6);
     const traffic = this.world.traffic;
     if (traffic && typeof traffic.congestion === 'number') e.congestion = clamp01(traffic.congestion);
@@ -345,8 +370,8 @@ export class Economy {
       e.congestion = segs > 0 ? clamp01(veh / (segs * 14)) : 0;
     }
     if (inhabited) {
-      e.education = damp(e.education, 0.1 + 0.85 * cov.education, 0.08, 1);
-      e.landValue = clamp01(0.25 + 0.3 * e.happiness + 0.25 * (cov.police * 0.5 + cov.health * 0.3 + cov.education * 0.2) - 0.35 * e.pollution);
+      e.education = damp(e.education, 0.1 + 0.85 * cov.guild, 0.08, 1);
+      e.landValue = clamp01(0.25 + 0.3 * e.happiness + 0.25 * (cov.watch * 0.5 + cov.church * 0.3 + cov.guild * 0.2) - 0.35 * e.pollution);
     }
     // Local land value: the city formula above evaluated with the coverage and industry found at one
     // spot. Its resident-weighted average is the city value, so the two never disagree on balance.
@@ -361,11 +386,13 @@ export class Economy {
     const tr = e.taxRate;
     const avgTax = (tr.residential * 2 + tr.commercial + tr.industrial + tr.office) / 5;
     const taxPressure = (avgTax - 0.10) * 2.2; // 15 % → −0.11, 5 % → +0.11
+    e.disorder = 0;
     if (inhabited) {
-      const util = (cov.power + cov.water + cov.sewage + cov.garbage) / 4;
-      const care = (cov.police + cov.fire + cov.health + cov.education) / 4;
+      const util = (cov.well + cov.granary) / 2;
+      const care = (cov.watch + cov.church + cov.guild + cov.pub) / 4;
+      e.disorder = clamp01(unpatrolled * svc.strain.pub / pop);
       const target = clamp(
-        0.42 + 0.28 * util + 0.18 * care - taxPressure - 0.5 * e.unemployment - 0.15 * e.congestion - 0.22 * e.pollution + 0.08 * (e.landValue - 0.3),
+        0.42 + 0.28 * util + 0.18 * care - 0.035 * e.disorder - taxPressure - 0.5 * e.unemployment - 0.15 * e.congestion - 0.22 * e.pollution + 0.08 * (e.landValue - 0.3),
         0.05, 0.98,
       );
       this._happinessTarget = target;
@@ -398,6 +425,9 @@ export class Economy {
     const p = this._period;
     p.income += e.income / hpm; p.expenses += e.expenses / hpm; p.hours++;
     for (const k of ZONE_CLASSES) p.taxes[k] += this._taxes[k] / hpm;
+    p.excise += e.port.excise / hpm;
+    p.duties += e.port.duties / hpm;
+    p.theft += e.port.theft / hpm;
     p.services += this._serviceCost / hpm; p.roads += this._roadCost / hpm; p.admin += ADMIN_COST / hpm;
     if (servicesDirty) this._lastServicesVersion = sVersion;
 
@@ -405,10 +435,10 @@ export class Economy {
   }
 
   /**
-   * Land value 0..1 at one spot: city happiness, the police / health / education coverage there and
+   * Land value 0..1 at one spot: city happiness, the watch / church / guild coverage there and
    * industry within 120 m. Same weights as the city-wide `economy.landValue`. Until someone lives in
    * the city that value is still its seed, so this returns it unchanged.
-   * `rawCov` (optional) is a cached per-service raw coverage array in SERVICE_IDS order.
+   * `rawCov` (optional) is a cached per-service raw coverage array in LOCAL_IDS order.
    */
   landValueAt(x, z, rawCov = null) {
     const e = this.world.economy;
@@ -416,7 +446,7 @@ export class Economy {
     if (!lv) return e.landValue;
     const svc = this.services;
     const covAt = (id) => {
-      const raw = rawCov ? rawCov[SERVICE_IDS.indexOf(id)] : svc.rawCoverageAt(x, z, id);
+      const raw = rawCov ? rawCov[SLOT[id]] : svc.rawCoverageAt(x, z, id);
       return clamp01(raw * svc.strain[id]);
     };
     let near = 0;
@@ -425,13 +455,13 @@ export class Economy {
       if (dx * dx + dz * dz < 120 * 120) { near = 1; break; }
     }
     const pollution = clamp01(lv.pollutionBase + near * 0.6);
-    return clamp01(0.25 + 0.3 * lv.happiness + 0.25 * (covAt('police') * 0.5 + covAt('health') * 0.3 + covAt('education') * 0.2) - 0.35 * pollution);
+    return clamp01(0.25 + 0.3 * lv.happiness + 0.25 * (covAt('watch') * 0.5 + covAt('church') * 0.3 + covAt('guild') * 0.2) - 0.35 * pollution);
   }
 
-  _utilityFactor(e) {
+  _provisionFactor(e) {
     const c = e.coverage;
-    // cities without utilities still grow, just slowly (no building is ever completely dead)
-    return 0.3 + 0.7 * clamp01((c.power + c.water) * 0.5 + 0.1);
+    // cities without provisions still grow, just slowly (no building is ever completely dead)
+    return 0.3 + 0.7 * clamp01((c.granary + c.well) * 0.5 + 0.1);
   }
 
   /** Weekly income / expense rates from the current state (cheap; called hourly and on setTax). */
@@ -455,8 +485,9 @@ export class Economy {
     if (segs && segs.size) for (const s of segs.values()) roadCost += (s.length || 0) * roadUpkeep(s.type); // ƒ/m/week, shared/roadPrices.js
     this._roadCost = roadCost;
     this._serviceCost = this.services.weeklyUpkeep();
-    const income = this._taxes.residential + this._taxes.commercial + this._taxes.industrial + this._taxes.office;
-    const expenses = this._serviceCost + roadCost + ADMIN_COST;
+    e.port = portAccounts(e, this.services.capacity.hide);
+    const income = e.port.duties + e.port.excise + this._taxes.residential + this._taxes.commercial + this._taxes.industrial + this._taxes.office;
+    const expenses = this._serviceCost + roadCost + ADMIN_COST + e.port.theft;
     e.income = Math.round(income);
     e.expenses = Math.round(expenses);
     e.net = e.income - e.expenses;
@@ -478,6 +509,7 @@ export class Economy {
       net: Math.round(p.income - p.expenses),
       taxes: Object.fromEntries(ZONE_CLASSES.map((k) => [k, Math.round(p.taxes[k])])),
       services: Math.round(p.services),
+      excise: Math.round(p.excise), duties: Math.round(p.duties), theft: Math.round(p.theft),
       roads: Math.round(p.roads),
       admin: Math.round(p.admin),
       hours: p.hours,

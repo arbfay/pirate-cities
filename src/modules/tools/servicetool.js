@@ -1,27 +1,22 @@
 /**
  * Service placement — holographic footprint + building volume, live coverage radius and a
- * canPlace() validity read-out. The ghost auto-aligns to the nearest road (R rotates by 45°).
+ * canPlace() validity read-out. The ghost auto-aligns to the nearest road (< and > rotate by 45°).
  */
 import { PAL, lin, arc } from './gfx.js';
 import { drawFootprint, drawCage, makeDisc } from './shapes.js';
 
-const FALLBACK = {
-  power: { name: 'Coal Power Plant', w: 60, d: 42, height: 22, radius: 640, cost: 120000, color: 0xf4b942 },
-  water: { name: 'Water Tower', w: 18, d: 18, height: 27, radius: 480, cost: 32000, color: 0x4fc3f7 },
-  police: { name: 'Police Station', w: 30, d: 22, height: 9.5, radius: 400, cost: 50000, color: 0x5c6bc0 },
-  fire: { name: 'Fire House', w: 30, d: 24, height: 9.5, radius: 380, cost: 42000, color: 0xef5350 },
-};
+import { SERVICE_TYPES as FALLBACK } from '../../shared/portServices.js';
 
 export function createServiceTool(env) {
   const { world } = env;
   const disc = makeDisc();
-  const S = { type: 'police', yawOffset: 0, staged: null, lastReason: null };
+  const S = { type: 'well', yawOffset: 0, staged: null, lastReason: null };
 
   const api = () => (world.services && world.services.api) || null;
   function def(type) {
     const a = api();
     const t = a && a.types && a.types[type];
-    return t || FALLBACK[type] || FALLBACK.police;
+    return t || FALLBACK[type] || FALLBACK.well;
   }
   function colorOf(d) {
     const hex = '#' + (d.color != null ? d.color : 0x4fc3f7).toString(16).padStart(6, '0');
@@ -34,7 +29,7 @@ export function createServiceTool(env) {
     const r = world.roads && world.roads.api;
     if (r && typeof r.nearest === 'function') {
       const hit = r.nearest(x, z, 90);
-      if (hit && hit.tangent) base = Math.atan2(hit.tangent.x, hit.tangent.z) + Math.PI / 2;
+      if (hit?.point) base = Math.atan2(hit.point.x - x, hit.point.z - z);
     }
     return base + S.yawOffset;
   }
@@ -68,17 +63,17 @@ export function createServiceTool(env) {
     const d = def(type);
     const yaw = staged && staged.yaw != null ? staged.yaw : yawFor(g.x, g.z);
     const a = api();
-    let ok = true, reason = null;
+    let ok = true, reason = null, trade = 1;
     if (staged && staged.invalid != null) { ok = !staged.invalid; reason = staged.reason || 'blocked'; }
     else if (a && typeof a.canPlace === 'function') {
       const res = a.canPlace(type, g.x, g.z, { yaw });
       ok = !!(res && res.ok);
       reason = res && res.reason;
+      if (ok) trade = res.siteFactor;
     }
     const svcCol = colorOf(d);
-    const col = ok ? svcCol : PAL.bad;
     const hi = ok ? PAL.goodHi : PAL.badHi;
-    const box = { x: g.x, z: g.z, w: d.w || 24, d: d.d || 20, yaw, height: d.height || 10, y: groundY(g.x, g.z) };
+    const box = { x: g.x, z: g.z, w: d.w || 24, d: d.d || 20, yaw: -yaw, height: d.height || 10, y: groundY(g.x, g.z) };
 
     // coverage
     if (d.radius) {
@@ -88,8 +83,8 @@ export function createServiceTool(env) {
     }
     drawFootprint(env, box, ok ? hi : PAL.badHi, { width: 3.2, glow: 1.6, brackets: true, bracketColor: ok ? PAL.goodHi : PAL.badHi, fill: true, fillAlpha: ok ? 0.16 : 0.5, pattern: ok ? 0 : 4 });
     drawCage(env, box, ok ? PAL.accentHi : PAL.bad, { walls: true, wallAlpha: ok ? 0.85 : 0.5, width: 3.0 });
-    // facing arrow (front faces −Z in the building's local frame)
-    const c = Math.cos(yaw), s = Math.sin(yaw);
+    // facing arrow (front faces +Z in the building's local frame)
+    const c = Math.cos(yaw), s = -Math.sin(yaw);
     const fl = box.d / 2 + 6;
     const tip = { x: g.x - s * fl, z: g.z + c * fl };
     const bx = { x: g.x - s * (fl - 4), z: g.z + c * (fl - 4) };
@@ -99,11 +94,13 @@ export function createServiceTool(env) {
       { x: bx.x + c * 3, y: groundY(bx.x + c * 3, bx.z + s * 3), z: bx.z + s * 3 },
     ], { color: hi, width: 2.6, alpha: 0.9, glow: 1.2 });
 
+    const reach = d.radius ? `${d.radius} m coverage` : `Secures ƒ${d.capacity.toLocaleString('en-US')} port-wide`;
+    const hint = trade < 1 ? `${Math.round(trade * 100)}% trade · Needs a closer well` : '< > to rotate';
     const chip = env.nextChip();
     chip.set({
       value: ok ? `ƒ${(d.cost || 0).toLocaleString('en-US')}` : 'Blocked',
       title: d.name || type,
-      sub: ok ? `${Math.round(d.radius || 0)} m coverage · < > to rotate` : reason || 'cannot build here',
+      sub: ok ? `${reach} · ${hint}` : reason || 'cannot build here',
       tone: ok ? 'good' : 'bad',
     });
     chip.place(g.x, groundY(g.x, g.z) + (d.height || 10) + 6, g.z);

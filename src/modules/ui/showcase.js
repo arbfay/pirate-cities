@@ -41,18 +41,17 @@ export async function showcase(ctx) {
   } catch (err) {
     console.warn('[ui showcase] optional city build skipped:', err && err.message);
   }
-  // ---- a few city services on the fringe: the coverage row, the services statistics and the power /
-  //      water info views then read live simulation data instead of showing an empty city. Six of the eight
-  //      service types are placed, so the coverage row shows a real city's gaps rather than a full house. ----
   const svc = world.services && world.services.api;
   if (builtCity && svc && typeof svc.place === 'function' && !(svc.list && svc.list.length)) {
     const plan = [
-      ['power', [[-330, -300], [330, -330], [-350, 300]]],
-      ['water', [[300, -250], [-300, -250], [250, 300]]],
-      ['police', [[-264, -60], [264, -60], [-264, 140]]],
-      ['fire', [[264, 62], [-264, 62], [264, 200]]],
-      ['health', [[-62, 300], [62, 300], [-150, 300]]],
-      ['education', [[62, -300], [-62, -300], [150, -300]]],
+      ['granary', [[-330, -300], [330, -330], [-350, 300]]],
+      ['well', [[300, -250], [-300, -250], [250, 300]]],
+      ['watch', [[-264, -60], [264, -60], [-264, 140]]],
+      ['pub', [[264, 62], [-264, 62], [264, 200]]],
+      ['church', [[-62, 300], [62, 300], [-150, 300]]],
+      ['hide', [[-330, 200], [330, 200]]],
+      ['customs', [[-290, 100], [290, 100]]],
+      ['guild', [[62, -300], [-62, -300], [150, -300]]],
     ];
     try {
       for (const [type, spots] of plan) for (const [x, z] of spots) if (svc.place(type, x, z, { free: true, silent: true })) break;
@@ -73,7 +72,7 @@ export async function showcase(ctx) {
       demand: { residential: 0.82, commercial: 0.46, industrial: 0.28, office: 0.61 },
       congestion: 0.34, landValue: 0.58, pollution: 0.22,
     });
-    eco.coverage = Object.assign(eco.coverage || {}, { power: 0.91, water: 0.86 });
+    eco.coverage = Object.assign(eco.coverage || {}, { granary: 0.91, well: 0.86 });
     if (!eco.milestone || !eco.milestone.name || eco.milestone.name === 'Founding') {
       eco.milestone = { index: 8, name: 'Free Port', next: 'Corsair Haven', nextPopulation: 34000, progress: 24812 / 34000, reached: [] };
     }

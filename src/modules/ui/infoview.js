@@ -1,6 +1,6 @@
-import { h, svg, setText, setClass, clear, fmtPct, fmtInt } from './dom.js';
+import { h, svg, setText, setClass, clear, fmtPct, fmtInt, fmtMoney } from './dom.js';
 import { icon } from './icons.js';
-import { INFO_VIEWS, ZONE_LABELS } from './catalog.js';
+import { INFO_VIEWS, SERVICES, ZONE_LABELS } from './catalog.js';
 import { viewThumb } from './thumbs.js';
 
 /**
@@ -77,23 +77,27 @@ export function createInfoView(hud) {
   /** Live rows for the current view: [{ k, v, cls? }] — only values the simulation actually produced. */
   function statRows(id, def) {
     const eco = world.economy || {};
-    const cov = eco.coverage || {};
     const rows = [];
     const push = (k, v, cls, cond = true) => { if (cond && v != null) rows.push({ k, v, cls }); };
     if (def.service) {
       const s = serviceStats(def.service);
       if (s) {
-        const noun = def.service === 'power' ? 'Power plants' : def.service === 'water' ? 'Water towers' : 'Facilities';
-        push(noun, fmtInt(s.count), s.count > 0 ? '' : 'is-bad', num(s.count));
-        push('Capacity', num(s.capacity) ? `${fmtInt(s.capacity)} citizens` : null);
-        push('Demand', num(s.demand) ? `${fmtInt(s.demand)} citizens` : null);
+        push('Sites', fmtInt(s.count), s.count > 0 ? '' : 'is-bad', num(s.count));
+        push('Capacity', num(s.capacity) ? `${fmtInt(s.capacity)} ${SERVICES[id].unit}` : null);
+        push('Demand', num(s.demand) ? `${fmtInt(s.demand)} ${SERVICES[id].unit}` : null);
         if (num(s.strain) && num(s.count) && s.count > 0) push('Supply', fmtPct(s.strain), s.strain >= 0.95 ? 'is-good' : s.strain >= 0.7 ? 'is-warn' : 'is-bad');
       }
-      if (def.service === 'water' && num(cov.sewage)) push('Sewage coverage', fmtPct(cov.sewage), pctCls(cov.sewage));
+      if (id === 'pub' && eco.port) {
+        push('Weekly excise', fmtMoney(eco.port.excise));
+        push('Disorder', fmtPct(eco.disorder || 0));
+      }
+      if (id === 'watch' && eco.port) push('Weekly theft', fmtMoney(-eco.port.theft));
+      if (id === 'customs' && eco.port) push('Weekly duties', fmtMoney(eco.port.duties));
+      if (id === 'guild') push('Skilled crews', fmtPct(eco.education || 0));
     } else if (id === 'traffic') {
       const tr = world.traffic || {};
       const veh = num(tr.vehicles) ? tr.vehicles : Array.isArray(tr.vehicles) ? tr.vehicles.length : num(tr.vehicleCount) ? tr.vehicleCount : null;
-      push('Vehicles', veh != null ? fmtInt(veh) : null);
+      push('Horses and carts', veh != null ? fmtInt(veh) : null);
       const segs = world.roads && world.roads.segments;
       if (segs && typeof segs.size === 'number') {
         let km = 0; for (const s of segs.values()) km += num(s.length) ? s.length : 0;
@@ -107,11 +111,9 @@ export function createInfoView(hud) {
     } else if (id === 'pollution') {
       const lots = (world.zones && world.zones.lots) || [];
       if (lots.length) push('Industrial lots', fmtInt(lots.filter((l) => l.type === 'ind').length));
-      push('Garbage coverage', num(cov.garbage) ? fmtPct(cov.garbage) : null, num(cov.garbage) ? pctCls(cov.garbage) : '');
-      push('Sewage coverage', num(cov.sewage) ? fmtPct(cov.sewage) : null, num(cov.sewage) ? pctCls(cov.sewage) : '');
     } else if (id === 'happiness') {
       push('Unemployment', num(eco.unemployment) ? fmtPct(eco.unemployment) : null, num(eco.unemployment) ? pctCls(eco.unemployment, true) : '');
-      push('Education', num(eco.education) ? fmtPct(eco.education) : null, num(eco.education) ? pctCls(eco.education) : '');
+      push('Skilled crews', num(eco.education) ? fmtPct(eco.education) : null, num(eco.education) ? pctCls(eco.education) : '');
       const mc = meanCoverage(); push('Service coverage', mc != null ? fmtPct(mc) : null, mc != null ? pctCls(mc) : '');
     } else if (id === 'zoning') {
       const lots = (world.zones && world.zones.lots) || [];

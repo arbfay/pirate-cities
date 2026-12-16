@@ -1,3 +1,4 @@
+import { LOCAL_IDS, SERVICE_TYPES } from '../../shared/portServices.js';
 /**
  * HUD catalogue: tool categories, sub-menu items, zone colours, service buildings, info-view legends,
  * shortcuts. Costs are display values and are forwarded to the tools module in the `tool:select` options.
@@ -46,17 +47,9 @@ export const ROAD_TYPES = {
   path: { label: 'Pedestrian Path', kind: 'Footpath', icon: 'path', color: '#9fe38f', cost: ROAD_BUILD_COST.path, upkeep: ROAD_UPKEEP.path, capacity: 0, width: 3, lanes: 0, speed: 5, desc: 'Paved walkway for pedestrians. Reserved for people on foot.' },
 };
 
-/** Ids, costs and upkeep match simulation/services.js SERVICE_TYPES. */
-export const SERVICES = {
-  power: { label: 'Coal Power Plant', icon: 'power', color: '#f4b942', cost: 120000, upkeep: 6400, radius: 640, desc: 'Supplies electricity to homes and businesses within 640 m. Pollutes — keep it away from housing.' },
-  water: { label: 'Water Tower', icon: 'water', color: '#4fc3f7', cost: 32000, upkeep: 1500, radius: 480, desc: 'Pumps fresh water to the surrounding district. Serves 6,000 citizens.' },
-  sewage: { label: 'Sewage Treatment', icon: 'sewage', color: '#c9a27e', cost: 60000, upkeep: 2800, radius: 600, desc: 'Treats waste water for 7,000 citizens. Place it downwind of housing.' },
-  garbage: { label: 'Landfill Site', icon: 'garbage', color: '#9ccc65', cost: 45000, upkeep: 2400, radius: 560, desc: 'Collects household and industrial garbage. Trucks need road access.' },
-  police: { label: 'Police Station', icon: 'police', color: '#8c9cf0', cost: 50000, upkeep: 3400, radius: 400, desc: 'Reduces crime and raises land value within 400 m.' },
-  fire: { label: 'Fire House', icon: 'fire', color: '#ff7b6b', cost: 42000, upkeep: 3200, radius: 380, desc: 'Fire protection for homes and businesses. Response time matters.' },
-  health: { label: 'Medical Clinic', icon: 'health', color: '#ff9fb6', cost: 70000, upkeep: 4800, radius: 420, desc: 'Healthcare for 4,000 citizens. Raises life expectancy and happiness.' },
-  education: { label: 'Elementary School', icon: 'education', color: '#ffa726', cost: 55000, upkeep: 4200, radius: 360, desc: 'Educated citizens fill office jobs, earn more and unlock higher building levels.' },
-};
+export const SERVICES = Object.fromEntries(Object.entries(SERVICE_TYPES).map(([id, s]) => [id, {
+  ...s, label: s.name, icon: id, color: '#' + s.color.toString(16).padStart(6, '0'), desc: s.description,
+}]));
 
 /**
  * Info views. `legend` drives the left-side legend panel: a gradient (stops) from `low` to `high`,
@@ -65,11 +58,14 @@ export const SERVICES = {
  */
 export const INFO_VIEWS = {
   traffic: { label: 'Traffic Flow', icon: 'traffic', color: '#ff8a65', desc: 'Colour roads by congestion — green free-flowing, red jammed.', legend: { low: 'Free flow', high: 'Jammed', stops: ['#3ddc84', '#ffd54f', '#ff7043', '#d50000'] }, stat: 'congestion', invert: true },
-  landvalue: { label: 'Land Value', icon: 'landvalue', color: '#ffd66b', desc: 'Where the city is worth the most. Police, health and education coverage and a happy city raise it; industry nearby lowers it.', legend: { low: 'Low', high: 'High', stops: ['#1e3a5f', '#2b8ac6', '#6fe08c', '#ffd66b'] }, stat: 'landValue' },
-  pollution: { label: 'Pollution', icon: 'pollution', color: '#b58cff', desc: 'Ground and air pollution from industry, traffic and landfills.', legend: { low: 'Clean', high: 'Toxic', stops: ['#2ea86f', '#c8b560', '#9b6b3f', '#5d2e8c'] }, stat: 'pollution', invert: true },
+  landvalue: { label: 'Land Value', icon: 'landvalue', color: '#ffd66b', desc: 'Where the city is worth the most. Patrols, parish relief, guilds and happy residents raise values. Nearby workshops lower them.', legend: { low: 'Low', high: 'High', stops: ['#1e3a5f', '#2b8ac6', '#6fe08c', '#ffd66b'] }, stat: 'landValue' },
+  pollution: { label: 'Pollution', icon: 'pollution', color: '#b58cff', desc: 'Ground and air pollution from workshops and traffic.', legend: { low: 'Clean', high: 'Toxic', stops: ['#2ea86f', '#c8b560', '#9b6b3f', '#5d2e8c'] }, stat: 'pollution', invert: true },
   happiness: { label: 'Happiness', icon: 'happiness', color: '#6fe08c', desc: 'How content each household is. Fix the red blocks first.', legend: { low: 'Unhappy', high: 'Delighted', stops: ['#ff5252', '#ffc247', '#8fd95a', '#2ea86f'] }, stat: 'happiness' },
-  power: { label: 'Electricity', icon: 'power', color: '#f4b942', desc: 'Power plant coverage. Buildings outside the glow have no electricity.', legend: { low: 'No power', high: 'Powered', stops: ['#1b1b2f', '#5a4a1c', '#c99a2e', '#ffe082'] }, stat: 'coverage.power', service: 'power' },
-  water: { label: 'Water & Sewage', icon: 'water', color: '#4fc3f7', desc: 'Water tower and sewage treatment coverage.', legend: { low: 'Dry', high: 'Served', stops: ['#1b1b2f', '#1f4d6e', '#2b8ac6', '#8fe0ff'] }, stat: 'coverage.water', service: 'water' },
+  ...Object.fromEntries(LOCAL_IDS.map(id => {
+    const { label, color, icon, desc } = SERVICES[id];
+    return [id, { label, icon, color, desc, service: id, stat: 'coverage.' + id,
+      legend: { low: 'Unserved', high: 'Served', stops: ['#1b1b2f', color] } }];
+  })),
   zoning: { label: 'Zoning', icon: 'zone', color: '#8fd95a', desc: 'Show all zoned lots and their density.', legend: { chips: Object.entries(ZONE_LABELS).map(([id, label]) => ({ id, label, color: ZONE_COLORS[id] })) } },
 };
 
@@ -94,8 +90,8 @@ export const CATEGORIES = [
   },
   {
     id: 'services', label: 'Services', icon: 'citadel', key: '3', color: '#4fc3f7',
-    desc: 'Power, water, safety, health and education buildings.',
-    items: Object.entries(SERVICES).map(([id, s]) => ({ id, tool: 'service', label: s.label, icon: s.icon, color: s.color, cost: s.cost, upkeep: s.upkeep, desc: s.desc, stats: [`${s.radius} m radius`], options: { type: id, cost: s.cost, upkeep: s.upkeep } })),
+    desc: 'Provision households, shelter gold and earn duties on trade.',
+    items: Object.entries(SERVICES).map(([id, s]) => ({ id, tool: 'service', label: s.label, icon: s.icon, color: s.color, cost: s.cost, upkeep: s.upkeep, desc: s.desc, stats: [s.radius ? `${s.radius} m radius` : 'Port-wide', `${s.capacity.toLocaleString('en-US')} ${s.unit}`], options: { type: id, cost: s.cost, upkeep: s.upkeep } })),
   },
   {
     id: 'bulldoze', label: 'Demolish', icon: 'mallet', key: '4', tool: 'bulldoze', hue: 'danger', color: '#ff6b6b',

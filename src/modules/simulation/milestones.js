@@ -89,14 +89,11 @@ export class Milestones {
       this._alertTimers.set(key, this.hour + ALERT_COOLDOWN_HOURS);
       this.events.emit('notification', { kind, title, text });
     };
-    const need = pop >= 20; // tell a first-time player about power/water while the village is still tiny
-    check('power', need && cov.power < 0.5, 'warning', 'Not enough electricity', 'Homes are without power. Build a power plant within reach.');
-    check('water', need && cov.water < 0.5, 'warning', 'Water shortage', 'Residents lack fresh water. Build a water tower nearby.');
-    check('sewage', need && cov.sewage < 0.5, 'warning', 'Sewage backing up', 'Waste water has nowhere to go — build a treatment plant.');
-    check('garbage', pop >= 250 && cov.garbage < 0.5, 'warning', 'Garbage piling up', 'Add a landfill site to collect the city\'s trash.');
-    check('health', pop >= 500 && cov.health < 0.4, 'info', 'No healthcare nearby', 'Citizens ask for a medical clinic.');
-    check('education', pop >= 700 && cov.education < 0.4, 'info', 'Schools needed', 'Children have no school in range.');
-    check('safety', pop >= 400 && (cov.police < 0.4 || cov.fire < 0.4), 'info', 'Emergency services thin', 'Police or fire coverage is low in parts of the city.');
+    check('well', pop >= 20 && cov.well < 0.5, 'warning', 'Water shortage', 'Dig water wells close to homes. Nearby pubs can then open their kitchens.');
+    check('grain', pop >= 50 && cov.granary < 0.5, 'warning', 'Empty larders', 'Build a granary near hungry families to keep them in town.');
+    check('watch', pop >= 150 && e.disorder > 0.25, 'warning', 'Rowdy patrons', 'Place the Town Watch near homes served by pubs.');
+    check('church', pop >= 300 && cov.church < 0.3 && e.unemployment > 0.2, 'info', 'Families leaving', 'Church relief helps households stay until they find work.');
+    check('hide', e.port?.theft > 300, 'info', 'Gold going missing', 'A treasure hide protects up to ƒ200,000 from theft. You can still spend the gold.');
     check('unemployment', pop >= 200 && e.unemployment > 0.15, 'warning', 'High unemployment', `${Math.round(e.unemployment * 100)} % of the workforce is out of work. Zone commercial or industrial areas.`);
     // structural shortage: more jobs than a fully occupied housing stock could ever staff
     check('jobs', pop >= 200 && e.jobs > 60 && e.unemployment < 0.05 && e.jobs > e.residentialCapacity * 0.62 * 1.25, 'info', 'Businesses need workers', 'Companies cannot find staff — zone more housing.');
