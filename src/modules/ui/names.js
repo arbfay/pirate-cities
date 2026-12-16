@@ -6,20 +6,19 @@
  */
 export const DEBUG = typeof location !== 'undefined' && /[?&]debug(=|&|$)/.test(location.search);
 
-const STEMS = ['Harbour', 'Maple', 'Oak', 'Elm', 'Cedar', 'Birch', 'Willow', 'Riverside', 'Lakeview', 'Hill', 'Park', 'Church', 'Market', 'Mill', 'Station', 'Bridge', 'King', 'Queen', 'Victoria', 'Albert', 'Union', 'Liberty', 'Lincoln', 'Meadow', 'Orchard', 'Highland', 'Sunset', 'Ocean', 'Bay', 'Pine', 'Chestnut', 'Aspen', 'Foundry', 'Cannery', 'Granite', 'Copper', 'Iron', 'Spring', 'Summer', 'Beacon', 'Fable', 'Windmill', 'Anchor', 'Garden', 'Vine', 'Hazel', 'Linden', 'Poplar', 'Rowan', 'Juniper'];
+const STEMS = ['Harbour', 'Olive', 'Anchor', 'Coral', 'Spice', 'Cypress', 'Marble', 'Merchant', 'Corsair', 'Lantern', 'Siren', 'Levant', 'Compass', 'Fig', 'Market', 'Mill', 'Flagstone', 'Amber', 'Beacon', 'Captain', 'Tide', 'Pearl', 'Mariner', 'Fortune', 'Bell', 'Juniper', 'Salt', 'Corallo', 'Sun', 'Trident', 'Sailcloth', 'Golden Gull', 'Seahorse'];
 const SUFFIX = {
-  local: ['Street', 'Road', 'Lane', 'Drive', 'Street', 'Way'],
-  avenue: ['Avenue', 'Boulevard', 'Avenue', 'Parkway'],
-  highway: ['Highway', 'Expressway', 'Motorway'],
+  local: ['Street', 'Road', 'Lane', 'Alley', 'Street', 'Way'],
+  avenue: ['Road', 'Way', 'Market Road', 'Corso'],
   path: ['Walk', 'Path', 'Promenade', 'Trail'],
 };
-const DISTRICTS = ['Old Town', 'Harbourside', 'Northgate', 'Riverbend', 'Kingsfield', 'Ironworks', 'Sunny Slopes', 'Westmarch', 'Elmwood', 'Fable Heights', 'Saltmarsh', 'Greenvale', 'Crown Hill', 'Foundry District', 'Lakeside', 'Meadowbrook', 'Eastbank', 'Copperfield', 'Millbrook', 'Southgate'];
+const DISTRICTS = ['Old Town', 'Harbourside', 'The Citadel', 'North Bastion', 'Spice Market', 'Olive Grove', 'The Narrows', 'Customs Quarter', 'Old Quay', 'The Arsenal', 'Fortuna Hill', 'Merchant Quarter', 'Saltmarsh', 'East Gate', 'The Shipyards', 'Cypress Hill'];
 const RES_LOW = ['{S} Cottage', 'The {S}s', '{S} House', '{S} Villa', 'Little {S}'];
-const RES_HIGH = ['{S} Court', '{S} Towers', '{S} Residences', '{S} Heights', '{S} Gardens', '{S} Terrace'];
-const COM_LOW = ['{S} Deli', '{S} Bakery', '{S} Corner Store', '{S} Café', '{S} Pharmacy', '{S} Books', '{S} Barbers', '{S} Grocer'];
-const COM_HIGH = ['{S} Mall', '{S} Plaza', 'Hotel {S}', '{S} Galleria', '{S} Department Store', '{S} Arcade'];
-const IND = ['{S} Works', '{S} Foundry', '{S} Logistics', '{S} Mill', '{S} Fabrication', '{S} Freight', '{S} Timber Co.'];
-const OFFICE = ['{S} Technologies', '{S} & Partners', '{S} Holdings', '{S} Financial', '{S} Software', '{S} Consulting', '{S} Media'];
+const RES_HIGH = ['{S} Court', '{S} Residences', '{S} Heights', '{S} Gardens', '{S} Terrace'];
+const COM_LOW = ['{S} Tavern', '{S} Bakery', '{S} Fishmonger', '{S} Café', '{S} Apothecary', '{S} Inn', '{S} Vintners', '{S} Grocer'];
+const COM_HIGH = ['{S} Exchange', '{S} Market', '{S} Trading House', '{S} Arcade', '{S} Emporium'];
+const IND = ['{S} Works', '{S} Foundry', '{S} Mill', '{S} Forge', '{S} Ropewalk', '{S} Cooperage'];
+const OFFICE = ['{S} Guild', '{S} Counting House', '{S} Chartmakers', '{S} Merchants', '{S} Exchange', '{S} Company'];
 const BY_ZONE = { 'res-low': RES_LOW, 'res-high': RES_HIGH, 'com-low': COM_LOW, 'com-high': COM_HIGH, ind: IND, office: OFFICE };
 
 /** 32-bit FNV-1a of a string → unsigned int. */
@@ -55,7 +54,6 @@ export function streetName(seg) {
   } else key = `${type}:${seg.id ?? '0'}`;
   const hsh = hash(key);
   const stem = pick(STEMS, hsh);
-  if (type === 'highway' && (hsh >>> 8) % 3 === 0) return `Route ${1 + ((hsh >>> 12) % 89)}`;
   return `${stem} ${pick(SUFFIX[type], hsh >>> 6)}`;
 }
 

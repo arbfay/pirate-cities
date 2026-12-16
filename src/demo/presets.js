@@ -120,7 +120,6 @@ export function registerPresets(ctx, g) {
   const arena = spot('arena');
   const hall = spot('concerthall');
   const station = g.rail && g.rail.station;
-  const quay = g.port && g.port.quay;
 
   // ---- the eight the press kit asks for --------------------------------------------------------
   const P = {};
@@ -177,30 +176,12 @@ export function registerPresets(ctx, g) {
     P.street_level = bestP || fromEye(eye, { x: ux, z: uz }, 130, 3.6 * DEG2RAD, HOUR);
   }
 
-  // Dusk at the working port: containers and cranes in the foreground, ships, city behind.
-  // Look ALONG the quay so the cranes and the moored ships recede into the frame with the city
-  // skyline closing it behind — the camera stands at the far end of the apron, over the water.
-  // Stand on the apron at one end of the quay and look along it: cranes and moored ships recede
-  // into the frame, the water fills one side. Which end depends on where the sun is.
-  if (quay) {
-    const HOUR = 18.3;
-    // Four stands: either end of the apron looking along the quay, or out on the water looking back
-    // at it with the city behind. The sun decides — an apron in the city's own shadow is a black
-    // slab, and at this hour the shadows are 400 m long.
-    const cands = [
-      { u: quay.u + 330, v: quay.faceV - 60, d: { x: -ux, z: -uz } },
-      { u: quay.u - 330, v: quay.faceV - 60, d: { x: ux, z: uz } },
-      { u: quay.u + 110, v: quay.faceV + 330, d: { x: -vx * 0.92 - ux * 0.39, z: -vz * 0.92 - uz * 0.39 } },
-      { u: quay.u - 110, v: quay.faceV + 330, d: { x: -vx * 0.92 + ux * 0.39, z: -vz * 0.92 + uz * 0.39 } },
-    ];
-    let best = null, bestC = Infinity;
-    for (const c of cands) {
-      const p = L(c.u, c.v);
-      const pp = fromEye({ x: p.x, y: quay.y + 44, z: p.z }, c.d, 430, 10 * DEG2RAD, HOUR);
-      const cost = lightCost(pp.yaw, HOUR);
-      if (cost < bestC) { bestC = cost; best = pp; }
-    }
-    P.waterfront_dusk = best;
+  const flagship = g.port?.ships?.[0];
+  if (flagship) {
+    const { u, v, coast } = flagship;
+    P.waterfront_dusk = { target: T(u, coast - 8, 6), distance: 220, yaw: SEAWARD + 0.18, pitch: 0.28, hour: 17.4 };
+    P.harbour = { target: T(u, coast - 24, 4), distance: 270, yaw: SEAWARD + 0.21, pitch: 0.37, hour: 16.4 };
+    P.flagship = { target: T(u - 9, v - 35, 2), distance: 170, yaw: SEAWARD + 0.29, pitch: 0.45, hour: 16.4 };
   } else {
     P.waterfront_dusk = { target: T(70, esplAt(70) - 18, 4), distance: 330, yaw: sideLight(ALONG_N, 18.6, 60 * DEG2RAD), pitch: 9 * DEG2RAD, hour: 18.6 };
   }
@@ -221,7 +202,7 @@ export function registerPresets(ctx, g) {
     yaw: sideLight(SEAWARD + 30 * DEG2RAD, 17.9, 70 * DEG2RAD), pitch: 13 * DEG2RAD, hour: 17.9,
   };
 
-  // The whole city: coast, downtown, motorway, rail and port readable in one frame.
+  // The whole city: coast, downtown, country lane and port readable in one frame.
   P.aerial = {
     target: T(20, CORE_V - 90, 0), distance: 1020, yaw: SEAWARD + 30 * DEG2RAD, pitch: 42 * DEG2RAD, hour: 16.2,
   };
@@ -244,8 +225,7 @@ export function registerPresets(ctx, g) {
     ),
     top: { target: T(0, CORE_V - 80), distance: 980, yaw: ALONG_P, pitch: 87 * DEG2RAD, hour: 13 },
     // infrastructure
-    highway: { target: T(-40, HW_V + 30, 6), distance: 300, yaw: SEAWARD + 52 * DEG2RAD, pitch: 11 * DEG2RAD, hour: 17.6 },
-    ramp: { target: T(120, HW_V + 110, 6), distance: 400, yaw: SEAWARD + 12 * DEG2RAD, pitch: 24 * DEG2RAD, hour: 17.6 },
+    country: { target: T(-40, HW_V + 30, 6), distance: 300, yaw: SEAWARD + 52 * DEG2RAD, pitch: 11 * DEG2RAD, hour: 17.6 },
     junction: { target: R(0, CORE_V, 2), distance: 105, yaw: ALONG_P + 18 * DEG2RAD, pitch: 20 * DEG2RAD, hour: 17.4 },
     civic: { target: T(-3.5 * g.DT, CORE_V - 2 * g.DT, 8), distance: 175, yaw: SEAWARD + 40 * DEG2RAD, pitch: 17 * DEG2RAD, hour: 16.8 },
     park: { target: T(-0.5 * g.DT, COAST_V - 1.5 * g.DT, 4), distance: 135, yaw: SEAWARD + 50 * DEG2RAD, pitch: 15 * DEG2RAD, hour: 17.2 },

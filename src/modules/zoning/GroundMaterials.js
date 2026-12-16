@@ -111,29 +111,10 @@ diffuseColor.rgb *= mix(1.0, 0.80 + 0.42 * zg_n(zgW * 6.3), 0.45 * zgNear * uMac
 // --- per-parcel albedo jitter
 diffuseColor.rgb *= vec3(1.0) + (vec3(zgRnd, fract(zgRnd * 7.31), fract(zgRnd * 3.17)) - 0.5) * uJitter;
 
-// ---------------- parking apron: painted bays, kerb-stop line, tyre-polished aisle ----------------
+// Warm stone courses on former parking aprons.
 if (zgKind > 0.5 && zgKind < 1.5) {
-  float bd = max(vBay.y, 1.0), bv = vBay.x;
-  float bay = min(5.4, bd * 0.44);
-  float dbl = step(11.0, bd);
-  float inFront = 1.0 - smoothstep(bay - 0.05, bay + 0.05, bv);
-  float inBack = smoothstep(bd - bay - 0.05, bd - bay + 0.05, bv) * dbl;
-  float inBay = clamp(inFront + inBack, 0.0, 1.0);
-  float sep = zg_stripe(zgL.x + 0.4, 2.55, 0.055) * inBay;
-  float head = (zg_stripe(bv - bay, 1000.0, 0.06) + zg_stripe(bv - (bd - bay), 1000.0, 0.06) * dbl) * step(0.4, bv);
-  float wearN = 0.45 + 0.55 * zg_n(zgW * 0.9);
-  zgPaint = clamp(max(sep, head * inBay), 0.0, 1.0) * (0.42 + 0.58 * wearN) * uDecal;
-  // aisle: tyres polish and darken the driving lane between the two bay rows
-  float aisle = (1.0 - inBay) * (0.55 + 0.45 * dbl);
-  diffuseColor.rgb *= 1.0 - 0.20 * aisle * (0.6 + 0.4 * zg_n(zgW * 0.35));
-  zgOil += 0.35 * aisle;
-  // random oil drips in the stalls
-  vec2 cell = floor(vec2(zgL.x / 2.55, bv / 2.6));
-  if (zg_h(cell + 3.1) < 0.16) {
-    float sp = 1.0 - smoothstep(0.0, 0.55, length(fract(vec2(zgL.x / 2.55, bv / 2.6)) - 0.5) * 2.2);
-    diffuseColor.rgb *= 1.0 - 0.34 * sp * zgNear;
-    zgOil += 0.5 * sp;
-  }
+  float joints = max(zg_stripe(zgL.x, 2.4, 0.025), zg_stripe(zgL.y, 1.2, 0.025));
+  diffuseColor.rgb *= vec3(1.5, 1.24, 0.94) * (1.0 - 0.20 * joints);
 }
 // ---------------- concrete service yard: saw-cut joints, patch repairs, oil stains ----------------
 else if (zgKind > 1.5 && zgKind < 2.5) {

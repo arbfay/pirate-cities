@@ -190,10 +190,13 @@ function makeFoliage() {
   return { map: tex, normalMap: ntex };
 }
 
-export async function createMaterials(ctx) {
+export async function createMaterials(ctx, { port = false } = {}) {
   const { engine, assets } = ctx;
   const loaded = {};
-  await Promise.all(Object.entries(SETS).map(async ([key, files]) => {
+  // Limit downloads to the port, foundations, and construction scaffolding.
+  const sets = port ? ['plaster_rough', 'concrete', 'wood', 'tiles_a', 'asphalt_light'] : Object.keys(SETS);
+  await Promise.all(sets.map(async (key) => {
+    const files = SETS[key];
     const urls = {};
     for (const [slot, f] of Object.entries(files)) urls[slot] = S + f;
     loaded[key] = await assets.loadPBR(urls, { anisotropy: engine.maxAnisotropy });
@@ -221,6 +224,16 @@ export async function createMaterials(ctx) {
   // normalScale is pushed well above 1: at the 40-70 m a player actually uses, a 1K brick/plaster
   // normal at default strength is invisible, which is exactly the "flat colour field" the judges saw.
   const facade = (key, set, extra) => finish(key, patchFacade(std(set, { normalScale: new THREE.Vector2(1.9, 1.9), ...extra })));
+  if (port) {
+    facade('plaster_rough', 'plaster_rough', { roughness: R.brick });
+    facade('concrete', 'concrete', { roughness: R.concrete });
+    finish('wood', patchInstanceUv(std('wood', { roughness: R.paintedWood }), 'xy', 1.1));
+    finish('fabric', new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 }));
+    // Keep real tile relief and vary the fired-clay colour per lot.
+    finish('terracotta', patchRoof(std('tiles_a', { map: null, roughness: R.roofTile,
+      normalScale: new THREE.Vector2(1.15, 1.15) }), 2.1));
+    return { mats, uniforms: FACADE_UNIFORMS };
+  }
   facade('brick_red', 'bricks_red', { roughness: R.brick });
   facade('brick_yellow', 'bricks_yellow', { roughness: R.brick });
   facade('brick_white', 'bricks_white', { roughness: R.brick });

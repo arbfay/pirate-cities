@@ -66,41 +66,40 @@ const X = (t, u, x0 = 2, w0 = 84, x1 = 35, w1 = 18) => (x0 + w0 * u) * (1 - t) +
 const Y0 = H, Y1 = HZ + 1;
 const strip = (u0, u1, f, o = 1) => path(`M${X(0, u0)} ${Y0}L${X(0, u1)} ${Y0}L${X(1, u1)} ${Y1}L${X(1, u0)} ${Y1}z`, f, o);
 const mark = (u, dash = '4 3.2', w = 1.1, c = '#f4f7fa', o = 0.95) => line(`M${X(0, u)} ${Y0}L${X(1, u)} ${Y1}`, c, w, o, dash);
-const ASPHALT = '#5b6570', SIDEWALK = '#a9b0b8', CURB = '#cfd5db';
 const roadside = (side, items) => items.map(([t, s]) => { const u = side < 0 ? -0.06 : 1.06; return [X(t, u), Y0 - (Y0 - Y1) * t, s]; });
 const trees = (side, list, c) => roadside(side, list).map(([x, y, s]) => tree(x, y, s, c)).join('');
-const lamps = (side, list) => roadside(side, list).map(([x, y, s]) => lamp(x, y, s)).join('');
+function stoneRoad(edge) {
+  let s = backdrop() + cloud(20, 8, 0.7) + strip(-0.2, 1.2, '#bb935b') +
+    strip(0, 1, '#ead4ad') + strip(edge, 1-edge, '#ae835b');
+  for (let i = 0; i < 9; i++) {
+    const t = 1 - (1 - i / 9) ** 2, y = Y0 - (Y0 - Y1) * t;
+    s += line('M' + X(t, edge) + ' ' + y + 'H' + X(t, 1-edge), '#775234', 0.65);
+  }
+  return s + strip(edge,edge+0.024,'#ffedc1') + strip(1-edge-0.024,1-edge,'#ffedc1');
+}
 
-function roadScene({ sidewalk = 0.11, lanesL = 1, lanesR = 1, median = 0, barrier = false, shoulder = 0, verge = true, extra = '' }) {
-  let s = backdrop();
-  if (verge) s += strip(-0.2, 1.2, '#4d8c3f', 0.9);
-  if (sidewalk) s += strip(0, 1, SIDEWALK) + strip(sidewalk - 0.012, sidewalk, CURB) + strip(1 - sidewalk, 1 - sidewalk + 0.012, CURB);
-  const a0 = sidewalk, a1 = 1 - sidewalk;
-  s += strip(a0, a1, ASPHALT);
-  // lane marks
-  const roadW = a1 - a0, medW = median * roadW, half = (roadW - medW) / 2;
-  const cL = a0 + half, cR = a1 - half;
-  if (shoulder) { s += strip(a0, a0 + shoulder, lt(ASPHALT, 0.07)) + strip(a1 - shoulder, a1, lt(ASPHALT, 0.07)) + mark(a0 + shoulder, '', 0.9) + mark(a1 - shoulder, '', 0.9); }
-  for (let i = 1; i < lanesL; i++) s += mark(a0 + shoulder + ((cL - a0 - shoulder) * i) / lanesL);
-  for (let i = 1; i < lanesR; i++) s += mark(cR + ((a1 - shoulder - cR) * i) / lanesR);
-  if (median > 0) {
-    if (barrier) s += strip(cL, cR, '#c9d0d6') + strip(cL + medW * 0.35, cR - medW * 0.35, '#8e979f');
-    else {
-      s += strip(cL, cR, '#4d8c3f') + strip(cL, cL + 0.008, CURB) + strip(cR - 0.008, cR, CURB);
-      s += [0.08, 0.3, 0.52, 0.72].map((t) => tree(X(t, 0.5), Y0 - (Y0 - Y1) * t, 0.9 - t * 0.7, '#2e7d32')).join('');
-    }
-  } else if (lanesL + lanesR === 2) s += mark(cL, '5 3.6', 1.2);
-  return s + extra;
+function harbourRow(heights, type) {
+  const width = 60 / heights.length;
+  let scene = backdrop() + cloud(20, 8, 0.7) + rect(0, 36, W, 14, '#d8ba87');
+  for (const [i, h] of heights.entries()) {
+    const x = 10 + i * (width + 2), y = 44 - h;
+    const wall = ['#ebc690', '#f6e4bf', '#e69b70'][i];
+    scene += block(x, 44, width, h, 7, wall) + windows(x, 44, width, h, 4, Math.round(h / 6), { c: '#274844', gx: 2, gy: 2 })
+      + path(`M${x - 1} ${y}l5 -6h${width - 7}l4 6z`, '#b14927');
+    if (type === 'market') scene += Array.from({ length: 7 }, (_, j) =>
+      rect(x + j * width / 7, 36, width / 7, 5, j % 2 ? '#fff1ca' : '#ae352a')).join('');
+    if (type === 'workshop') scene += rect(x + 4, y - 10, 4, 10, '#99442a') + smoke(x + 6, y - 12);
+    if (type === 'guild' && i === 1) scene += block(x + 7, y, 11, 12, 4, wall) +
+      rect(x + 10, y - 10, 5, 6, '#43312d') + path(`M${x + 5} ${y - 12}l8 -6 8 6z`, '#aa4326');
+  }
+  return scene + tree(6, 46, 1.35, '#266044') + tree(81, 46, 1.1, '#266044');
 }
 
 // ---------- thumbnails ----------
 export const THUMBS = {
   // ----- roads -----
-  local: () => roadScene({ lanesL: 1, lanesR: 1, extra: lamps(1, [[0.12, 1], [0.5, 0.6]]) + trees(-1, [[0.06, 1.1], [0.36, 0.75], [0.62, 0.5]]) + cloud(16, 9, 1) + cloud(66, 6, 0.8) }),
-  avenue: () => roadScene({ sidewalk: 0.08, lanesL: 2, lanesR: 2, median: 0.09, extra: lamps(-1, [[0.16, 0.95], [0.55, 0.55]]) + trees(1, [[0.08, 1.05], [0.4, 0.7]]) + cloud(70, 7, 0.9) }),
-  highway: () => roadScene({ sidewalk: 0, lanesL: 3, lanesR: 3, median: 0.06, barrier: true, shoulder: 0.05, extra: trees(-1, [[0.1, 1], [0.45, 0.6]]) + trees(1, [[0.22, 0.85], [0.6, 0.45]]) + cloud(20, 8, 0.85) +
-    // overhead sign gantry
-    rect(29, 7, 0.9, 16, '#8b949c') + rect(58, 7, 0.9, 16, '#8b949c') + rect(29, 6.5, 30, 1, '#8b949c') + rect(35, 4, 18, 6, '#2e7d32', 1, 0.6) + rect(37, 5.6, 8, 1, '#fff', 0.85) + rect(37, 7.6, 12, 1, '#fff', 0.85) }),
+  local: () => stoneRoad(0.24),
+  avenue: () => stoneRoad(0.07),
   path: () => backdrop() + strip(-0.2, 1.2, '#5a9e4a', 0.9) + strip(0.36, 0.64, '#d9c9a8') + strip(0.36, 0.372, '#f1e7d2') + strip(0.628, 0.64, '#f1e7d2') +
     [0.1, 0.26, 0.42, 0.58, 0.74, 0.9].map((t) => line(`M${X(t, 0.37)} ${Y0 - (Y0 - Y1) * t}L${X(t, 0.63)} ${Y0 - (Y0 - Y1) * t}`, '#b9a583', 0.6, 0.7)).join('') + mark(0.5, '2.5 2.5', 0.6, '#b9a583', 0.7) +
     trees(-1, [[0.05, 1.2], [0.3, 0.9], [0.55, 0.6]], '#43a047') + trees(1, [[0.16, 1.05], [0.42, 0.75], [0.66, 0.5]], '#66a84a') +
@@ -108,37 +107,13 @@ export const THUMBS = {
     rect(58, 39, 6, 1.2, '#8d6e63', 1, 0.3) + rect(58.5, 40.2, 0.8, 2.2, '#5d4037') + rect(62.7, 40.2, 0.8, 2.2, '#5d4037') +
     circle(14, 44, 0.9, '#ff8a80') + circle(17, 46.5, 0.9, '#ffd54f') + circle(11, 47, 0.9, '#ce93d8') + circle(70, 47, 0.9, '#ff8a80') + cloud(72, 8, 0.8),
 
-  // ----- zones -----
-  'res-low': () => backdrop() + rect(0, 42, W, 8, '#4d8c3f', 0.7) + shadow(24, 44, 14, 3) + shadow(62, 45, 14, 3) +
-    house(12, 43, 20, 11, 6, '#e8dcc8', '#b0533f') + house(52, 45, 18, 10, 6, '#d7c7a6', '#5d6d7e') + tree(43, 45, 1.1) + tree(80, 47, 1.25, '#4f9a3f') + tree(6, 47, 0.9, '#55a044') +
-    rect(0, 47.5, W, 2.5, '#a9b0b8') + rect(0, 47.4, W, 0.4, '#e3e8ec', 0.8) + cloud(20, 8, 0.9) + cloud(66, 6, 0.75),
-  'res-high': () => backdrop() + shadow(26, 47, 18, 3) + shadow(60, 47, 16, 3) +
-    block(48, 47, 16, 30, 6, '#c8a882') + windows(48, 47, 16, 30, 3, 7, { lit: 0.35 }) +
-    block(12, 47, 20, 24, 6, '#e0e4e8') + windows(12, 47, 20, 24, 4, 6, { lit: 0.3, litC: '#ffe0a3' }) + rect(12, 24, 20, 1.2, '#b0533f') +
-    block(70, 47, 12, 18, 5, '#9fb3c8') + windows(70, 47, 12, 18, 2, 4, { lit: 0.4 }) + tree(40, 48, 1, '#3f8f3a') + tree(5, 48.5, 0.9) +
-    rect(0, 47.5, W, 2.5, '#a9b0b8') + cloud(72, 7, 0.8),
-  'com-low': () => backdrop() + rect(0, 43, W, 7, '#4d8c3f', 0.6) + shadow(44, 46, 30, 3.2) +
-    block(16, 46, 44, 17, 8, '#f0e6d2') + rect(16, 29, 44, 3, '#b0533f') + // parapet
-    rect(19, 33.5, 12, 8.5, '#1a2a3a', 0.85, 0.3) + rect(33, 33.5, 10, 8.5, '#1a2a3a', 0.85, 0.3) + rect(45, 33.5, 12, 8.5, '#1a2a3a', 0.85, 0.3) + rect(19.6, 34.2, 10.8, 3, '#8fd0ff', 0.35) + rect(45.6, 34.2, 10.8, 3, '#8fd0ff', 0.35) +
-    // striped awning
-    path('M15 34h46l1.5 4H13.5z', '#e53935') + [0, 1, 2, 3, 4, 5].map((i) => path(`M${15 + i * 8} 34h4l1.2 4h-4z`, '#fff', 0.85)).join('') +
-    rect(24, 30, 28, 3, '#ffd66b', 1, 0.6) + rect(27, 31, 22, 1, '#7a4a10', 0.7) + tree(8, 47, 1.05) + tree(78, 47.5, 1.05, '#4f9a3f') + rect(0, 47.5, W, 2.5, '#a9b0b8') + cloud(70, 7, 0.85),
-  'com-high': () => backdrop() + shadow(42, 47, 26, 3.5) +
-    block(30, 47, 22, 40, 8, '#7fb3d9') + windows(30, 47, 22, 40, 3, 10, { c: '#1d3d5a', lit: 0.45, litC: '#dff3ff', gx: 0.6, gy: 0.8, pad: 1 }) +
-    block(10, 47, 18, 22, 7, '#e6e3dc') + windows(10, 47, 18, 22, 3, 5, { lit: 0.3 }) + rect(10, 25, 18, 2.5, '#ff7043') + rect(12, 26, 6, 0.9, '#fff', 0.9) +
-    block(56, 47, 22, 16, 7, '#d8b39a') + windows(56, 47, 22, 16, 4, 3, { lit: 0.4 }) + rect(58, 33.5, 18, 2.2, '#2b6fdc', 1, 0.5) + rect(60, 34.2, 8, 0.8, '#fff', 0.9) +
-    tree(4, 48, 0.9) + rect(0, 47.5, W, 2.5, '#a9b0b8') + cloud(74, 6, 0.8),
-  ind: () => backdrop() + rect(0, 42, W, 8, '#8a7a62', 0.55) + shadow(44, 47, 34, 3.5) +
-    // sawtooth roof hall
-    block(14, 46, 50, 16, 8, '#a9b0b8') + [0, 1, 2, 3].map((i) => path(`M${14 + i * 12.5} 30l6 -5v5z`, '#7f8a94') + rect(14 + i * 12.5 + 6, 25.6, 6.5, 4.4, '#8fd0ff', 0.55)).join('') +
-    rect(17, 36, 44, 6, '#3a4653', 0.65, 0.4) + rect(20, 37.5, 10, 4.5, '#6b7885', 0.9, 0.3) + rect(48, 37.5, 10, 4.5, '#6b7885', 0.9, 0.3) +
-    rect(68, 18, 5, 28, '#b5473b') + rect(68, 18, 5, 2, '#fff', 0.85) + rect(68, 22, 5, 2, '#fff', 0.85) + smoke(70, 15) +
-    rect(6, 40, 6, 6, '#d9a64a', 1, 0.5) + rect(4.5, 39, 9, 1.4, '#b5843a', 1, 0.5) + tree(82, 48, 0.9, '#5f8f3a') + rect(0, 47.5, W, 2.5, '#a9b0b8') + cloud(18, 8, 0.85),
-  office: () => backdrop() + shadow(40, 47, 26, 3.5) +
-    block(24, 47, 26, 38, 9, '#5f9ed6') + rect(24, 9, 26, 38, 'url(#fct-glass)') + [0, 1, 2, 3, 4, 5, 6, 7].map((r) => rect(24, 11 + r * 4.5, 26, 0.8, '#1d3d5a', 0.55)).join('') + [1, 2].map((k) => rect(24 + k * 8.7, 9, 0.7, 38, '#1d3d5a', 0.45)).join('') +
-    rect(24, 8, 26, 1.4, '#e6eef5') + rect(36, 3, 1, 5, '#c9d3dd') +
-    block(6, 47, 16, 20, 6, '#d0d6dc') + windows(6, 47, 16, 20, 3, 5, { c: '#25404f', lit: 0.25, litC: '#dff3ff' }) +
-    block(58, 47, 22, 14, 7, '#b8c4cf') + windows(58, 47, 22, 14, 4, 3, { c: '#25404f', lit: 0.3, litC: '#dff3ff' }) + tree(84, 48, 0.9) + rect(0, 47.5, W, 2.5, '#a9b0b8') + cloud(16, 8, 0.85) + cloud(74, 5, 0.7),
+  // Port architecture, with the same roof, awning and lookout cues as the lots.
+  'res-low': () => harbourRow([10, 12]),
+  'res-high': () => harbourRow([20, 26, 19]),
+  'com-low': () => harbourRow([13, 11], 'market'),
+  'com-high': () => harbourRow([18, 24, 17], 'market'),
+  ind: () => harbourRow([12, 14], 'workshop'),
+  office: () => harbourRow([18, 25], 'guild'),
 
   // ----- services -----
   power: () => backdrop() + rect(0, 42, W, 8, '#8a7a62', 0.55) + shadow(30, 47, 22, 3.5) +
@@ -162,15 +137,11 @@ export const THUMBS = {
     path('M8 47C16 30 40 26 58 30S84 40 86 47z', '#7a6449') + path('M14 47C22 34 42 30 58 33S80 42 82 47z', '#8c7454', 0.8) +
     [[22, 41, '#62c6ff'], [30, 37, '#f1b634'], [40, 35, '#e53935'], [50, 36, '#8fd95a'], [58, 38, '#b57cf0'], [66, 41, '#fff'], [36, 42, '#62c6ff'], [46, 43, '#f1b634']].map(([x, y, c]) => rect(x, y, 3, 2, c, 0.8, 0.4)).join('') +
     [6, 18, 30, 42, 54, 66, 78].map((x) => rect(x, 43, 0.8, 5, '#5d5148')).join('') + line('M6 44h72M6 46.5h72', '#5d5148', 0.5, 0.9) +
-    // truck
-    rect(6, 33.5, 11, 6, '#8fd95a', 1, 0.8) + rect(2.5, 35, 4, 4.5, '#3f8f3a', 1, 0.6) + circle(5, 40.2, 1.5, '#222') + circle(14, 40.2, 1.5, '#222') +
     tree(84, 40, 0.9, '#5f8f3a') + smoke(60, 26) + circle(30, 14, 1.2, '#333', 0.6) + circle(36, 11, 1, '#333', 0.6) + cloud(72, 7, 0.7),
   police: () => backdrop() + rect(0, 43, W, 7, '#4d8c3f', 0.55) + shadow(44, 47, 30, 3.5) +
     block(16, 47, 40, 22, 8, '#dfe5ea') + rect(16, 25, 40, 3, '#2b4c9c') + rect(16, 34, 40, 2.4, '#2b4c9c') + windows(16, 47, 40, 22, 5, 2, { c: '#22303d', lit: 0.4, litC: '#dff3ff', pad: 3, gy: 3 }) +
     rect(32, 39, 8, 8, '#1d2a3a', 0.9, 0.5) + rect(32, 29, 8, 5, '#1d2a3a', 0.9, 0.5) +
     path('M36 26l1.6 2.1 2.6.4-1.9 1.8.5 2.6-2.8-1.4-2.8 1.4.5-2.6-1.9-1.8 2.6-.4z', '#ffd66b') +
-    // patrol car
-    rect(62, 41, 16, 5, '#f4f7fa', 1, 1.2) + rect(65, 38.5, 9, 3.5, '#1d3d5a', 1, 1) + rect(62, 43, 16, 1.6, '#2b4c9c') + rect(68, 37.3, 3, 1.4, '#e53935', 1, 0.4) + rect(68, 37.3, 1.5, 1.4, '#2b8ae6', 1, 0.4) + circle(65, 46.5, 1.6, '#222') + circle(75, 46.5, 1.6, '#222') +
     rect(8, 27, 1, 20, '#8f959c') + path('M9 27h6l-1.5 1.7L15 30.5H9z', '#2b6fdc') + tree(6, 48, 0.9) + rect(0, 47.5, W, 2.5, '#a9b0b8') + cloud(18, 7, 0.8) + cloud(72, 6, 0.75),
   fire: () => backdrop() + rect(0, 43, W, 7, '#4d8c3f', 0.55) + shadow(40, 47, 32, 3.5) +
     block(14, 47, 40, 20, 8, '#c0392b') + rect(14, 27, 40, 2.4, '#8e2a1f') + line('M14 32h40M14 37h40M14 42h40', '#8e2a1f', 0.6, 0.6) +
@@ -183,8 +154,6 @@ export const THUMBS = {
     rect(31, 38, 10, 9, '#1d3d5a', 0.9, 0.6) + rect(31, 38, 10, 9, 'url(#fct-glass)', 0.6, 0.6) + path('M30 37h12l2 2H28z', '#cfd5db') +
     // red cross sign
     rect(29, 26.5, 14, 10, '#fff', 1, 1) + rect(34.3, 27.8, 3.4, 7.4, '#e53935', 1, 0.4) + rect(32.3, 29.8, 7.4, 3.4, '#e53935', 1, 0.4) +
-    // ambulance
-    rect(64, 40, 16, 6.5, '#f4f7fa', 1, 1.2) + rect(64, 42.5, 16, 1.4, '#e53935') + rect(65, 41, 4, 2, '#8fd0ff', 1, 0.3) + rect(73.5, 40.6, 3, 3, '#e53935', 1, 0.3) + rect(74.6, 40.6, 0.8, 3, '#fff') + rect(73.5, 41.7, 3, 0.8, '#fff') + circle(67, 46.6, 1.6, '#222') + circle(77, 46.6, 1.6, '#222') +
     tree(6, 48, 1.05) + rect(0, 47.5, W, 2.5, '#a9b0b8') + cloud(16, 7, 0.8) + cloud(72, 6, 0.75),
   education: () => backdrop() + rect(0, 42, W, 8, '#4d8c3f', 0.75) + shadow(40, 47, 32, 3.5) +
     block(10, 47, 30, 18, 8, '#c8794f') + windows(10, 47, 30, 18, 4, 2, { c: '#f8e7b0', lit: 0, pad: 2.5, gy: 2.5 }) + rect(10, 29, 30, 1.6, '#e9d9c0') +

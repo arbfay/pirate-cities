@@ -93,7 +93,6 @@ export class GroundCover {
     const roads = sc.world.roads;
     const onRoad = roads.api.isOnRoad || (() => false);
     for (const seg of roads.segments.values()) {
-      if (seg.type === 'highway') continue;
       const L = seg.length;
       const s0 = Math.min(seg.trimA || 0, L), s1 = Math.max(s0, L - (seg.trimB || 0));
       if (s1 - s0 < 6) continue;
@@ -132,7 +131,7 @@ export class GroundCover {
     const types = roads.api.types || {};
     for (const seg of roads.segments.values()) {
       const def = (types[seg.type] && types[seg.type].definition) || null;
-      if (!def || !(def.medianHalf > 0.8) || seg.type === 'highway') continue;
+      if (!def || !(def.medianHalf > 0.8)) continue;
       const L = seg.length;
       const s0 = Math.min(seg.trimA || 0, L) + 6, s1 = Math.max(s0, L - (seg.trimB || 0)) - 6;
       if (s1 - s0 < 8) continue;

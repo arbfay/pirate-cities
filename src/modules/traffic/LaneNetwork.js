@@ -5,12 +5,12 @@
  * turns that into a graph of *elements* (a lane, or a Bézier connector through a junction), each
  * with arc-length parametrisation and a curvature speed limit, plus:
  *   · A* routing over elements
- *   · junction records with signal phases (or priority rules) and a connector conflict matrix
+ *   · junction records with priority rules and a connector conflict matrix
  *   · the same structure for the pedestrian sidewalk network
  */
 const KMH = 1 / 3.6;
 const LAT_ACC = 3.4;                 // m/s² lateral comfort → curve speed limit
-const RANK = { highway: 4, avenue: 3, local: 2, path: 1 };
+const RANK = { avenue: 3, local: 2, path: 1 };
 
 function makePoly(pts, speed) {
   const n = pts.length;
@@ -133,7 +133,7 @@ export class LaneNetwork {
 
     for (const lane of graph.lanes) {
       if (!lane.points || lane.points.length < 2) continue;
-      const speed = (lane.speed || 50) * KMH;
+      const speed = (lane.speed || 11) * KMH;
       const poly = makePoly(lane.points, speed);
       if (!(poly.len > 1.2)) continue;
       const idx = this.elements.length;
@@ -202,8 +202,8 @@ export class LaneNetwork {
       if (!n) {
         const rec = api.getNode ? api.getNode(id) : null;
         n = {
-          id, x: rec ? rec.x : 0, z: rec ? rec.z : 0, approaches: new Map(), conns: [], conflict: null,
-          signalized: false, phases: [], phase: 0, timer: 0, state: 0, cycle: 0, maxRank: 1, claims: new Map(), inLanes: [],
+          id, x: rec ? rec.x : 0, z: rec ? rec.z : 0, conns: [], conflict: null,
+          claims: new Map(), inLanes: [],
         };
         nodes.set(id, n);
       }
@@ -213,16 +213,6 @@ export class LaneNetwork {
       if (el.kind !== 0 || !el.to) continue;
       const node = ensure(el.to);
       node.inLanes.push(el.idx);
-      let ap = node.approaches.get(el.segmentId);
-      if (!ap) {
-        const t = tangentEnd(el.poly);
-        ap = { key: el.segmentId, dx: t.x, dz: t.z, lanes: [], rank: el.rank, green: true, idx: node.approaches.size };
-        node.approaches.set(el.segmentId, ap);
-      }
-      ap.lanes.push(el.idx);
-      el.approach = ap;
-      el.junction = node;
-      node.maxRank = Math.max(node.maxRank, el.rank);
     }
     for (const el of this.elements) {
       if (el.kind !== 1) continue;
@@ -237,35 +227,6 @@ export class LaneNetwork {
       el.yieldDelay = [0, 0.35, 1.5, 2.2][el.turn] + (4 - el.rank) * 0.55;
     }
     for (const node of nodes.values()) {
-      const aps = [...node.approaches.values()];
-      node.approachList = aps;
-      // real cities only light up junctions on the major network; local crossings run
-      // on priority (right-before-left / straight-before-turning), which keeps a grid flowing.
-      node.signalized = node.maxRank >= 3 && aps.length >= 3;
-      // phase groups: opposite approaches share a green
-      const used = new Set();
-      node.phases = [];
-      for (let i = 0; i < aps.length; i++) {
-        if (used.has(i)) continue;
-        const group = [i]; used.add(i);
-        let best = -1, bestDot = -0.55;
-        for (let j = i + 1; j < aps.length; j++) {
-          if (used.has(j)) continue;
-          const d = aps[i].dx * aps[j].dx + aps[i].dz * aps[j].dz;
-          if (d < bestDot) { bestDot = d; best = j; }
-        }
-        if (best >= 0) { group.push(best); used.add(best); }
-        node.phases.push(group);
-      }
-      if (node.signalized) {
-        node.greenTime = 7.5 + 1.1 * aps.length;
-        node.cycle = 0;
-        // deterministic desync so a grid does not blink in unison
-        let h = 2166136261;
-        for (let i = 0; i < node.id.length; i++) { h ^= node.id.charCodeAt(i); h = Math.imul(h, 16777619); }
-        node.timer = ((h >>> 0) % 1000) / 1000 * (node.greenTime + 4.4);
-        node.phase = (h >>> 10) % Math.max(1, node.phases.length);
-      }
       // conflict matrix between the connectors of this junction
       const k = node.conns.length;
       node.conflict = new Uint8Array(k * k);
@@ -395,7 +356,7 @@ export class LaneNetwork {
     const epoch = ++this._epoch;
     const open = this._open; open.a.length = 0;
     const goal = els[goalIdx];
-    const inv = 1 / 30.6; // fastest road (110 km/h): keeps the estimate optimistic, so motorways are used
+    const inv = 1 / (15 * KMH); // Fastest market road, in seconds per metre.
     const h = (el) => Math.hypot(el.ex - goal.sx, el.ez - goal.sz) * inv;
     g[startIdx] = 0; from[startIdx] = -1; stamp[startIdx] = epoch;
     open.push(startIdx, h(els[startIdx]));
@@ -424,23 +385,6 @@ export class LaneNetwork {
     return path;
   }
 
-  /** Advance every signal cycle. */
-  updateSignals(dt) {
-    for (const node of this.nodes.values()) {
-      if (!node.signalized || !node.phases.length) continue;
-      node.timer += dt;
-      const green = node.greenTime, amber = 2.6, allRed = 1.1;
-      const total = green + amber + allRed;
-      if (node.timer >= total) { node.timer -= total; node.phase = (node.phase + 1) % node.phases.length; }
-      node.state = node.timer < green ? 0 : node.timer < green + amber ? 1 : 2;
-      const active = node.phases[node.phase];
-      for (let i = 0; i < node.approachList.length; i++) {
-        const on = active.indexOf(i) >= 0;
-        node.approachList[i].green = on && node.state === 0;
-        node.approachList[i].amber = on && node.state === 1;
-      }
-    }
-  }
 }
 
 function tangentEnd(poly) {

@@ -63,7 +63,7 @@ export async function showcase(ctx) {
   const p1 = onLoop(cx - 172, cz + 60), p2 = onLoop(cx + 130, cz - 130);
   api.build([p1, { x: cx - 80, z: cz + 40 }, { x: cx - 10, z: cz - 30 }, { x: cx + 60, z: cz - 90 }, p2], 'path', { curve: 'catmull' });
 
-  // --- 4. motorway: the avenue's south end transitions into a 2×3-lane highway ---
+  // --- 4. country lane from the south end of the market road ---
   // pick the first candidate alignment that stays on dry land (the terrain differs per seed)
   const t = world.terrain;
   const dry = (pts) => {
@@ -81,7 +81,7 @@ export async function showcase(ctx) {
     [{ x: 0, z: 420 }, { x: -120, z: 400 }, { x: -450, z: 330 }, { x: -900, z: 280 }],
   ];
   const hw = candidates.find(dry) || candidates[0];
-  api.build(hw, 'highway', { curve: 'catmull' });
+  api.build(hw, 'local', { curve: 'catmull' });
 
   api.flush();
   // the terrain module applies heightmap edits a few regions per frame — let it catch up so the
@@ -114,7 +114,7 @@ export async function showcase(ctx) {
   // specular streaks on the asphalt (the avenue junction sits in dense forest on several seeds)
   P.roads_night = { target: { x: 230, z: -100 }, distance: 78, yaw: 0.5, pitch: 0.42, time: 21 };
   P.roads_curve = { target: { x: cx + 40, z: cz }, distance: 330, yaw: -0.7, pitch: 0.62 };
-  P.roads_highway = { target: { x: hwMid.x, z: hwMid.z }, distance: 210, yaw: hwMid.x > 0 ? 2.35 : -2.35, pitch: 0.38 };
+  P.roads_country = { target: { x: hwMid.x, z: hwMid.z }, distance: 210, yaw: hwMid.x > 0 ? 2.35 : -2.35, pitch: 0.38 };
   P.roads_path = { target: { x: pc.x, z: pc.z }, distance: 26, yaw: 1.15, pitch: 0.5 };
   P.roads_deadend = { target: { x: 175, z: -45 }, distance: 42, yaw: 0.35, pitch: 0.55 };
   P.roads_top = { target: { x: 60, z: -80 }, distance: 760, yaw: 0, pitch: 86 * D };

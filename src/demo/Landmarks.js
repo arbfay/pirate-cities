@@ -1,28 +1,15 @@
-/**
- * demo — civic landmarks and signature towers.
- *
- * The judges' fourth systemic defect: "downtown repeats one tower silhouette about forty times".
- * The buildings module grows the fabric — 32 m lots, six crown archetypes — but a real skyline is
- * read by its exceptions: the stepped tower with a spire, the round tower, the twins with a
- * skybridge, the cathedral, the arena, the observation tower on the hill. Those are placed here on
- * blocks the demo reserves for them (`landUse` returns null so zoning never claims the cells), so
- * they are landmarks in the layout, not decoration dropped on a lawn.
- *
- * Everything is merged geometry on the demo's shared PBR materials, plus procedural facade tiles
- * with an emissive window mask that lights at night.
- */
-import { box, cyl, gable, vault, ringPanels, slab, at, tint, lin, Bucket, FACADE_TILE } from './gfx.js';
+/** Civic landmarks share batches with the citadel and harbour watchtowers. */
+import { bastion } from './Harbour.js';
+import { box, cyl, gable, ringPanels, slab, at, lin, Bucket, FACADE_TILE } from './gfx.js';
 
 // Modulation for the albedo-carrying materials (concrete / brick / wood / facade)…
 const CONC = [1, 1, 1];
 const CONC_D = [0.74, 0.74, 0.72];
 const STONE = [1.06, 1.0, 0.90];
 const BRICK = [0.95, 0.96, 0.98];
-const BRICK_D = [0.78, 0.70, 0.64];
 // …and real linear albedo for the colour-carrying ones (metal / paint / glass / markings).
 const STEEL = lin('#9a9ea2');
 const DARK = lin('#3b3d40');
-const RED = lin('#c23a24');
 
 export function buildLandmarks(ctx, gfx, g) {
   const { world } = ctx;
@@ -33,7 +20,6 @@ export function buildLandmarks(ctx, gfx, g) {
   const reserved = [];
   const yaw = g.yaw;
 
-  const groundY = (u, v) => { const p = g.L(u, v); return terrain.getHeight(p.x, p.z); };
   /** Level a pad and clear its trees, then return the pad height. */
   const pad = (u, v, r) => {
     const p = g.L(u, v);
@@ -61,9 +47,9 @@ export function buildLandmarks(ctx, gfx, g) {
     const y = pad(u, v, 34);
     const p = W(u, v);
     switch (kind) {
-      case 'tower_deco': decoTower(b, gfx, rng, p.x, y, p.z, yaw); break;
-      case 'tower_round': roundTower(b, gfx, rng, p.x, y, p.z, yaw); break;
-      case 'tower_twin': twinTowers(b, gfx, rng, p.x, y, p.z, yaw); break;
+      case 'citadel':
+      case 'watchtower':
+      case 'gate': bastion(b, p.x, y, p.z, yaw, kind); break;
       case 'cathedral': cathedral(b, rng, p.x, y, p.z, yaw); break;
       case 'townhall': townHall(b, gfx, rng, p.x, y, p.z, yaw); break;
       default: break;
@@ -88,7 +74,7 @@ export function buildLandmarks(ctx, gfx, g) {
     if (spot) {
       const y = pad(spot.u, spot.v, 32);
       const p = W(spot.u, spot.v);
-      observationTower(b, gfx, p.x, y, p.z, yaw);
+      bastion(b, p.x, y, p.z, yaw, 'watchtower');
       place('observation', spot.u, spot.v, y, 46);
     }
   }
@@ -99,13 +85,12 @@ export function buildLandmarks(ctx, gfx, g) {
     if (spot) {
       const y = pad(spot.u, spot.v, 52);
       const p = W(spot.u, spot.v);
-      concertHall(b, gfx, p.x, y, p.z, yaw + Math.PI * 0.5);
+      bastion(b, p.x, y, p.z, yaw, 'loggia');
       place('concerthall', spot.u, spot.v, y, 70);
     }
   }
 
   b.emit(gfx, { cast: true, receive: true, tag: 'landmark' });
-  void groundY;
   return { spots: made, reserved };
 }
 
@@ -149,73 +134,6 @@ function findPad(ctx, g, u0, v0, r, search = 160) {
 // ------------------------------------------------------------------------------------------------
 // signature towers
 
-/** Stepped art-deco tower: four setbacks, a crown and a spire. 150 m to the tip. */
-function decoTower(b, gfx, rng, x, y, z, yaw) {
-  const skin = gfx.facade('stone', 101);
-  const glassSkin = gfx.facade('glass', 102);
-  let w = 44, d = 34, h = 0;
-  const steps = [30, 26, 22, 16, 12];
-  for (let i = 0; i < steps.length; i++) {
-    const sh = steps[i];
-    b.push(i === 0 ? skin : (i > 2 ? glassSkin : skin), at(box(w, sh, d, FACADE_TILE, i % 2 ? [0.97, 0.95, 0.92] : [1.03, 1.0, 0.97]), x, y + h + sh / 2, z, yaw));
-    // cornice at each setback
-    b.push('concrete', at(box(w + 1.6, 0.9, d + 1.6, 3, STONE), x, y + h + sh + 0.45, z, yaw));
-    h += sh + 0.9;
-    w *= 0.80; d *= 0.80;
-  }
-  // crown lantern + spire
-  b.push('glass', at(cyl(5.5, 7.5, 9, 12, 4, lin('#3a4652')), x, y + h + 4.5, z, yaw));
-  b.push('concrete', at(cyl(1.4, 4.4, 12, 12, 3, STONE), x, y + h + 15, z, yaw));
-  b.push('metal', at(cyl(0.28, 0.9, 20, 8, 3, STEEL), x, y + h + 31, z, yaw));
-  b.push('neon', at(box(0.7, 0.7, 0.7, 1, RED), x, y + h + 41.5, z, yaw));
-  // plinth / entrance canopy
-  b.push('concrete', at(box(w * 3.4, 1.1, d * 3.4, 3, CONC), x, y + 0.55, z, yaw));
-  void rng;
-}
-
-/** Round glass tower with a banded core and a mast. */
-function roundTower(b, gfx, rng, x, y, z, yaw) {
-  const skin = gfx.facade('glass', 203);
-  const h = 118, r = 17;
-  b.push('concrete', at(cyl(r + 3.2, r + 4.6, 7, 24, 4, CONC), x, y + 3.5, z, yaw));
-  b.push(skin, at(cyl(r * 0.82, r, h, 28, FACADE_TILE, CONC), x, y + 7 + h / 2, z, yaw));
-  // banding: three service floors in concrete
-  for (const f of [0.28, 0.56, 0.84]) {
-    const rr = r * (1 - 0.18 * f) + 0.5;
-    b.push('concrete', at(cyl(rr, rr, 3.2, 28, 3, CONC_D), x, y + 7 + h * f, z, yaw));
-  }
-  b.push('metal', at(cyl(r * 0.7, r * 0.82, 4, 28, 3, STEEL), x, y + 7 + h + 2, z, yaw));
-  b.push('metal', at(cyl(0.3, 0.8, 22, 8, 3, STEEL), x, y + 7 + h + 15, z, yaw));
-  b.push('neon', at(box(0.7, 0.7, 0.7, 1, RED), x, y + 7 + h + 26, z, yaw));
-  void rng;
-}
-
-/** Twin slabs joined by a skybridge — the most recognisable silhouette in the frame. */
-function twinTowers(b, gfx, rng, x, y, z, yaw) {
-  const skin = gfx.facade('glass', 307);
-  const sep = 34, w = 26, d = 20;
-  for (const s of [-1, 1]) {
-    const h = s < 0 ? 96 : 112;
-    const dx = Math.cos(yaw) * (sep / 2) * s, dz = -Math.sin(yaw) * (sep / 2) * s;
-    b.push(skin, at(box(w, h, d, FACADE_TILE, s < 0 ? [0.97, 0.99, 1.0] : CONC), x + dx, y + h / 2, z + dz, yaw));
-    b.push('concrete', at(box(w + 1.2, 1.4, d + 1.2, 3, CONC_D), x + dx, y + h + 0.7, z + dz, yaw));
-    b.push('metal', at(box(3.2, 4.5, 3.2, 2, STEEL), x + dx, y + h + 2.9, z + dz, yaw));
-    b.push('neon', at(box(0.6, 0.6, 0.6, 1, RED), x + dx, y + h + 5.6, z + dz, yaw));
-  }
-  // skybridge at 62 m
-  b.push('metal', at(box(sep, 4.5, 7, 3, STEEL), x, y + 64, z, yaw));
-  b.push('glass', at(box(sep - 0.6, 3.0, 7.4, 3, lin('#39424c')), x, y + 64.2, z, yaw));
-  // shared podium with a colonnade
-  b.push('concrete', at(box(sep + w + 6, 9, d + 16, 4, CONC), x, y + 4.5, z, yaw));
-  for (let i = -3; i <= 3; i++) {
-    const dx = Math.cos(yaw) * i * 9, dz = -Math.sin(yaw) * i * 9;
-    const ox = Math.sin(yaw) * (d / 2 + 8), oz = Math.cos(yaw) * (d / 2 + 8);
-    b.push('concrete', at(cyl(1.1, 1.1, 9, 10, 3, CONC), x + dx + ox, y + 4.5, z + dz + oz, 0));
-  }
-  void rng;
-}
-
-/** Brick cathedral: nave, transept, buttresses, tower and spire. */
 function cathedral(b, rng, x, y, z, yaw) {
   const L = 62, Wn = 20, hWall = 17;
   b.push('concrete', at(box(L + 8, 0.8, Wn + 16, 3, STONE), x, y + 0.4, z, yaw));
@@ -296,39 +214,4 @@ function arena(b, rng, x, y, z, yaw) {
   // concourse ring at ground level
   b.push('concrete', at(ringPanels(rx + 14, rz + 14, 34, -0.1, 0.35, 14, 6, [0.88, 0.87, 0.84]), x, y, z, yaw));
   void rng;
-}
-
-/** Observation tower: tapered shaft, glazed pod, mast. Reads from every preset. */
-function observationTower(b, gfx, x, y, z, yaw) {
-  const skin = gfx.facade('glass', 517);
-  b.push('concrete', at(cyl(9, 15, 6, 20, 4, CONC), x, y + 3, z, yaw));
-  b.push('concrete', at(cyl(4.4, 8.4, 96, 18, 5, [1.02, 1.0, 0.97]), x, y + 54, z, yaw));
-  // pod
-  b.push('concrete', at(cyl(13, 8.5, 4, 20, 4, CONC_D), x, y + 104, z, yaw));
-  b.push(skin, at(cyl(13.5, 13.5, 8, 22, FACADE_TILE, CONC), x, y + 110, z, yaw));
-  b.push('concrete', at(cyl(9.5, 14.5, 3.4, 20, 4, CONC_D), x, y + 115.5, z, yaw));
-  b.push('metal', at(cyl(2.6, 4.2, 10, 14, 3, STEEL), x, y + 122, z, yaw));
-  b.push('metal', at(cyl(0.35, 1.2, 34, 8, 3, STEEL), x, y + 144, z, yaw));
-  b.push('neon', at(box(0.8, 0.8, 0.8, 1, RED), x, y + 161.5, z, yaw));
-  b.push('lamp_glow', at(cyl(13.8, 13.8, 0.5, 22, 2, lin('#e8ddc4')), x, y + 106.4, z, yaw));
-}
-
-/** Waterfront concert hall: three overlapping vault shells on a stone plinth. */
-function concertHall(b, gfx, x, y, z, yaw) {
-  const skin = gfx.facade('glass', 619);
-  b.push('concrete', at(box(78, 4, 46, 5, STONE), x, y + 2, z, yaw));
-  b.push('concrete', at(box(84, 1.0, 52, 5, [0.9, 0.89, 0.85]), x, y + 0.5, z, yaw));
-  b.push(skin, at(box(62, 13, 32, FACADE_TILE, CONC), x, y + 10.5, z, yaw));
-  const shells = [[26, 46, -12, 6], [21, 38, 8, 3], [15, 28, 24, 1]];
-  for (const [r, len, off, lift] of shells) {
-    const dx = Math.cos(yaw) * off, dz = -Math.sin(yaw) * off;
-    b.push('metal', at(vault(r, len, 16, 6, lin('#cfd2d6')), x + dx, y + 4 + lift, z + dz, yaw + Math.PI / 2));
-  }
-  // steps down to the promenade
-  for (let i = 0; i < 6; i++) {
-    const off = 26 + i * 1.6;
-    const dx = Math.sin(yaw) * off, dz = Math.cos(yaw) * off;
-    b.push('concrete', at(box(70 - i * 2, 0.42, 1.7, 4, STONE), x + dx, y + 3.6 - i * 0.62, z + dz, yaw));
-  }
-  void tint;
 }

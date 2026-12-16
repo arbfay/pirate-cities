@@ -1,3 +1,7 @@
+import '@fontsource/cinzel/latin-800.css';
+import '@fontsource/cinzel/latin-600.css';
+import '@fontsource/alegreya-sans/latin-500.css';
+import '@fontsource/alegreya-sans/latin-700.css';
 import { Config } from './core/Config.js';
 import { EventBus } from './core/EventBus.js';
 import { Engine } from './core/Engine.js';
@@ -151,6 +155,7 @@ async function boot() {
       if (config.debug) console.log('[main] new-city start', spot);
     }
   }
+  if (config.demo && !config.params.has('cam') && !config.headless && debug.presets.harbour) config.cam = 'harbour';
   debug.setCamera(config.cam, true) || debug.setCamera('city', true);
   if (!engine.renderEnabled) {
     setLoading(0.97, 'Preparing graphics');

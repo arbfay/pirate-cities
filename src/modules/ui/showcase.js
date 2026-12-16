@@ -75,12 +75,12 @@ export async function showcase(ctx) {
     });
     eco.coverage = Object.assign(eco.coverage || {}, { power: 0.91, water: 0.86 });
     if (!eco.milestone || !eco.milestone.name || eco.milestone.name === 'Founding') {
-      eco.milestone = { index: 8, name: 'Great Town', next: 'Small City', nextPopulation: 34000, progress: 24812 / 34000, reached: [] };
+      eco.milestone = { index: 8, name: 'Free Port', next: 'Corsair Haven', nextPopulation: 34000, progress: 24812 / 34000, reached: [] };
     }
     events.emit('economy:changed', eco);
     staged.push('statistics');
   }
-  if (!eco.cityName || eco.cityName === 'New Fable') { eco.cityName = 'Port Fable'; events.emit('city:renamed', eco.cityName); }
+  if (!eco.cityName || eco.cityName === 'Porto Corallo') { eco.cityName = 'Porto Corallo'; events.emit('city:renamed', eco.cityName); }
   api.refresh();
 
   // ---- simulation running at 1× so the clock animates ----
@@ -128,8 +128,8 @@ export async function showcase(ctx) {
     if (b) api.notify({ ...b, life: 12000 });
     api.notify({ ...a, life: 0 });
   } else {
-    api.notify({ kind: 'money', title: `${eco.period === 'week' ? 'Weekly' : 'Monthly'} budget`, text: 'Income ₡86,400 · Expenses ₡61,150 · Net +₡25,250', life: 12000 });
-    api.notify({ kind: 'milestone', title: 'Milestone: Great Town', text: `${eco.cityName} reached 24,000 residents. Reward ₡320,000 — new services unlocked.`, life: 0 });
+    api.notify({ kind: 'money', title: `${eco.period === 'week' ? 'Weekly' : 'Monthly'} budget`, text: 'Income ƒ86,400 · Expenses ƒ61,150 · Net +ƒ25,250', life: 12000 });
+    api.notify({ kind: 'milestone', title: 'Milestone: Great Town', text: `${eco.cityName} reached 24,000 residents. Reward ƒ320,000 — new services unlocked.`, life: 0 });
     staged.push('notifications');
   }
   // Reviewer disclosure goes to the console, not the HUD.

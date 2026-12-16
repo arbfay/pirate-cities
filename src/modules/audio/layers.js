@@ -131,22 +131,6 @@ export class CityLayer extends Layer {
     this.rumbleGain = g0();
     this.rumbleSrc.connect(this.rumbleLP); this.rumbleLP.connect(this.rumbleGain); this.rumbleGain.connect(this.out);
 
-    // Traffic wash: the baked "sea of pass-bys" texture, brightness depends on altitude.
-    this.washSrc = loopSource(ctx, buffers.cityWash, rng, 1.0);
-    this.washSrc2 = loopSource(ctx, buffers.cityWash, rng, 0.87);
-    this.washLP = mk('lowpass', 1500, 0.6);
-    this.washGain = g0();
-    this.washSrc.connect(this.washLP); this.washSrc2.connect(this.washLP); this.washLP.connect(this.washGain); this.washGain.connect(this.out);
-    this.washLFO = ctx.createOscillator(); this.washLFO.type = 'sine'; setVal(this.washLFO.frequency, 0.09);
-    this.washLFOGain = g0();
-    this.washLFO.connect(this.washLFOGain); this.washLFOGain.connect(this.washGain.gain); this.washLFO.start();
-
-    // Tyre hiss detail — street level only (positional traffic voices carry the individual cars).
-    this.detailSrc = loopSource(ctx, buffers.pink, rng, 1.12);
-    this.detailHP = mk('highpass', 1800, 0.6);
-    this.detailGain = g0();
-    this.detailSrc.connect(this.detailHP); this.detailHP.connect(this.detailGain); this.detailGain.connect(this.out);
-
     // Downtown crowd murmur — the baked babble texture, street level by day/evening.
     this.crowdSrc = loopSource(ctx, buffers.babble, rng, 1.0);
     this.crowdBP = mk('bandpass', 620, 0.8);
@@ -159,21 +143,14 @@ export class CityLayer extends Layer {
     const altFade = 1 - 0.86 * altN;                // at max zoom the city sits 10–12 dB under the wind
     const nightDuck = 1 - 0.45 * s.night;
     const rumble = (0.02 + 0.5 * s.urban) * altFade * nightDuck * 0.5;
-    const traffic = s.traffic * s.trafficHour;
-    const wash = traffic * altFade * 0.55;
-    const detail = traffic * Math.pow(1 - altN, 2.2) * 0.07 * (1 + 0.6 * s.wet);
     const evening = smoothstep(9, 12, s.hour) * (1 - smoothstep(21.5, 23.5, s.hour));
     const crowd = s.urban * s.urban * Math.pow(1 - altN, 2.5) * evening * (1 - 0.7 * s.rain) * 0.09;
 
     setT(this.rumbleGain.gain, rumble, t, 0.8);
     setT(this.rumbleLP.frequency, 95 + 105 * (1 - altN), t, 0.8);
-    setT(this.washLP.frequency, lerp(2600, 250, Math.pow(altN, 0.8)), t, 0.7);
-    setT(this.washGain.gain, wash, t, 0.7);
-    setT(this.washLFOGain.gain, wash * 0.3, t, 0.7);
-    setT(this.detailGain.gain, detail, t, 0.5);
     setT(this.crowdGain.gain, crowd, t, 0.8);
-    this.targets = { rumble, wash, detail, crowd };
-    return (this.level = rumble + wash + detail + crowd);
+    this.targets = { rumble, crowd };
+    return (this.level = rumble + crowd);
   }
 }
 

@@ -5,21 +5,21 @@
 import { fmt } from './economy.js';
 
 export const MILESTONES = [
-  { name: 'Tiny Village', population: 120, reward: 25000 },
-  { name: 'Small Village', population: 400, reward: 40000 },
-  { name: 'Large Village', population: 1000, reward: 60000 },
-  { name: 'Grand Village', population: 2200, reward: 90000 },
-  { name: 'Tiny Town', population: 4000, reward: 120000 },
-  { name: 'Boom Town', population: 7000, reward: 160000 },
-  { name: 'Busy Town', population: 11000, reward: 200000 },
-  { name: 'Big Town', population: 16000, reward: 260000 },
-  { name: 'Great Town', population: 24000, reward: 320000 },
-  { name: 'Small City', population: 34000, reward: 400000 },
-  { name: 'Big City', population: 50000, reward: 500000 },
-  { name: 'Large City', population: 70000, reward: 650000 },
-  { name: 'Grand City', population: 100000, reward: 800000 },
-  { name: 'Metropolis', population: 150000, reward: 1000000 },
-  { name: 'Megalopolis', population: 250000, reward: 1500000 },
+  { name: 'Anchorage', population: 120, reward: 25000 },
+  { name: 'Fishing Village', population: 400, reward: 40000 },
+  { name: 'Trading Post', population: 1000, reward: 60000 },
+  { name: 'Free Village', population: 2200, reward: 90000 },
+  { name: 'Harbour Town', population: 4000, reward: 120000 },
+  { name: 'Market Town', population: 7000, reward: 160000 },
+  { name: 'Merchant Port', population: 11000, reward: 200000 },
+  { name: 'Fortified Port', population: 16000, reward: 260000 },
+  { name: 'Free Port', population: 24000, reward: 320000 },
+  { name: 'Corsair Haven', population: 34000, reward: 400000 },
+  { name: 'Maritime City', population: 50000, reward: 500000 },
+  { name: 'Merchant Republic', population: 70000, reward: 650000 },
+  { name: 'Grand Republic', population: 100000, reward: 800000 },
+  { name: 'Sea Power', population: 150000, reward: 1000000 },
+  { name: 'Maritime Empire', population: 250000, reward: 1500000 },
 ];
 
 const ALERT_COOLDOWN_HOURS = 24 * 3;
@@ -70,7 +70,7 @@ export class Milestones {
       this.events.emit('notification', {
         kind: 'milestone',
         title: `Milestone: ${next.name}`,
-        text: `${e.cityName} reached ${fmt(next.population)} residents. Reward ¤${fmt(next.reward)}.`,
+        text: `${e.cityName} reached ${fmt(next.population)} residents. Reward ƒ${fmt(next.reward)}.`,
       });
     }
     this._update();
@@ -101,7 +101,7 @@ export class Milestones {
     // structural shortage: more jobs than a fully occupied housing stock could ever staff
     check('jobs', pop >= 200 && e.jobs > 60 && e.unemployment < 0.05 && e.jobs > e.residentialCapacity * 0.62 * 1.25, 'info', 'Businesses need workers', 'Companies cannot find staff — zone more housing.');
     check('happiness', pop >= 100 && e.happiness < 0.4, 'warning', 'Citizens are unhappy', 'Happiness is low. Check services, taxes and traffic.');
-    check('deficit', e.net < 0 && e.money < 60000, 'warning', 'Budget deficit', `The city loses ¤${fmt(-e.net)} a ${e.period || 'week'}. Raise taxes or cut services.`);
+    check('deficit', e.net < 0 && e.money < 60000, 'warning', 'Budget deficit', `The city loses ƒ${fmt(-e.net)} a ${e.period || 'week'}. Raise taxes or cut services.`);
     check('bankrupt', e.money < 0, 'alert', 'The city is broke', 'Services run at reduced efficiency until the budget recovers.');
     e.alerts = alerts;
   }

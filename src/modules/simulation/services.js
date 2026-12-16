@@ -8,7 +8,7 @@
  */
 import { clamp01, smoothstep } from '../../shared/math.js';
 
-/** Weekly upkeep (economy.period === 'week') / one-off cost in ¤, radius in metres, capacity in people served. */
+/** Weekly upkeep (economy.period === 'week') / one-off cost in ƒ, radius in metres, capacity in people served. */
 export const SERVICE_TYPES = {
   power: {
     id: 'power', name: 'Coal Power Plant', group: 'utilities', radius: 640, capacity: 9000,

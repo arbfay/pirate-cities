@@ -108,7 +108,7 @@ export function generateLots(world, opts) {
   };
 
   for (const seg of segments) {
-    if (!seg || seg.type === 'highway' || seg.type === 'path') continue;
+    if (!seg || seg.type === 'path') continue;
     const len = seg.length || 0;
     const margin = seg.type === 'avenue' ? 15 : 11;
     if (len < margin * 2 + 16) continue;

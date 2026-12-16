@@ -51,9 +51,8 @@ const MATERIAL_DEFS = {
   // a thin smooth dielectric over a rough aggregate base, which is exactly what a coat layer models, and
   // it is what puts a highlight on the road at a low sun. `wetCoat`/`wetRough`/`wetAlb` are where the
   // surface goes at uWetness = 1: a 0.20-rough, 55 %-albedo mirror with a full water film on top.
-  asphalt_local: { set: 'asphalt_light', tile: 2.2, color: 0xc9c3b6, roughness: 0.65, normalScale: 1.35, asphalt: 'local', detail: 0.75, grain: 0.40, pivot: 0.128, aggTile: 3.0, coat: 0.14, coatR: 0.34, wetRough: 0.16, wetAlb: 0.76 },
-  asphalt_avenue: { set: 'asphalt_light', tile: 2.35, color: 0xc3bdb0, roughness: 0.65, normalScale: 1.35, asphalt: 'avenue', detail: 0.75, grain: 0.40, pivot: 0.120, aggTile: 3.1, coat: 0.14, coatR: 0.34, wetRough: 0.16, wetAlb: 0.76 },
-  asphalt_highway: { set: 'asphalt_light', tile: 2.6, color: 0xbcb6a9, roughness: 0.66, normalScale: 1.2, asphalt: 'highway', detail: 0.65, grain: 0.38, pivot: 0.112, aggTile: 3.4, coat: 0.12, coatR: 0.32, wetRough: 0.17, wetAlb: 0.76 },
+  asphalt_local: { set: 'cobble', tile: 3.4, color: 0xdbc5a3, roughness: 0.65, normalScale: 1.35, asphalt: 'local', detail: 0.75, grain: 0.40, pivot: 0.128, aggTile: 3.0, coat: 0.14, coatR: 0.34, wetRough: 0.16, wetAlb: 0.76 },
+  asphalt_avenue: { set: 'cobble', tile: 3.4, color: 0xd0b998, roughness: 0.65, normalScale: 1.35, asphalt: 'avenue', detail: 0.75, grain: 0.40, pivot: 0.120, aggTile: 3.1, coat: 0.14, coatR: 0.34, wetRough: 0.16, wetAlb: 0.76 },
   // pedestrian setts: PavingStones128 at 2.4 m gives ~15 cm stones (0.85 m gave 5 cm = black/white static)
   path: { set: 'cobble', tile: 2.4, color: 0xa39c90, roughness: 0.70, normalScale: 1.0, coat: 0.10, coatR: 0.40, wetRough: 0.26, wetAlb: 0.78 },
   sidewalk: { set: 'slabs', tile: 2.6, color: 0xd2cfc7, roughness: 0.80, normalScale: 0.8, paved: true, coat: 0.07, coatR: 0.42, wetRough: 0.24, wetAlb: 0.78 },
@@ -424,7 +423,8 @@ vec4 rdInfo = texture2D(uInfoTex, vec2((vSeg + 0.5) / ${INFO_SLOTS.toFixed(1)}, 
     // survive the 60 m showcase distance instead of dissolving into the tarmac
     float wearM = 0.80 + 0.20 * smoothstep(0.15, 0.85, wearN);
     // vDark on asphalt is the transition-pad paint fade (0 on ordinary segments)
-    roadPaint = clamp(max(paint * wear, marks * wearM), 0.0, 1.0);
+    // Limestone setts carry no painted lane markings.
+    roadPaint = uShoulderLat > 0.0 ? clamp(max(paint * wear, marks * wearM), 0.0, 1.0) : 0.0;
     float yf = paint > 0.001 ? clamp(rdYellow / paint, 0.0, 1.0) : 0.0;
     vec3 paintCol = mix(uPaintColor, uPaintYellow, yf) * (0.88 + 0.24 * wearN);
     diffuseColor.rgb = mix(diffuseColor.rgb, paintCol, roadPaint);

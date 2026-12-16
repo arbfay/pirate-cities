@@ -117,13 +117,13 @@ export function createSimHud(ctx, api, opts = {}) {
   const render = () => {
     const e = world.economy;
     const t = world.time;
-    $('.name').textContent = e.cityName || 'New Fable';
+    $('.name').textContent = e.cityName || 'Porto Corallo';
     $('.date').textContent = api.formatTime();
     el.querySelectorAll('.speed i').forEach((i, k) => i.classList.toggle('on', k < t.speed));
     if (el.classList.contains('collapsed')) return;
-    $('.money').textContent = '¤' + fmt(e.money);
+    $('.money').textContent = 'ƒ' + fmt(e.money);
     const net = $('.net');
-    net.textContent = (e.net >= 0 ? '+' : '−') + '¤' + fmt(Math.abs(e.net));
+    net.textContent = (e.net >= 0 ? '+' : '−') + 'ƒ' + fmt(Math.abs(e.net));
     net.className = 'net ' + (e.net >= 0 ? 'pos' : 'neg');
     $('.pop').textContent = fmt(e.population) + ' residents';
     const ms = e.milestone;
@@ -146,17 +146,17 @@ export function createSimHud(ctx, api, opts = {}) {
       upkeep += s.upkeep;
       svc.querySelector(`[data-c="${id}"]`).textContent = s.count ? `${s.count}×${s.strain < 0.999 ? ' ' + Math.round(s.strain * 100) + '%' : ''}` : '—';
     }
-    $('.upkeep').textContent = `¤${fmt(upkeep)}/mo`;
+    $('.upkeep').textContent = `ƒ${fmt(upkeep)}/mo`;
     const b = e.budget;
     $('.month').textContent = b ? b.label : 'projected';
     const tx = b ? b.taxes : e.taxes || {};
     const row = (k, v, cls = '') => `<div class="k ${cls}">${k}</div><div class="v ${cls}">${v}</div>`;
     const inc = b ? b.income : e.income, exp = b ? b.expenses : e.expenses;
     $('.bud').innerHTML =
-      row('Residential tax', '¤' + fmt(tx.residential || 0)) + row('Commercial tax', '¤' + fmt(tx.commercial || 0)) +
-      row('Industrial tax', '¤' + fmt(tx.industrial || 0)) + row('Office tax', '¤' + fmt(tx.office || 0)) +
-      row('Services', '−¤' + fmt(b ? b.services : upkeep)) + row('Roads & admin', '−¤' + fmt(b ? b.roads + b.admin : exp - upkeep)) +
-      row('Net', (inc - exp >= 0 ? '+' : '−') + '¤' + fmt(Math.abs(inc - exp)), 'tot ' + (inc - exp >= 0 ? 'pos' : 'neg'));
+      row('Residential tax', 'ƒ' + fmt(tx.residential || 0)) + row('Commercial tax', 'ƒ' + fmt(tx.commercial || 0)) +
+      row('Industrial tax', 'ƒ' + fmt(tx.industrial || 0)) + row('Office tax', 'ƒ' + fmt(tx.office || 0)) +
+      row('Services', '−ƒ' + fmt(b ? b.services : upkeep)) + row('Roads & admin', '−ƒ' + fmt(b ? b.roads + b.admin : exp - upkeep)) +
+      row('Net', (inc - exp >= 0 ? '+' : '−') + 'ƒ' + fmt(Math.abs(inc - exp)), 'tot ' + (inc - exp >= 0 ? 'pos' : 'neg'));
   };
   render();
   return {

@@ -253,8 +253,8 @@ export function createInfoPanel(hud) {
       foot.appendChild(b);
     }
     if (v.kind === 'building' || v.kind === 'road' || v.kind === 'lot' || v.kind === 'service') {
-      const b = h('button.fc-btn.danger', { onClick: () => hud.selectTool('bulldoze', { target: { kind: v.kind, id: v.entity && v.entity.id } }) }, svg(icon('bulldoze')), 'Bulldoze');
-      hud.tooltip.attach(b, { icon: 'bulldoze', title: 'Bulldoze', key: '4', desc: 'Arm the bulldozer on this entity. 50 % refund.' });
+      const b = h('button.fc-btn.danger', { onClick: () => hud.selectTool('bulldoze', { target: { kind: v.kind, id: v.entity && v.entity.id } }) }, svg(icon('bulldoze')), 'Demolish');
+      hud.tooltip.attach(b, { icon: 'bulldoze', title: 'Demolish', key: '4', desc: 'Select this for demolition and recover half the cost.' });
       foot.appendChild(b);
     }
     foot.style.display = foot.childElementCount ? '' : 'none';

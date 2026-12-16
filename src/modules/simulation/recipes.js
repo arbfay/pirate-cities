@@ -146,7 +146,7 @@ export function apron(P, x, z, w, d, ry = 0, key = 'asphalt') {
   P.add(key, place(box(w, 0.12, d, 5), x, 0.07, z, ry));
 }
 /** Parking bays: n bays along local +x, cars nose to -z. Returns bay centres. */
-export function parking(P, x, z, n, ry = 0, bayW = 2.8, bayD = 5.2, lines = true) {
+export function parking(P, x, z, n, ry = 0, bayW = 2.8, bayD = 5.2, lines = false) {
   const w = n * bayW + 0.6;
   apron(P, x, z, w, bayD + 1.2, ry);
   const out = [];
@@ -470,10 +470,10 @@ export const RECIPES = {
     corners(P, w, d, 12, rng, [1, 3]);   // east corners carry the side lane
     // patrol-car yard at the back, reached by the side lane; both open onto the streets
     const bays = parking(P, 0, bz - d / 2 - 4.4, 6, 0);
-    P.vehicle('police', bays[1].x, bays[1].z + 0.1, Math.PI);
-    P.vehicle('police', bays[2].x, bays[2].z + 0.1, Math.PI);
-    P.vehicle('police', bays[4].x, bays[4].z + 0.1, Math.PI);
-    P.vehicle('sedan', bays[5].x, bays[5].z + 0.1, Math.PI);
+    P.vehicle('horse', bays[1].x, bays[1].z + 0.1, Math.PI);
+    P.vehicle('horse', bays[2].x, bays[2].z + 0.1, Math.PI);
+    P.vehicle('horse', bays[4].x, bays[4].z + 0.1, Math.PI);
+    P.vehicle('horse', bays[5].x, bays[5].z + 0.1, Math.PI);
     lampPost(P, -w / 2 - 2, bz - d / 2 - 4, 6, Math.PI / 2, 7);
     apron(P, w / 2 + 4.2, 0, 5.6, D); // side access lane, kerb to kerb
     P.drive(w / 2 + 4.2, D / 2, 5.6);
@@ -507,13 +507,13 @@ export const RECIPES = {
     const D = d + 12;
     apron(P, 0, fz + 5, w + 8, 10);
     for (let i = -1; i <= 1; i++) P.add('paint_yellow', place(box(0.14, 0.012, 9.6, 1), i * 7.2 + 3.6, 0.135, fz + 5));
-    P.vehicle('firetruck', -7.2, fz + 5.2, 0);
-    P.vehicle('firetruck', 0.2, fz + 4.6, 0);
+    P.vehicle('coach', -7.2, fz + 5.2, 0);
+    P.vehicle('coach', 0.2, fz + 4.6, 0);
     P.drive(0, fz + 10, 24);
     // staff parking down the side, out of the way of the engines
     apron(P, w / 2 + 4.6, (bz - 6 + fz + 10) / 2, 5.6, fz + 16 - bz);
-    P.vehicle('sedan', w / 2 + 4.6, bz - 3, 0);
-    P.vehicle('suv', w / 2 + 4.6, bz + 3.4, 0);
+    P.vehicle('horse', w / 2 + 4.6, bz - 3, 0);
+    P.vehicle('horse', w / 2 + 4.6, bz + 3.4, 0);
     hedge(P, -w / 2 - 3.5, bz, d - 4, Math.PI / 2); hedge(P, w / 2 + 8.4, bz - 2, d - 8, Math.PI / 2);
     hedge(P, -w / 2 - 5.2, fz + 3.0, 8, Math.PI / 2);        // planting strip beside the apron
     hedge(P, 4, bz - d / 2 - 4.2, 16, 0);                     // rear boundary planting
@@ -549,14 +549,14 @@ export const RECIPES = {
     signBoard(P, 'sign_emergency', w / 2 + 0.1, 4.6, bz + 2, 6.5, 0.9, Math.PI / 2);
     // ambulance bay on the right side, straight out to the side street
     apron(P, w / 2 + 6.5, bz + 1, 9, 16);
-    P.vehicle('ambulance', w / 2 + 4.6, bz - 1.5, Math.PI / 2);
-    P.vehicle('ambulance', w / 2 + 4.6, bz + 4.5, Math.PI / 2);
+    P.vehicle('coach', w / 2 + 4.6, bz - 1.5, Math.PI / 2);
+    P.vehicle('coach', w / 2 + 4.6, bz + 4.5, Math.PI / 2);
     rollerDoor(P, w / 2 + 0.03, 0.02, bz - 1, 3.6, 3.4, Math.PI / 2);
     P.drive(w / 2 + 11, bz + 1, 12, 1, 0);
     // visitor parking at the back with its own exit
     const bays = parking(P, -4, bz - d / 2 - 5.4, 7, 0);
-    P.vehicle('sedan', bays[0].x, bays[0].z, Math.PI); P.vehicle('suv', bays[2].x, bays[2].z, Math.PI);
-    P.vehicle('sedan', bays[3].x, bays[3].z, Math.PI); P.vehicle('van', bays[6].x, bays[6].z, Math.PI);
+    P.vehicle('horse', bays[0].x, bays[0].z, Math.PI); P.vehicle('horse', bays[2].x, bays[2].z, Math.PI);
+    P.vehicle('horse', bays[3].x, bays[3].z, Math.PI); P.vehicle('chariot', bays[6].x, bays[6].z, Math.PI);
     apron(P, 9.5, bz - d / 2 - 5.4, 6, 6.4);
     P.drive(9.5, bz - d / 2 - 8.6, 6, 0, -1);
     // landscaping
@@ -618,7 +618,7 @@ export const RECIPES = {
     // drop-off loop: in at one end, out at the other
     apron(P, 0, d / 2 + 4.2, w + 4, 5.2);
     for (let x = -w / 2 + 6; x < w / 2 - 4; x += 6) P.add('paint_yellow', place(box(3.2, 0.012, 0.14, 1), x, 0.135, d / 2 + 1.75));
-    P.vehicle('van', -9, d / 2 + 4.4, Math.PI / 2); P.vehicle('sedan', 9, d / 2 + 4.4, -Math.PI / 2);
+    P.vehicle('chariot', -9, d / 2 + 4.4, Math.PI / 2); P.vehicle('horse', 9, d / 2 + 4.4, -Math.PI / 2);
     P.drive(-w / 2 + 3.5, d / 2 + 6.8, 6.5);
     P.drive(w / 2 - 3.5, d / 2 + 6.8, 6.5);
     hedge(P, -w / 2 - 4.5, -2, d - 4, Math.PI / 2);
@@ -683,7 +683,7 @@ export const RECIPES = {
     signBoard(P, 'sign_water', 0, ty + th / 2, tr + 0.02, 6.4, 1.5);
     P.add('warning', place(new THREE.SphereGeometry(0.35, 10, 8).translate(0, ty + th + 3.1, 0), 0, 0, 0));
     // yard: van, fence, lamp
-    P.vehicle('van', -5, 7, 0.2);
+    P.vehicle('chariot', -5, 7, 0.2);
     fence(P, w + 6, d + 6, 0, 0, 2.0, 6, { x: 0, w: 7 });
     lampPost(P, -w / 2 - 1.5, d / 2 + 1.5, 6, 0.8, 7);
     floodlight(P, w / 2 + 1.5, -d / 2 - 1.5, Math.PI * 0.75, 8);
@@ -733,7 +733,7 @@ export const RECIPES = {
     P.add('plates', place(new THREE.SphereGeometry(3.2, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2).translate(17, 6, -9), 0, 0, 0));
     P.add('dark_metal', place(cylinder(0.25, 0.25, 4, 1, 10), 17, 10, -9));
     P.smokeSource('steam', 17, 12.2, -9, { scale: 0.7, density: 0.5, opacity: 0.35 });
-    P.vehicle('van', 6, 16, Math.PI / 2); P.vehicle('sedan', 14, 20, Math.PI);
+    P.vehicle('chariot', 6, 16, Math.PI / 2); P.vehicle('horse', 14, 20, Math.PI);
     fence(P, w + 6, d + 6, 0, 0, 2.1, 6, { x: 10, w: 9 });
     floodlight(P, -w / 2 + 1, -d / 2 - 1, Math.PI * 0.75, 8); floodlight(P, w / 2 - 1, d / 2 + 1, -Math.PI * 0.25, 8);
     lampPost(P, w / 2 - 6, d / 2 - 1.5, 6, 0, 7);
@@ -785,10 +785,10 @@ export const RECIPES = {
     P.add('paint_garbage', place(box(9, 0.22, 0.22, 1), 23.5, 2.85, 21.6));
     P.add('paint_white', place(box(0.9, 0.24, 0.24, 1), 21, 2.85, 21.6)); P.add('paint_white', place(box(0.9, 0.24, 0.24, 1), 25, 2.85, 21.6));
     // vehicles
-    P.vehicle('garbage-truck', 24, 14.5, Math.PI);
-    P.vehicle('garbage-truck', -2, -21, Math.PI / 2 + 0.15);
-    P.vehicle('tractor-shovel', 4.5, -5, -0.9);
-    P.vehicle('truck', 26, 6, Math.PI);
+    P.vehicle('coach', 24, 14.5, Math.PI);
+    P.vehicle('coach', -2, -21, Math.PI / 2 + 0.15);
+    P.vehicle('chariot', 4.5, -5, -0.9);
+    P.vehicle('coach', 26, 6, Math.PI);
     for (let i = 0; i < 3; i++) P.add('paint_garbage', place(box(2.2, 1.4, 1.4, 1), 12 + i * 3, 1.05, 21 + rng.range(-0.4, 0.4)));
     fence(P, w + 4, d + 4, 0, 0, 2.2, 6, { x: 24, w: 9 });
     floodlight(P, -w / 2 + 2, d / 2 - 1, 0.8, 10); floodlight(P, w / 2 - 2, -d / 2 + 1, -2.3, 10); floodlight(P, -w / 2 + 2, -d / 2 + 1, 2.4, 10);
@@ -856,8 +856,8 @@ export const RECIPES = {
     P.add('plates', place(box(20, 0.06, 1.6, 2), -10, 8.5, -13, 0, 0, -0.32));
     P.add('plates', place(cylinder(0.18, 0.18, 7, 1, 8), -6, 3.5, -13));
     P.add('plates', place(cylinder(0.18, 0.18, 3, 1, 8), -16, 1.5, -13));
-    P.vehicle('tractor-shovel', -16, -6, 2.3);
-    P.vehicle('truck', -28, -2, 0.1);
+    P.vehicle('chariot', -16, -6, 2.3);
+    P.vehicle('coach', -28, -2, 0.1);
     // transformer yard (fenced switchgear)
     for (let i = 0; i < 6; i++) {
       const tx = 22 + (i % 3) * 3.4, tz = 14 + Math.floor(i / 3) * 3.6;
@@ -871,7 +871,7 @@ export const RECIPES = {
     P.add('plates', place(cylinder(0.55, 0.55, 12, 1, 12), 8, 9.5, -1, 0, 0, Math.PI / 2));
     // staff parking, lighting, fence
     const bays = parking(P, 10, d / 2 + 2, 4, 0);
-    P.vehicle('sedan', bays[0].x, bays[0].z, Math.PI); P.vehicle('suv', bays[2].x, bays[2].z, Math.PI);
+    P.vehicle('horse', bays[0].x, bays[0].z, Math.PI); P.vehicle('horse', bays[2].x, bays[2].z, Math.PI);
     floodlight(P, -w / 2 - 3, d / 2 + 3, 0.8); floodlight(P, w / 2 + 3, d / 2 + 3, -0.8);
     floodlight(P, -w / 2 - 3, -d / 2 - 3, 2.3); floodlight(P, w / 2 + 3, -d / 2 - 3, -2.3);
     fence(P, w + 10, d + 10, 0, 0, 2.2, 8, { x: -10, w: 11 });

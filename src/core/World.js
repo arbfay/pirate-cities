@@ -22,7 +22,7 @@ export class World {
       day: 1,
       weekday: 0,      // 0 = Monday
       month: 5,
-      year: 2026,
+      year: 1680,
       totalDays: 0,
       speed: config.paused ? 0 : 1,
       paused: config.paused,
@@ -77,7 +77,7 @@ export class World {
       taxRate: { residential: 0.1, commercial: 0.1, industrial: 0.1, office: 0.1 },
       happiness: 0.72,
       demand: { residential: 0.6, commercial: 0.35, industrial: 0.4, office: 0.2 },
-      cityName: 'New Fable',
+      cityName: 'Porto Corallo',
     };
 
     /** Environment state — written by the environment module, read by everyone. */

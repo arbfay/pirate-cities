@@ -23,6 +23,7 @@ import { createMaterials } from './materials.js';
 import { makeGeometries } from './geometry.js';
 import { BuildingRenderer } from './renderer.js';
 import { constructionMass, constructionDetail } from './generators.js';
+import { portArchitecture } from './port.js';
 import { recipeFor, levelUpRecipe } from './levelRecipe.js';
 import { generateLots, defaultTypeFor } from './lots.js';
 import { FACADE_UNIFORMS } from './facadeShader.js';
@@ -181,17 +182,6 @@ function unmount(e) {
 }
 function remount(e) { unmount(e); mount(e); e.detail = null; detailDirty = true; }
 
-/** Terrain sampler in a building's local frame, clamped so a bad sample can never launch geometry. */
-function groundFor(b) {
-  const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
-  return (lx, lz) => {
-    const wx = b.x + lx * c + lz * s, wz = b.z - lx * s + lz * c;
-    const h = terrainHeight(wx, wz);
-    if (!Number.isFinite(h)) return 0;
-    return Math.max(-3.5, Math.min(1.2, h - b.y));
-  };
-}
-
 /**
  * (Re)build a building's recipe. `e.variant` picks which roll of the current level it uses (chosen at
  * level-up, see levelRecipe.js) and `e.minCap` is the capacity it has already reached, so a building
@@ -199,7 +189,9 @@ function groundFor(b) {
  */
 function applyRecipe(e, recipe = null) {
   const b = e.b;
-  const r = recipe || recipeFor(b, e.lot, e.variant || 0, { ground: groundFor(b) });
+  const roll = recipe || recipeFor(b, e.lot, e.variant || 0, { capacityOnly: true });
+  const r = portArchitecture(b, e.lot, roll, makeRng(hash2(b.seed, b.level)));
+  e.capacityFloors = roll.floors;
   e.recipe = r;
   b.height = Math.round(r.height * 100) / 100;
   b.floors = r.floors;
@@ -335,9 +327,9 @@ function setLevel(id, level) {
   const up = level > b.level;
   if (up) {
     // never shrink on a level-up: pick a roll of the new level that keeps every home and job
-    const prev = { residents: b.residents || 0, jobs: b.jobs || 0, floors: b.floors || 0 };
+    const prev = { residents: b.residents || 0, jobs: b.jobs || 0, floors: e.capacityFloors || 0 };
     b.level = level;
-    const pick = levelUpRecipe(b, e.lot, prev, { ground: groundFor(b) });
+    const pick = levelUpRecipe(b, e.lot, prev, { capacityOnly: true });
     e.variant = pick.variant;
     e.minCap = { residents: prev.residents, jobs: prev.jobs };
     applyRecipe(e, pick.recipe);
@@ -626,7 +618,7 @@ export async function init(ctx) {
   FACADE_UNIFORMS.uSkyHz.value = new THREE.Vector3(0.62, 0.66, 0.74);
   FACADE_UNIFORMS.uSkyDn.value = new THREE.Vector3(0.42, 0.42, 0.44);
   FACADE_UNIFORMS.uGndBounce.value = new THREE.Vector3(0.03, 0.026, 0.022);
-  const created = await createMaterials(ctx);
+  const created = await createMaterials(ctx, { port: true });
   mats = created.mats;
   renderer = new BuildingRenderer({ scene, geometries: makeGeometries(), mats, layerReflected: engine.LAYER_REFLECTED, layerNoAo: engine.LAYER_NO_AO });
 

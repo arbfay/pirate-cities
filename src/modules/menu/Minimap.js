@@ -1,6 +1,6 @@
 /**
  * Seed preview — a hillshaded survey chart of the map the current seed produces, drawn with a plain
- * 2D canvas from the same analytic generator as the world (and as the 3D backdrop). Cheap enough
+ * 2D canvas from the same analytic generator as the world. Cheap enough
  * (~10 ms) to repaint on every keystroke in the seed field, so rerolling visibly changes the land.
  */
 const MAP_HALF = 1024;          // world.half — the playable map

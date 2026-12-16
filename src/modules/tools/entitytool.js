@@ -10,7 +10,7 @@ import { footprintOf } from './picking.js';
 import { roadBuildCost } from '../../shared/roadPrices.js';
 
 const ROAD_LIFT = 0.22;  // road surfaces (kerb + sidewalk) sit above the conformed terrain
-const ROAD_LABEL = { local: 'Two-lane road', avenue: 'Four-lane avenue', highway: 'Highway', path: 'Pedestrian path' };
+const ROAD_LABEL = { local: 'Cobbled street', avenue: 'Market road', path: 'Pedestrian path' };
 const ZONE_LABEL = {
   'res-low': 'Low density residential', 'res-high': 'High density residential',
   'com-low': 'Low density commercial', 'com-high': 'High density commercial',
@@ -258,7 +258,7 @@ export function createBulldozeTool(env) {
     const p = box ? { x: box.x, z: box.z, y: (box.y || 0) + (box.height || 0) + 7 } : { x: anchor.x, z: anchor.z, y: env.groundY(anchor.x, anchor.z) + 6.5 };
     const chip = env.nextChip();
     chip.set({
-      value: refund ? `+₡${refund.toLocaleString('en-US')}` : 'Demolish',
+      value: refund ? `+ƒ${refund.toLocaleString('en-US')}` : 'Demolish',
       title: info ? info.title : hover.kind,
       sub: 'Click to remove',
       tone: 'bad',

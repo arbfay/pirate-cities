@@ -104,9 +104,9 @@ export class Water {
       uSkyColor: { value: new THREE.Color(0.55, 0.7, 1.0) },
       uHorizonColor: { value: new THREE.Color(0.75, 0.82, 0.92) },
       uAmbient: { value: 0.6 },
-      // multipliers on material.color (0x13282f): shallow = dark teal, deep = navy
-      uShallowColor: { value: new THREE.Color(1.90, 1.45, 1.05) },
-      uDeepColor: { value: new THREE.Color(0.42, 0.62, 0.98) },
+      // multipliers on material.color (0x13535c): shallow = dark teal, deep = navy
+      uShallowColor: { value: new THREE.Color(1.70, 1.95, 1.26) },
+      uDeepColor: { value: new THREE.Color(0.42, 0.60, 0.95) },
       uReflection: { value: null },
       uReflectionMatrix: { value: this.textureMatrix },
       uReflectionStrength: { value: 0 },
@@ -136,7 +136,7 @@ export class Water {
     // teal→navy diffuse term and everything bright on the surface is *reflected sky*, not paint.
     const mat = new THREE.MeshPhysicalMaterial({
       name: 'water',
-      color: new THREE.Color(0x13282f),   // dark teal-navy body
+      color: new THREE.Color(0x13535c),   // dark teal-navy body
       roughness: 0.04,
       metalness: 0.0,
       ior: 1.333,

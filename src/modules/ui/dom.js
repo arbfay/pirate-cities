@@ -75,7 +75,7 @@ export function clear(el) {
 const intFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 export const fmtInt = (n) => intFmt.format(Math.round(n || 0));
 
-/** Money with the Cities-style colón sign. Compact above 10 M. */
+/** Money with the florin sign. Compact above 10 M. */
 export function fmtMoney(n, { compact = false, sign = false } = {}) {
   const v = Math.round(n || 0);
   const abs = Math.abs(v);
@@ -84,10 +84,10 @@ export function fmtMoney(n, { compact = false, sign = false } = {}) {
   else body = intFmt.format(abs);
   const s = v < 0 ? '−' : sign ? '+' : '';
   // U+2060 WORD JOINER keeps the sign glued to the currency sign when the string wraps inside prose.
-  return s ? `${s}\u2060₡${body}` : `₡${body}`;
+  return s ? `${s}\u2060ƒ${body}` : `ƒ${body}`;
 }
 /** Money regex (with optional sign / compact suffix / per-unit) used to keep amounts on one line in prose. */
-export const MONEY_RE = /[+−-]?\u2060?₡[\d,.]+[MK]?(?:\s?\/\s?\w+)?/g;
+export const MONEY_RE = /[+−-]?\u2060?ƒ[\d,.]+[MK]?(?:\s?\/\s?\w+)?/g;
 /** Text → children where every monetary amount sits in a `white-space:nowrap` span. */
 export function moneyNodes(text) {
   const out = [];
@@ -110,7 +110,7 @@ export function pad2(n) {
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export function fmtDate(time) {
-  const y = time.year || 2026, m = (time.month || 1) - 1, d = time.day || 1;
+  const y = time.year || 1680, m = (time.month || 1) - 1, d = time.day || 1;
   const dt = new Date(Date.UTC(y, m, d));
   return { weekday: DAYS[dt.getUTCDay()], month: MONTHS[m] || '', short: `${DAYS[dt.getUTCDay()].slice(0, 3)} ${d} ${(MONTHS[m] || '').slice(0, 3)} ${y}`, long: `${DAYS[dt.getUTCDay()]}, ${d} ${MONTHS[m] || ''} ${y}` };
 }

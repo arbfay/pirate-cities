@@ -101,7 +101,7 @@ export function createServiceTool(env) {
 
     const chip = env.nextChip();
     chip.set({
-      value: ok ? `₡${(d.cost || 0).toLocaleString('en-US')}` : 'Blocked',
+      value: ok ? `ƒ${(d.cost || 0).toLocaleString('en-US')}` : 'Blocked',
       title: d.name || type,
       sub: ok ? `${Math.round(d.radius || 0)} m coverage · < > to rotate` : reason || 'cannot build here',
       tone: ok ? 'good' : 'bad',

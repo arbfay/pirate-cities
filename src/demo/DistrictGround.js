@@ -7,21 +7,20 @@
  * left between them stays meadow. This file fills that gap.
  *
  * Every block gets a programme by land use:
- *   office / com-high   plaza slabs with a service court and an off-street car park
- *   com-low             forecourt paving + a customer car park
+ *   office / com-high   plaza slabs with shaded market stalls
+ *   com-low             forecourt paving + market courts
  *   res-high            courtyard paths around a green core (mid-rise blocks keep their gardens)
  *   res-low             untouched — suburbs are gardens, not paving
  *   industrial          graded concrete hardstanding, truck aprons, container storage
  *
  * The surface conforms to the terrain, stands 0.17 m proud like a real kerb, and every paved area
  * carries a vertical kerb skirt so it catches contact shadows and AO instead of reading as a decal.
- * Tint varies per cell (macro dirt, tyre wear in the parking aisles, oil under the bays) so a plaza
+ * Tint varies per cell (macro dirt, wear and dust) so a plaza
  * is never one flat colour field.
  */
 import { hash2, makeRng } from '../shared/random.js';
 import { SimplexNoise } from '../shared/noise.js';
-import { pavedField, mergeInto, Bucket, box, slab, cyl, lin, at } from './gfx.js';
-import { addParkedCar } from './cars.js';
+import { pavedField, mergeInto, Bucket, box, cyl, lin, at } from './gfx.js';
 
 const STEP = 4;              // paving cell, metres
 const KERB = 0.17;           // paved surfaces stand this far proud of the ground
@@ -30,11 +29,8 @@ const KERB = 0.17;           // paved surfaces stand this far proud of the groun
 const C = {
   plaza: [1, 1, 1],
   plazaWarm: [1.07, 1.0, 0.90],
-  asphalt: [1, 1, 1],
-  asphaltWorn: [0.76, 0.76, 0.79],
   concrete: [1, 1, 1],
   concreteDirty: [0.83, 0.81, 0.76],
-  paint: lin('#e6e3da'),
 };
 
 /** deterministic 0..1 from two ints */
@@ -65,9 +61,6 @@ export function buildDistrictGround(ctx, gfx, g) {
 
   const buckets = new Map();
   const props = new Bucket();
-  // Parked cars are the demo's most expensive detail (they cast in four cascades), so the whole
-  // city shares one budget, spent in a deterministic order.
-  const budget = { cars: 280 };
   let cells = 0, lots = 0;
 
   // ------------------------------------------------------------------ downtown / mixed blocks
@@ -85,7 +78,7 @@ export function buildDistrictGround(ctx, gfx, g) {
 
       const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2;
       const halfU = (u1 - u0) / 2, halfV = (v1 - v0) / 2;
-      // the car park: a rectangle in the block core, rotated with the block, aisles along u
+      // market square at the centre of the block
       const parkHalfU = Math.max(9, halfU - 26), parkHalfV = Math.max(7, halfV - 27);
       const hasPark = prog.park && parkHalfU > 10 && parkHalfV > 8;
 
@@ -98,11 +91,7 @@ export function buildDistrictGround(ctx, gfx, g) {
           const w = g.L(u, v);
           const n = wear(w.x, w.z) * 0.86 + h01(Math.round(u * 4), Math.round(v * 4)) * 0.14;
           if (hasPark && du < parkHalfU && dv < parkHalfV) {
-            // tyre wear: the aisle runs along u through the middle of the park
-            const aisle = Math.abs(((v - vc) / 5.5) % 2) < 0.55;
-            const rgbBase = aisle ? C.asphaltWorn : C.asphalt;
-            const k = 0.90 + n * 0.18;
-            return { mat: 'asphalt', tile: 5, rgb: [rgbBase[0] * k, rgbBase[1] * k, rgbBase[2] * k] };
+            return { mat: 'plaza', tile: 3, rgb: C.plazaWarm };
           }
           if (prog.core && du < prog.core && dv < prog.core) return null;   // courtyard lawn
           const warm = ((i * 7 + j * 3) % 5) === 0;
@@ -116,7 +105,7 @@ export function buildDistrictGround(ctx, gfx, g) {
 
       if (hasPark) {
         lots++;
-        parkingDetail(props, g, rng, uc, vc, parkHalfU, parkHalfV, ground, budget);
+        marketStalls(props, g, rng, uc, vc, ground);
       }
       // a service court prop or two per block: bins by the back wall, a planter on the plaza
       blockProps(props, g, rng, uc, vc, halfU, halfV, ground, type);
@@ -166,30 +155,20 @@ function programme(type, i, j) {
   }
 }
 
-/** Bay markings + parked cars for one off-street car park. */
-function parkingDetail(props, g, rng, uc, vc, halfU, halfV, ground, budget) {
-  const bay = 2.65, depth = 5.0;
-  const rows = Math.max(1, Math.floor((halfV * 2) / (depth * 2 + 6)));
-  const cols = Math.floor((halfU * 2 - 2) / bay);
-  const white = C.paint;
-  for (let r = 0; r < rows; r++) {
-    const vRow = vc - halfV + 3 + r * (depth * 2 + 6);
-    for (const side of [-1, 1]) {
-      const v = vRow + (side < 0 ? 0 : depth);
-      for (let c = 0; c <= cols; c++) {
-        const u = uc - halfU + 1 + c * bay;
-        const p = g.L(u, v + depth * 0.5 * side);
-        const y = ground(p.x, p.z) + KERB + 0.014;
-        // bay divider stripe, aligned with the block frame
-        const stripe = at(slab(0.14, depth, 4, white), p.x, y, p.z, g.yaw);
-        props.push('markings', stripe);
-        if (c < cols && budget.cars > 0 && rng.chance(0.34)) {
-          budget.cars--;
-          const cu = u + bay * 0.5, cv = v + depth * 0.5 * side;
-          const q = g.L(cu, cv);
-          addParkedCar(props, rng, q.x, ground(q.x, q.z) + KERB, q.z, g.yaw + (side < 0 ? 0 : Math.PI));
-        }
-      }
+// A pair of shaded stalls on each paved market square.
+function marketStalls(props, g, rng, uc, vc, ground) {
+  for (const side of [-1, 1]) {
+    const u = uc + 5 * side;
+    const p = g.L(u, vc), y = ground(p.x, p.z) + KERB;
+    const cloth = rng.pick([[0.52, 0.05, 0.024], [0.02, 0.22, 0.21], [0.78, 0.32, 0.035]]);
+    for (const du of [-2.8, 2.8]) for (const dv of [-1.6, 1.6]) {
+      const q = g.L(u + du, vc + dv);
+      props.add('wood', box(0.16, 3.7, 0.16), q.x, y + 1.4, q.z, g.yaw);
+    }
+    props.add('wood', box(5.8, 1.2, 1.3), p.x, y + 0.6, p.z, g.yaw);
+    for (let j = -3; j <= 3; j++) {
+      const q = g.L(u + j, vc);
+      props.add('markings', box(1, 0.18, 4.6), q.x, y + 3.3, q.z, g.yaw, j % 2 ? cloth : [1, 0.85, 0.65]);
     }
   }
 }

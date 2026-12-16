@@ -31,7 +31,7 @@ let statTimer = 0;
 
 export async function init(ctx) {
   const { world, events } = ctx;
-  const root = h('div.fc-hud', { role: 'application', 'aria-label': 'Fable Cities HUD' });
+  const root = h('div.fc-hud', { role: 'application', 'aria-label': 'Pirate Cities HUD' });
   ctx.uiRoot.appendChild(root);
   ensureThumbDefs(root); // shared gradients for the catalogue thumbnails
 

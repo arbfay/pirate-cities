@@ -36,15 +36,14 @@ export const ZONE_SHORT = {
 };
 
 /**
- * `capacity` = vehicles per hour both directions (a reference figure for the player). `cost` (₡/m to build)
- * and `upkeep` (₡/m per week) come from shared/roadPrices.js, the table the tools and economy charge from.
+ * `capacity` = vehicles per hour both directions (a reference figure for the player). `cost` (ƒ/m to build)
+ * and `upkeep` (ƒ/m per week) come from shared/roadPrices.js, the table the tools and economy charge from.
  * `speed` matches ROAD_TYPES in roads/RoadTypes.js (what traffic drives at).
  */
 export const ROAD_TYPES = {
-  local: { label: 'Two-Lane Road', kind: 'Street', icon: 'road', color: '#d3dbe6', cost: ROAD_BUILD_COST.local, upkeep: ROAD_UPKEEP.local, capacity: 1200, width: 12, lanes: 2, speed: 50, desc: 'Standard street with sidewalks and street lights. Backbone of any neighbourhood.' },
-  avenue: { label: 'Four-Lane Avenue', kind: 'Avenue', icon: 'avenue', color: '#8fd0ff', cost: ROAD_BUILD_COST.avenue, upkeep: ROAD_UPKEEP.avenue, capacity: 2800, width: 24, lanes: 4, speed: 60, desc: 'Divided avenue with a planted median. Faster and wider, so commuters route along it and it carries heavy traffic without jamming.' },
-  highway: { label: 'Highway', kind: 'Highway', icon: 'highway', color: '#ffb35c', cost: ROAD_BUILD_COST.highway, upkeep: ROAD_UPKEEP.highway, capacity: 6000, width: 32, lanes: 6, speed: 110, desc: 'High-speed, no pedestrians, no zoning. Links distant districts so cross-town commuters stay off local streets.' },
-  path: { label: 'Pedestrian Path', kind: 'Footpath', icon: 'path', color: '#9fe38f', cost: ROAD_BUILD_COST.path, upkeep: ROAD_UPKEEP.path, capacity: 0, width: 3, lanes: 0, speed: 5, desc: 'Paved walkway for pedestrians. Cheap to build and maintain; no cars.' },
+  local: { label: 'Cobbled Street', kind: 'Street', icon: 'road', color: '#d3dbe6', cost: ROAD_BUILD_COST.local, upkeep: ROAD_UPKEEP.local, capacity: 1200, width: 12, lanes: 2, speed: 11, desc: 'A stone street with room for passing horses and a footway on each side.' },
+  avenue: { label: 'Market Road', kind: 'Market Road', icon: 'avenue', color: '#8fd0ff', cost: ROAD_BUILD_COST.avenue, upkeep: ROAD_UPKEEP.avenue, capacity: 2800, width: 24, lanes: 4, speed: 15, desc: 'A broad stone road for coaches and chariots. Connect busy markets to the harbour.' },
+  path: { label: 'Pedestrian Path', kind: 'Footpath', icon: 'path', color: '#9fe38f', cost: ROAD_BUILD_COST.path, upkeep: ROAD_UPKEEP.path, capacity: 0, width: 3, lanes: 0, speed: 5, desc: 'Paved walkway for pedestrians. Reserved for people on foot.' },
 };
 
 /** Ids, costs and upkeep match simulation/services.js SERVICE_TYPES. */
@@ -76,34 +75,34 @@ export const INFO_VIEWS = {
 
 export const CATEGORIES = [
   {
-    id: 'roads', label: 'Roads', icon: 'crossroads', key: '1', color: '#9fc4e8',
-    desc: 'Two-lane roads, avenues, highways and paths.',
+    id: 'roads', label: 'Roads', icon: 'signpost', key: '1', color: '#9fc4e8',
+    desc: 'Cobbled streets, market roads and footpaths.',
     items: Object.entries(ROAD_TYPES).map(([id, r]) => ({
       id, tool: 'road', label: r.label, icon: r.icon, color: r.color, cost: r.cost, unit: '/m', desc: r.desc,
       stats: [`${r.lanes ? r.lanes + ' lanes' : 'walk only'}`, `${r.speed} km/h`, `${r.width} m wide`],
       rows: [
-        { k: 'Upkeep', v: `−⁠₡${Math.round(r.upkeep * 100)} per 100 m`, per: true, cls: 'upkeep' },
+        { k: 'Upkeep', v: `−⁠ƒ${Math.round(r.upkeep * 100)} per 100 m`, per: true, cls: 'upkeep' },
         { k: 'Capacity', v: r.capacity ? `${r.capacity.toLocaleString('en-US')} veh/h` : 'Pedestrians only' },
       ],
       options: { type: id, cost: r.cost, upkeep: r.upkeep, capacity: r.capacity },
     })),
   },
   {
-    id: 'zoning', label: 'Zoning', icon: 'zone', key: '2', color: '#8fd95a',
+    id: 'zoning', label: 'Zoning', icon: 'chart', key: '2', color: '#8fd95a',
     desc: 'Paint zones next to roads. Buildings grow where there is demand.',
     items: Object.entries(ZONE_LABELS).map(([id, label]) => ({ id, tool: 'zone', label, icon: zoneIcon(id), color: ZONE_COLORS[id], cost: 0, desc: zoneDesc(id), options: { type: id } })),
   },
   {
-    id: 'services', label: 'Services', icon: 'services', key: '3', color: '#4fc3f7',
+    id: 'services', label: 'Services', icon: 'citadel', key: '3', color: '#4fc3f7',
     desc: 'Power, water, safety, health and education buildings.',
     items: Object.entries(SERVICES).map(([id, s]) => ({ id, tool: 'service', label: s.label, icon: s.icon, color: s.color, cost: s.cost, upkeep: s.upkeep, desc: s.desc, stats: [`${s.radius} m radius`], options: { type: id, cost: s.cost, upkeep: s.upkeep } })),
   },
   {
-    id: 'bulldoze', label: 'Bulldoze', icon: 'bulldoze', key: '4', tool: 'bulldoze', hue: 'danger', color: '#ff6b6b',
+    id: 'bulldoze', label: 'Demolish', icon: 'mallet', key: '4', tool: 'bulldoze', hue: 'danger', color: '#ff6b6b',
     desc: 'Demolish roads, buildings and zoning. Refunds 50 % of build cost.', options: { refund: 0.5 },
   },
   {
-    id: 'info', label: 'Info Views', icon: 'info', key: '5', color: '#b57cf0',
+    id: 'info', label: 'Charts', icon: 'compass', key: '5', color: '#b57cf0',
     desc: 'Overlay city data: traffic, land value, pollution, happiness…',
     items: Object.entries(INFO_VIEWS).map(([id, v]) => ({ id, thumbId: `view:${id}`, tool: 'info', label: v.label, icon: v.icon, color: v.color, cost: null, desc: v.desc, options: { view: id } })),
   },
@@ -114,12 +113,12 @@ export function zoneIcon(id) {
 }
 function zoneDesc(id) {
   return {
-    'res-low': 'Detached houses and small homes. Quiet streets, families with cars.',
+    'res-low': 'Small villas and family homes on quiet streets.',
     'res-high': 'Apartment blocks. Dense housing, needs good transit and services.',
     'com-low': 'Corner shops, cafés and small stores serving the neighbourhood.',
-    'com-high': 'Malls, hotels and downtown retail. Big traffic, big tax income.',
-    ind: 'Factories and warehouses. Jobs for uneducated workers; pollutes.',
-    office: 'Clean high-tech jobs for educated citizens. No pollution.',
+    'com-high': 'Market halls and trading houses. Heavy traffic and high tax income.',
+    ind: 'Workshops and warehouses provide jobs and produce pollution.',
+    office: 'Merchant guilds employ educated citizens without polluting the district.',
   }[id];
 }
 
@@ -134,7 +133,7 @@ export const SHORTCUTS = [
   { group: 'Tools', keys: [['1']], desc: 'Roads' },
   { group: 'Tools', keys: [['2']], desc: 'Zoning' },
   { group: 'Tools', keys: [['3']], desc: 'Services' },
-  { group: 'Tools', keys: [['4']], desc: 'Bulldoze' },
+  { group: 'Tools', keys: [['4']], desc: 'Demolish' },
   { group: 'Tools', keys: [['5']], desc: 'Info views' },
   { group: 'Tools', keys: [['Esc']], desc: 'Cancel tool / close panel' },
   { group: 'Tools', keys: [['Tab']], desc: 'Cycle items in the open sub-menu' },

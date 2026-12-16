@@ -22,7 +22,7 @@ const EDGE_STEP = 2; // metres between road-edge samples
 const MIN_AREA_FRAC = 0.42; // drop cells squashed below this fraction of a full cell (inner side of tight curves)
 const CONFLICT_DIST = 6.4; // centre distance below which two cells of different frames are considered overlapping
 const MAX_SLOPE = 10.5; // metres of height spread across one cell before it counts as a cliff (unzonable)
-const NOT_ZONABLE = new Set(['path', 'highway']);
+const NOT_ZONABLE = new Set(['path']);
 
 function pointInQuad(c, x, z) {
   let pos = 0, neg = 0;

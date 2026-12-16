@@ -109,8 +109,8 @@ export async function showcase(ctx) {
   api.setTax('industrial', 0.12);
   api.setTax('office', 0.09);
   api.fastForward(3600 * 24 * 63);
-  // Hand the player a treasury a small town would actually have: the weekly ±¤2-3k swing and the
-  // ¤90k milestone rewards then mean something (the sandbox default of ¤350k makes them noise).
+  // Hand the player a treasury a small town would actually have: the weekly ±ƒ2-3k swing and the
+  // ƒ90k milestone rewards then mean something (the sandbox default of ƒ350k makes them noise).
   world.economy.money = SHOWCASE_TREASURY;
   if (world.economy.budget) world.economy.budget.money = SHOWCASE_TREASURY;
   api.setSpeed(config.paused ? 0 : 1);

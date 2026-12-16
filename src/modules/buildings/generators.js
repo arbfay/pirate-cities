@@ -73,6 +73,7 @@ let CUR = { stacks: [], vents: [] };
 let GROUND = () => 0;
 
 function P(list, geo, mat, x, y, z, w, h, d, o) {
+  if (!list) return;  // Preserve the seeded capacity roll without allocating the old meshes.
   const part = { geo, mat, x, y, z, w, h, d };
   if (o) {
     if (o.ry) part.ry = o.ry;
@@ -961,22 +962,22 @@ const GENERATORS = { 'res-low': house, 'res-high': apartment, 'com-low': shop, '
 
 /**
  * Build the recipe for a building record on its lot.
- * @param {object} env  { ground(lx, lz) → terrain height relative to the building origin }
- * @returns {{ mass: object[], detail: object[], height:number, floors:number, residents:number, jobs:number, main:object }}
+ * @param {object} env Optional terrain sampler or { capacityOnly: true } to skip the original visuals.
+ * @returns {{ mass?: object[], detail?: object[], height:number, floors:number, residents:number, jobs:number, main:object }}
  */
 export function generate(b, lot, rng, env) {
   const gen = GENERATORS[b.type] || GENERATORS['res-low'];
-  const mass = [], detail = [];
+  const mass = env?.capacityOnly ? null : [], detail = env?.capacityOnly ? null : [];
   CUR = { stacks: [], vents: [] };
   GROUND = env && typeof env.ground === 'function' ? env.ground : () => 0;
   const info = gen(b, lot, rng, mass, detail);
-  const out = { mass, detail, ...info, stacks: CUR.stacks, vents: CUR.vents };
+  const out = env?.capacityOnly ? info : { mass, detail, ...info, stacks: CUR.stacks, vents: CUR.vents };
   CUR = { stacks: [], vents: [] };
   GROUND = () => 0;
   return out;
 }
 
-/** Construction-site parts: raw frame growing with progress (static) + scaffolding/crane/fence (dynamic). */
+/** Construction-site parts: raw frame growing with progress (static) + timber scaffolding (dynamic). */
 export function constructionMass(recipe, progress) {
   const out = [];
   const p = Math.max(0.05, Math.min(1, progress));
@@ -1008,10 +1009,10 @@ export function constructionDetail(b, recipe, progress, rng) {
     const ry = Math.atan2(x1 - x0, z1 - z0) + Math.PI / 2;
     for (let i = 0; i <= n; i++) {
       const t = i / n;
-      det.push({ geo: 'cylLow', mat: 'steel', x: x0 + (x1 - x0) * t, y: 0, z: z0 + (z1 - z0) * t, w: 0.09, h: curH + 1.6, d: 0.09, t: 1 });
+      det.push({ geo: 'cylLow', mat: 'wood', x: x0 + (x1 - x0) * t, y: 0, z: z0 + (z1 - z0) * t, w: 0.09, h: curH + 1.6, d: 0.09, t: 1 });
     }
     for (let l = 1; l <= levels; l++) {
-      det.push({ geo: 'box', mat: 'steel', x: (x0 + x1) / 2, y: l * 2.0, z: (z0 + z1) / 2, w: len, h: 0.06, d: 0.06, ry, t: 1 });
+      det.push({ geo: 'box', mat: 'wood', x: (x0 + x1) / 2, y: l * 2.0, z: (z0 + z1) / 2, w: len, h: 0.06, d: 0.06, ry, t: 1 });
       if (l % 2 === 0) det.push({ geo: 'box', mat: 'wood', x: (x0 + x1) / 2, y: l * 2.0 + 0.04, z: (z0 + z1) / 2, w: len, h: 0.05, d: 0.9, ry, color: [0.8, 0.7, 0.55], t: 1 });
     }
   };
@@ -1019,70 +1020,5 @@ export function constructionDetail(b, recipe, progress, rng) {
   along(m.x + sx, m.z - sz, m.x + sx, m.z + sz);
   along(m.x + sx, m.z + sz, m.x - sx, m.z + sz);
   along(m.x - sx, m.z + sz, m.x - sx, m.z - sz);
-  // safety netting on the top scaffold level
-  det.push({ geo: 'box', mat: 'fabric', x: m.x, y: Math.max(0, curH - 1.6), z: m.z, w: m.w + 2 * off + 0.2, h: 1.8, d: 0.05, color: [0.2, 0.55, 0.3], t: 1 });
-  // tower crane for anything taller than a house
-  if (m.h > 12) {
-    const cx = m.x + m.w / 2 + 4.5, cz = m.z - m.d / 2 + 2, mastH = m.h + 14;
-    // A tower crane is a LATTICE, not a slab. The old 1.8 m painted box read as an untextured
-    // pale-yellow placeholder at the top of the downtown silhouette (critique p4, major #3), so the
-    // mast is now four chords + bracing in a desaturated safety yellow, on the painted-steel
-    // material (roughness 0.40) rather than a flat colour field.
-    const yellow = [0.66, 0.47, 0.10];
-    const grey = [0.42, 0.43, 0.44];
-    const CH = 0.85;                                   // half the chord spacing
-    det.push({ geo: 'box', mat: 'pave_concrete', x: cx, y: 0, z: cz, w: 5, h: 0.6, d: 5, color: [0.46, 0.46, 0.45], t: 1 });
-    for (let c = 0; c < 4; c++) {
-      const ox = (c & 1 ? 1 : -1) * CH, oz = (c & 2 ? 1 : -1) * CH;
-      det.push({ geo: 'box', mat: 'paint', x: cx + ox, y: 0.6, z: cz + oz, w: 0.20, h: mastH - 0.6, d: 0.20, color: yellow, t: 1 });
-    }
-    const bays = Math.max(3, Math.round((mastH - 0.6) / 2.6));
-    for (let i = 1; i <= bays; i++) {
-      const by = 0.6 + (i / bays) * (mastH - 0.6);
-      det.push({ geo: 'box', mat: 'paint', x: cx, y: by, z: cz - CH, w: CH * 2, h: 0.13, d: 0.13, color: yellow, t: 1 });
-      det.push({ geo: 'box', mat: 'paint', x: cx, y: by, z: cz + CH, w: CH * 2, h: 0.13, d: 0.13, color: yellow, t: 1 });
-      det.push({ geo: 'box', mat: 'paint', x: cx - CH, y: by, z: cz, w: 0.13, h: 0.13, d: CH * 2, color: yellow, t: 1 });
-      det.push({ geo: 'box', mat: 'paint', x: cx + CH, y: by, z: cz, w: 0.13, h: 0.13, d: CH * 2, color: yellow, t: 1 });
-      // one diagonal per bay per visible face, alternating direction — reads as bracing at 150 m
-      const dz = i % 2 ? 1 : -1;
-      det.push({ geo: 'box', mat: 'paint', x: cx, y: by - 1.3, z: cz - CH, w: 2.9, h: 0.11, d: 0.11, rz: dz * 0.63, color: yellow, t: 1 });
-      det.push({ geo: 'box', mat: 'paint', x: cx - CH, y: by - 1.3, z: cz, w: 0.11, h: 0.11, d: 2.9, rx: -dz * 0.63, color: yellow, t: 1 });
-    }
-    const jibLen = Math.max(m.w, m.d) * 0.8 + 14, ry = rng.range(0, Math.PI * 2);
-    det.push({ geo: 'box', mat: 'paint', x: cx, y: mastH, z: cz, w: 1.3, h: 1.4, d: 1.3, color: grey, t: 1 });
-    // jib: two chords with a tie rod above, so the boom is not a solid bar either
-    for (const s of [-1, 1]) {
-      det.push({ geo: 'box', mat: 'paint', x: cx - Math.sin(ry) * (jibLen / 2 - 3) + Math.cos(ry) * s * 0.42, y: mastH + 1.2, z: cz - Math.cos(ry) * (jibLen / 2 - 3) - Math.sin(ry) * s * 0.42, w: 0.22, h: 0.22, d: jibLen, ry, color: yellow, t: 1 });
-    }
-    det.push({ geo: 'box', mat: 'paint', x: cx - Math.sin(ry) * (jibLen / 2 - 3), y: mastH + 2.5, z: cz - Math.cos(ry) * (jibLen / 2 - 3), w: 0.14, h: 0.14, d: jibLen * 0.9, ry, color: yellow, t: 1 });
-    det.push({ geo: 'box', mat: 'paint', x: cx + Math.sin(ry) * 5, y: mastH + 1.2, z: cz + Math.cos(ry) * 5, w: 0.9, h: 1.1, d: 8, ry, color: yellow, t: 1 });
-    det.push({ geo: 'box', mat: 'metal_dark', x: cx + Math.sin(ry) * 8.5, y: mastH + 0.6, z: cz + Math.cos(ry) * 8.5, w: 2.2, h: 2.4, d: 2.2, ry, color: [0.34, 0.35, 0.36], t: 1 });
-    det.push({ geo: 'box', mat: 'glass_dark', x: cx - Math.sin(ry) * 1.2, y: mastH + 1.4, z: cz - Math.cos(ry) * 1.2, w: 1.6, h: 1.8, d: 1.8, ry, color: [0.13, 0.15, 0.17], t: 1 });
-    // aviation warning lens on the jib head
-    det.push({ geo: 'dome', mat: 'beacon', x: cx, y: mastH + 2.9, z: cz, w: 0.34, h: 0.30, d: 0.34, t: 1 });
-    const hookD = rng.range(0.35, 0.8) * jibLen * 0.8;
-    const hx = cx - Math.sin(ry) * hookD, hz = cz - Math.cos(ry) * hookD;
-    det.push({ geo: 'cylLow', mat: 'metal_dark', x: hx, y: curH + 3, z: hz, w: 0.05, h: mastH - curH - 2, d: 0.05, t: 1 });
-    det.push({ geo: 'box', mat: 'metal_dark', x: hx, y: curH + 1.5, z: hz, w: 1.4, h: 1.5, d: 1.4, color: [0.48, 0.48, 0.49], t: 1 });
-  }
-  // unfinished columns + starter bars above the last pour — the silhouette that says "site"
-  const RAW = { mat: 'concrete', color: CONCRETE_RAW, p1: [3, 0, 0, 3], p2: [3, 0.5, 0.5, 4] };
-  const nCol = 8;
-  for (let i = 0; i < nCol; i++) {
-    const a = (i / nCol) * Math.PI * 2;
-    const cx2 = m.x + Math.cos(a) * m.w * 0.42, cz2 = m.z + Math.sin(a) * m.d * 0.42;
-    det.push({ geo: 'box', ...RAW, x: cx2, y: curH - 0.5, z: cz2, w: 0.6, h: 3.4, d: 0.6, t: 1 });
-    det.push({ geo: 'cylLow', mat: 'steel', x: cx2, y: curH + 2.8, z: cz2, w: 0.07, h: 1.2, d: 0.07, t: 1 });
-  }
-  // site fence, container, materials
-  lotPerimeterFence(det, b.w, b.d, 2.0, 'chain', GREY, 8);
-  det.push({ geo: 'box', mat: 'paint', x: -b.w / 2 + 2.2, y: 0, z: b.d / 2 - 4.5, w: 2.4, h: 2.6, d: 6.0, ry: Math.PI / 2, color: [0.2, 0.35, 0.6], t: 1 });
-  det.push({ geo: 'cone', mat: 'fabric', x: b.w / 2 - 3, y: 0, z: b.d / 2 - 3.5, w: 4.5, h: 1.6, d: 4.5, color: [0.55, 0.45, 0.35], t: 1 });
-  for (let k = 0; k < 3; k++) det.push({ geo: 'box', mat: 'wood', x: b.w / 2 - 6 - k * 1.4, y: 0, z: b.d / 2 - 2.8, w: 1.2, h: 0.9 + 0.2 * k, d: 1.2, color: [0.75, 0.68, 0.55] });
-  // work lights: the site keeps glowing after dark
-  for (let k = 0; k < 3; k++) {
-    const t = (k + 0.5) / 3;
-    det.push({ geo: 'box', mat: 'lamp', x: m.x - m.w / 2 + t * m.w, y: Math.max(1.5, curH - 0.6), z: m.z + m.d / 2 + off, w: 0.5, h: 0.34, d: 0.28, color: [1, 0.92, 0.74], t: 1 });
-  }
   return det;
 }

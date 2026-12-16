@@ -5,7 +5,6 @@
  * Besides raw noise colours there are BAKED TEXTURES with real temporal structure, rendered once
  * at init with the sample-level DSP in dsp.js and then looped:
  *   windTexture  – pink noise through a wandering resonance with slow gust swells (16 kHz)
- *   cityWash     – ~90 overlapping distant pass-bys (doppler-swept band noise) + hum (16 kHz)
  *   babble       – a dozen formant-filtered pulse-train "voices" = distant crowd murmur (16 kHz)
  *   machinery    – industrial: mains hum + harmonics, compressor chuffs, clanks, steam (24 kHz)
  *   hvac         – rooftop fan: broadband + blade tone + hiss (16 kHz)
@@ -164,39 +163,21 @@ export function makeWindTexture(ctx, rng, seconds = 14) {
   return toBuffer(ctx, seamlessLoop(chans, sr, 0.4), sr, 0.9);
 }
 
-/**
- * City wash: many overlapping distant vehicle pass-bys — each a Hann-shaped burst of pink noise
- * through a bandpass that sweeps down (doppler + tyre spectrum) with its own pan — plus a low hum.
- * The result has the restless, granular "sea of traffic" quality of a real city heard from a rooftop.
- */
-export function makeCityWash(ctx, rng, seconds = 10, grains = 60) {
-  const sr = 16000;
-  const n = Math.floor(sr * seconds);
-  const chans = [new Float32Array(n), new Float32Array(n)];
-  const pink = new Pink(rng);
-  for (let k = 0; k < grains; k++) {
-    const dur = 1.0 + rng() * 2.6;
-    const len = Math.floor(dur * sr);
-    const start = Math.floor(rng() * n);
-    const f0 = 700 + rng() * 1100, f1 = f0 * (0.45 + rng() * 0.2);
-    const amp = 0.25 + rng() * 0.75;
-    const pan = rng();
-    const gl = Math.cos(pan * Math.PI / 2) * amp, gr = Math.sin(pan * Math.PI / 2) * amp;
-    const bp = new Biquad('bandpass', sr);
-    for (let i = 0; i < len; i++) {
-      const u = i / len;
-      if ((i & 127) === 0) bp.set(f0 * Math.pow(f1 / f0, u), 1.1);
-      const s = bp.process(pink.next()) * hann(i, len);
-      const idx = (start + i) % n;
-      chans[0][idx] += s * gl; chans[1][idx] += s * gr;
+// Two pairs of hoof strikes per stride. Short damped resonances give each impact a
+// hollow body and a sharp click on the stone. All nearby travellers share this loop.
+export function makeHoofbeats(ctx, rng) {
+  const rate = 16000;
+  const buffer = ctx.createBuffer(1, rate, rate);
+  const data = buffer.getChannelData(0);
+  for (const [start, pitch, level] of [[0, 235, 1], [0.052, 318, 0.52], [0.50, 254, 0.9], [0.547, 290, 0.58]]) {
+    for (let i = 0; i < rate * 0.14; i++) {
+      const t = i / rate, phase = 2 * Math.PI * pitch * t;
+      const strike = Math.exp(-t * 180) * (rng() - 0.5);
+      const ring = Math.exp(-t * 47) * (0.55 * Math.sin(phase) + 0.28 * Math.sin(phase * 2.68));
+      data[Math.round(start * rate) + i] += level * (strike + ring) * Math.min(1, t * 1600);
     }
   }
-  // steady low hum bed (HVAC, distant engines) so the wash never drops to silence
-  const hum = [new Biquad('lowpass', sr).set(180, 0.8), new Biquad('lowpass', sr).set(180, 0.8)];
-  let peak = 0;
-  for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) peak = Math.max(peak, Math.abs(chans[c][i]));
-  for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) chans[c][i] += hum[c].process(pink.next()) * peak * 0.22;
-  return toBuffer(ctx, seamlessLoop(chans, sr, 0.5), sr, 0.9);
+  return buffer;
 }
 
 /**
@@ -389,7 +370,7 @@ export function makeBufferSet(ctx, rng) {
     impulse: makeImpulseResponse(ctx, rng.fork(15), 2.6),
     outdoorIR: makeOutdoorIR(ctx, rng.fork(16), 0.7),
     windTexture: makeWindTexture(ctx, rng.fork(21)),
-    cityWash: makeCityWash(ctx, rng.fork(22)),
+    hooves: makeHoofbeats(ctx, rng.fork(22)),
     babble: makeBabble(ctx, rng.fork(23)),
     machinery: makeMachinery(ctx, rng.fork(24)),
     hvac: makeHvac(ctx, rng.fork(25)),

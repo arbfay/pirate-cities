@@ -659,7 +659,10 @@ export class Engine {
       // The GTAO pre-pass draws the scene with scene.overrideMaterial (MeshNormalMaterial). A mesh
       // whose geometry has no `normal` attribute feeds a zero normal into the AO buffer → a near
       // black patch that bleeds onto everything drawn in front of it. r185 honours allowOverride.
-      if (o.isMesh && o.geometry && o.geometry.attributes && !o.geometry.attributes.normal) {
+      // Zoning starts with empty geometry and reuses the material when paved lots are built.
+      // Disabling the override on a placeholder would later write pavement colours as normals.
+      const attributes = o.geometry?.attributes;
+      if (o.isMesh && attributes?.position?.count && !attributes.normal) {
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         for (const m of mats) if (m && m.allowOverride !== false) m.allowOverride = false;
       }

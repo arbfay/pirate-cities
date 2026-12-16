@@ -4,24 +4,14 @@
  */
 import { makeRng } from '../../shared/random.js';
 
-const PREFIX = ['New', 'Port', 'Fort', 'Lake', 'Mount', 'Cape', 'North', 'East', 'West', 'South', 'Old', 'Saint', 'Great', 'Little', 'Upper'];
-const ROOT = [
-  'Fable', 'Haven', 'Ridge', 'Harbour', 'Vale', 'Crest', 'Reach', 'Marrow', 'Hollow', 'Aster',
-  'Kessel', 'Bramble', 'Quill', 'Alder', 'Thorne', 'Sable', 'Wren', 'Larkin', 'Hallow', 'Vesper',
-  'Corbin', 'Marlow', 'Ember', 'Ashby', 'Dunmore', 'Selby', 'Ravel', 'Halcyon', 'Belden', 'Ferrow',
-];
-const SUFFIX = ['ton', 'ford', 'burgh', 'stead', 'mouth', 'bury', 'field', 'wick', 'holm', 'gate', 'shore', 'dale', 'moor', 'bridge'];
-const STANDALONE = ['Bay', 'Falls', 'Point', 'Junction', 'Crossing', 'Landing', 'Heights', 'Springs', 'Basin', 'Quarry', 'Sound', 'Mills'];
+const PORTS = ['Porto', 'Capo', 'Castel', 'Monte', 'Borgo'];
+const NAMES = ['Nero', 'Corallo', 'Rosso', 'del Vento', 'della Luna', 'Azzurro',
+  'delle Sirene', 'del Falco', 'di Sale', 'del Sole', 'del Drago', 'dei Corsari'];
 
-/** A plausible city name derived from `seed`. */
 export function suggestName(seed) {
+  if (seed === 1337 || seed === 831337) return 'Porto Corallo';
   const rng = makeRng((seed >>> 0) ^ 0x5f3a91);
-  const root = rng.pick(ROOT);
-  const shape = rng();
-  if (shape < 0.3) return `${rng.pick(PREFIX)} ${root}`;
-  if (shape < 0.62) return `${root}${rng.pick(SUFFIX)}`;
-  if (shape < 0.84) return `${root} ${rng.pick(STANDALONE)}`;
-  return `${rng.pick(PREFIX)} ${root}${rng.pick(SUFFIX)}`;
+  return `${rng.pick(PORTS)} ${rng.pick(NAMES)}`;
 }
 
 /** A fresh seed in the 0…999999 range the seed field accepts. */

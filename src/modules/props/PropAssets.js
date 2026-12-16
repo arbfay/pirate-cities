@@ -26,14 +26,13 @@ import {
   makeGroundQuad, makeGrassTuft, makeRock, makeMailbox, makeWheelieBin, makeUtilityBox,
   makeAboard, makeGardenShed,
 } from './PropDressing.js';
-import { makeCar } from './PropCar.js';
 
 const MODELS = '/assets/shared/models/';
 
 /** Decimation grid, as a fraction of the model's bounding-box diagonal (bigger = coarser). */
 const DECIMATE = {
   hydrant: 0.03, hydrant_aged: 0.04, bin: 0.036, bin_rust: 0.042,
-  planter: 0.04, lamp_classic: 0.024, car_covered: 0.036,
+  planter: 0.04, lamp_classic: 0.024,
 };
 
 /** Scale applied to a baked variant (number = uniform, [x,y,z] = per axis). The CC0 originals are
@@ -51,7 +50,6 @@ const GLTF_SPEC = {
   fire_hydrant: { variants: { hydrant: (n) => !n.includes('aged'), hydrant_aged: (n) => n.includes('aged') } },
   planter_box_01: { variants: { planter: () => true } },
   street_lamp_02: { variants: { lamp_classic: () => true } },
-  covered_car: { variants: { car_covered: () => true } },
 };
 
 /**
@@ -536,11 +534,6 @@ export class PropAssets {
     ]) K(id, P(makeSignPanel(tile, size), { cast: false }), { maxDist: 190, cap: 220 });
     for (let r = 0; r < 4; r++) K(`name_blade_${r}`, P(makeNameBlade(r), { cast: false }), { maxDist: 160, cap: 120 });
 
-    // --- shelters, cars, greenery, fences, clutter
-    K('bus_shelter', P(makeBusShelter()), { maxDist: 300, cap: 60, reflected: true });
-    for (const style of ['sedan', 'hatch', 'estate', 'van']) {
-      K(`car_${style}`, P(makeCar(style), { tintMat: 'car_paint' }), { maxDist: 210, cap: 190, tint: true });
-    }
     K('hedge', P(makeHedge(881), { tintMat: ['hedge', 'hedge_leaf'] }), { maxDist: 220, cap: 1500, tint: true });
     K('fence_picket', P(makePicketFence()), { maxDist: 210, cap: 1000 });
     K('fence_chain', P(makeChainFence()), { maxDist: 210, cap: 800 });
@@ -572,7 +565,6 @@ export class PropAssets {
     gk('hydrant_aged', 'hydrant_aged', { cast: false, maxDist: 120, cap: 160 });
     gk('planter', 'planter', { cast: false, maxDist: 175, cap: 300 });
     gk('lamp_classic', 'lamp_classic', { maxDist: 330, cap: 180 });
-    gk('car_covered', 'car_covered', { maxDist: 200, cap: 90 });
 
     // --- ground cover: short-range, hard-capped, per-instance tinted
     TUFTS.forEach((k, i) => {

@@ -12,7 +12,7 @@
  *   v = COAST_V            coastal boulevard (avenue) + downtown grid begins
  *   v = CORE_V             cross avenue through the middle of downtown
  *   … inland …            mid-rise ring → suburbs (curved crescents) → business park
- *   v = HW_V               motorway with a trumpet interchange onto the avenue spine
+ *   v = HW_V               inland trade route
  *                          industry sits between the interchange and the city, downwind to +u
  *
  * Everything is deterministic for a given `?seed`.
@@ -21,7 +21,7 @@ import { DEG2RAD, clamp, lerp } from '../shared/math.js';
 import { Gfx } from './gfx.js';
 import { buildDistrictGround } from './DistrictGround.js';
 import { buildLandmarks } from './Landmarks.js';
-import { shapeMotorway, dressMotorway, buildRail, buildPort } from './Infrastructure.js';
+import { buildHarbour } from './Harbour.js';
 import { registerPresets } from './presets.js';
 
 // ------------------------------------------------------------------------------------------------
@@ -88,7 +88,7 @@ export async function buildDemoCity(ctx) {
   mark('shore');
   const COAST_V = Math.round(clamp(shore.minV - 54, -220, 620));
   const CORE_V = COAST_V + ROWS[2];
-  const HW_V = COAST_V + GRID_V0 - 300;             // motorway, well inland of the last grid row
+  const HW_V = COAST_V + GRID_V0 - 300;             // trade route, well inland of the last grid row
   const IND_U0 = 190, IND_U1 = 720;                 // industry: downwind side, by the interchange
   const IND_V0 = HW_V + 96, IND_V1 = HW_V + 300;
 
@@ -122,7 +122,7 @@ export async function buildDemoCity(ctx) {
   const SITE_BLOCK = '2,2';   // zoned last -> visible construction
   // Signature silhouettes the buildings module cannot grow out of a 32 m lot.
   const LANDMARK = new Map([
-    ['6,1', 'tower_deco'], ['5,2', 'tower_twin'], ['7,2', 'tower_round'],
+    ['6,1', 'citadel'], ['5,2', 'gate'], ['7,2', 'watchtower'],
     ['4,2', 'townhall'], ['6,4', 'cathedral'],
   ]);
   const colOf = (u) => { for (let i = 0; i < COLS.length - 1; i++) if (u >= COLS[i] && u < COLS[i + 1]) return i; return -1; };
@@ -234,27 +234,13 @@ export async function buildDemoCity(ctx) {
   };
   const bez = { curve: 'bezier' };
 
-  // The motorway mainline sits on an embankment. Shaping the ground BEFORE the carriageway is built
-  // is the whole trick: the road conforms to the raised crest, the slip roads climb the batter, and
-  // the interchange stops reading as grey ribbons painted on a field.
-  const HW_PTS = [
-    { u: -620, v: HW_V - 26 }, { u: -380, v: HW_V + 14 }, { u: -120, v: HW_V + 4 },
-    { u: 300, v: HW_V - 10 }, { u: 560, v: HW_V + 16 }, { u: 760, v: HW_V - 6 },
-  ];
-  try { shapeMotorway(ctx, gset, HW_PTS); } catch (err) { console.error('[demo] embankment failed', err); }
-
   try {
-    // --- motorway across the inland edge, with a gentle S so it is not a ruler line
-    build(HW_PTS, 'highway', bez);
-
-    // --- avenue spine: interchange → downtown boulevard
+    // A winding inland trade route meets the market road at the town gate.
+    build([{ u: -620, v: HW_V - 26 }, { u: -322, v: HW_V + 38 },
+      { u: 0, v: HW_V }, { u: 168, v: HW_V + 4 }, { u: 480, v: HW_V - 34 },
+      { u: 760, v: HW_V - 6 }], 'local', bez);
+    build([{ u: 0, v: HW_V }, { u: 0, v: HW_V + 210 }], 'local');
     build([{ u: 0, v: HW_V + 210 }, { u: 0, v: COAST_V }], 'avenue');
-
-    // --- trumpet interchange: four slip roads between the spine and the motorway
-    build([{ u: 0, v: HW_V + 186 }, { u: 96, v: HW_V + 150 }, { u: 210, v: HW_V + 62 }, { u: 330, v: HW_V + 20 }, { u: 470, v: HW_V + 4 }], 'local', bez);
-    build([{ u: -470, v: HW_V + 2 }, { u: -330, v: HW_V + 22 }, { u: -206, v: HW_V + 64 }, { u: -92, v: HW_V + 152 }, { u: 0, v: HW_V + 186 }], 'local', bez);
-    build([{ u: 0, v: HW_V + 128 }, { u: -120, v: HW_V + 116 }, { u: -196, v: HW_V + 44 }, { u: -150, v: HW_V + 4 }], 'local', bez);
-    build([{ u: 0, v: HW_V + 128 }, { u: 132, v: HW_V + 120 }, { u: 214, v: HW_V + 48 }, { u: 168, v: HW_V + 4 }], 'local', bez);
 
     // --- the main grid ----------------------------------------------------------------
     for (let j = 0; j < ROWS.length; j++) {
@@ -345,12 +331,12 @@ export async function buildDemoCity(ctx) {
     build([{ u: GRID_U1, v: eCV + 40 }, { u: eCU - 96, v: eCV + 86 }], 'local', bez);
     build([{ u: GRID_U1, v: eCV - 152 }, { u: eCU - 74, v: eCV - 178 }], 'local', bez);
 
-    // --- industrial estate + freight link to the motorway ramps
+    // --- industrial estate + freight link to the country lane
     build([{ u: IND_U0 - 190, v: IND_V1 + 40 }, { u: IND_U0 - 30, v: IND_V1 + 6 }, { u: IND_U1, v: IND_V1 - 10 }], 'avenue', bez);
     for (let u = IND_U0 - 30; u <= IND_U1; u += 112) build([{ u, v: IND_V1 + 6 }, { u: u + 14, v: IND_V0 }], 'local', bez);
     for (let v = IND_V0 + 96; v < IND_V1 - 30; v += 96) build([{ u: IND_U0 - 30, v }, { u: IND_U1, v }], 'local');
     build([{ u: 168, v: HW_V + 4 }, { u: 220, v: IND_V0 - 30 }, { u: IND_U0 - 30, v: IND_V0 }], 'local', bez);
-    // spine → industry connector so trucks reach downtown
+    // spine → industry connector so coaches reach town
     build([{ u: 0, v: COAST_V + GRID_V0 }, { u: 180, v: COAST_V + GRID_V0 - 60 }, { u: IND_U0 - 30, v: IND_V1 + 6 }], 'avenue', bez);
 
     // --- a couple of country lanes so the city does not end at a hard rectangle
@@ -367,7 +353,7 @@ export async function buildDemoCity(ctx) {
   // Sited and levelled BEFORE zoning, so their pads exist when lots are cut and the ground they
   // reserve is excluded from the land-use field.
   let landmarks = { spots: [], reserved: [] };
-  let rail = null, port = null;
+  let port = null;
   try {
     await gfxReady;
     landmarks = buildLandmarks(ctx, gfx, gset);
@@ -378,10 +364,7 @@ export async function buildDemoCity(ctx) {
 
   // ------------------------------------------------------------------ 2c. infrastructure
   try {
-    dressMotorway(ctx, gfx, gset);
-    rail = buildRail(ctx, gfx, gset);
-    port = buildPort(ctx, gfx, gset);
-    for (const r of [...(rail ? rail.reserved : []), ...(port ? port.reserved : [])]) landmarks.reserved.push(r);
+    port = buildHarbour(ctx, gfx, gset);
 
   } catch (err) {
     console.error('[demo] infrastructure failed', err);
@@ -413,7 +396,7 @@ export async function buildDemoCity(ctx) {
     }
     for (const q of UTIL) { const du = u - q.u, dv2 = v - q.v; if (du * du + dv2 * dv2 < q.r * q.r) return null; }
     for (const q of landmarks.reserved) { const du = u - q.u, dv2 = v - q.v; if (du * du + dv2 * dv2 < q.r * q.r) return null; }
-    if (v < HW_V + 44) return null;                                  // motorway verges stay green
+    if (v < HW_V + 44) return null;                                  // country verges stay green
     if (u > IND_U0 - 150 && u < IND_U1 + 90 && v > IND_V0 - 70 && v < IND_V1 + 70) return 'ind';
     if (v > COAST_V) return Math.abs(u) < 200 ? 'com-low' : 'res-high';   // waterfront apartments
     // Outskirts: terraces close to the grid softening into detached houses further out. The patch
@@ -499,7 +482,7 @@ export async function buildDemoCity(ctx) {
   mark('grow');
 
   // ------------------------------------------------------------------ 5b. district ground
-  // Dense blocks get paving, service courts and off-street parking; suburbs keep their gardens.
+  // Dense blocks get paved courts and market stalls. Suburbs keep their gardens.
   let ground = null;
   try {
     await gfxReady;
@@ -640,14 +623,14 @@ export async function buildDemoCity(ctx) {
   } catch (err) { void err; }
   registerPresets(ctx, {
     ...gset, heightAt, subU: subSpot.u, subV: subSpot.v, indU: indSpot.u, indV: indSpot.v, subView,
-    landmarks: landmarks.spots, rail, port,
+    landmarks: landmarks.spots, port,
   });
 
   const bstats = buildings?.stats?.() || {};
   console.info(`[demo] coastal city @(${cx.toFixed(0)}, ${cz.toFixed(0)}) shore ${Math.round(site.shoreDist)} m — ` +
     `${world.roads.segments.size} segments, ${lots} lots, ${world.buildings.list.length} buildings ` +
     `(${bstats.construction || 0} building), ${placed} services${refused ? ` (${refused} refused)` : ''}, ` +
-    `pop ${world.economy.population}, ${gradedBlocks} graded, ${landmarks.spots.length} landmarks, rail ${rail ? rail.spans + " spans" : "-"}, ` +
+    `pop ${world.economy.population}, ${gradedBlocks} graded, ${landmarks.spots.length} landmarks, ${port?.ships.length || 0} ships, ` +
     `ground ${ground ? ground.cells + " cells/" + ground.meshes + " meshes" : "-"} in ${Math.round(performance.now() - t0)} ms ` + JSON.stringify(phase));
 }
 

@@ -16,7 +16,7 @@ import { ROAD_TYPES, TERRAIN, SURFACE, BURY, SKIN, SHOULDER_DIRT, surfaceOffset,
 import { hash2, hashString, makeRng } from '../../shared/random.js';
 import * as THREE from 'three';
 
-const ROAD_LAYOUT_MATS = new Set(['asphalt_local', 'asphalt_avenue', 'asphalt_highway', 'sidewalk', 'curb', 'granite', 'median', 'soil']);
+const ROAD_LAYOUT_MATS = new Set(['asphalt_local', 'asphalt_avenue', 'sidewalk', 'curb', 'granite', 'median', 'soil']);
 export const layoutFor = (mat) => (ROAD_LAYOUT_MATS.has(mat) ? LAYOUT_ROAD : mat === 'skirt' ? LAYOUT_SKIRT : LAYOUT_BASIC);
 const NO_MARK = 1e5;
 const LAMP_MARGIN = 3.0; // lamps keep this far from the trimmed segment ends (shader uses the same number)

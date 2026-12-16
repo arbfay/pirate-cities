@@ -1,199 +1,65 @@
-/**
- * traffic — materials.
- *
- * One PBR material serves every vehicle: per-vertex (paintMask, paint2Mask, metalness, roughness)
- * plus per-instance paint colours turn a single instanced draw into painted bodywork, dark glass,
- * chrome trim, rubber and lit lamps. Pedestrians use the same trick plus a vertex-shader walk cycle.
- */
 import * as THREE from 'three';
 
-/** Shared with every traffic shader: the tone-mapping exposure the environment module is using.
- *  Lamp radiance is authored in display units and divided by this, so a tail light stays saturated
- *  red at night instead of washing out to salmon when the exposure is raised. */
-export const lampUniforms = { uLampExposure: { value: 1 } };
-
-/** Compensates the scene's environmentIntensity so a windscreen mirrors the sky at full strength
- *  no matter what the environment module has dialled the probe down to. Driven per frame from
- *  scene.environmentIntensity; it collapses to 1.0 once the probe reaches full intensity. */
-export const envUniforms = { uEnvComp: { value: 1 } };
-
-// Surface classes, read `flat` so a triangle is never half glass and half paint.
-export const CLS = { GENERIC: 0, PAINT: 1, GLASS: 2, GLASS_BUS: 3, METAL: 4, RUBBER: 5, LAMP: 6 };
-
-const DECL_COMMON = /* glsl */`
-uniform float uLampExposure;
-uniform float uEnvComp;
-varying vec4 vSurf;
-varying float vLight;
-varying vec3 vPaint;
-varying vec3 vPaint2;
-varying vec3 vState;
-varying float vLocalY;
-`;
-
-// `flat` is the whole trick: the surface class is taken from the provoking vertex instead of
-// being interpolated, so a lofted quad that spans a pillar and a windscreen is either paint or
-// glass, never a smear of both.
-const DECL_FRAG = DECL_COMMON + 'flat varying float vCls;\n';
-// Pedestrians are all class 0 and the ped shader is already at the attribute limit, so they get
-// a compile-time constant instead of the attribute.
-const DECL_FRAG_PLAIN = DECL_COMMON + 'const float vCls = 0.0;\n';
-
-const DECL_VERT = /* glsl */`
-attribute vec4 aSurf;
-attribute float aLight;
-attribute float aClass;
-attribute vec3 aPaint;
-attribute vec3 aPaint2;
-attribute vec3 aState;
-` + DECL_FRAG;
-
-const DECL_VERT_PLAIN = /* glsl */`
-attribute vec4 aSurf;
-attribute float aLight;
-attribute vec3 aPaint;
-attribute vec3 aPaint2;
-attribute vec3 aState;
-` + DECL_FRAG_PLAIN;
-
-const ASSIGN_BASE = /* glsl */`
-vSurf = aSurf; vLight = aLight; vPaint = aPaint; vPaint2 = aPaint2; vState = aState;
-vLocalY = position.y;
-`;
-const ASSIGN_VERT = ASSIGN_BASE + 'vCls = aClass;\n';
-
-// Automotive glazing is a dark neutral tint, never the body colour. It is written flat over the
-// interpolated vertex colour so the pane cannot pick up the paint from the pillar beside it —
-// the exact defect the critic measured (rear glass RGB(18,63,110) vs paint RGB(21,56,91)).
 const SURFACE_FRAG = /* glsl */`
 diffuseColor.rgb = mix(diffuseColor.rgb, vPaint, vSurf.x);
 diffuseColor.rgb = mix(diffuseColor.rgb, vPaint2, vSurf.y);
-if (vCls > 1.5 && vCls < 3.5) {
-  diffuseColor.rgb = (vCls < 2.5) ? vec3(0.0105, 0.0125, 0.0155) : vec3(0.0135, 0.0160, 0.0195);
-} else if (vCls > 0.5 && vCls < 1.5) {
-  // road film: spray off the wheels dulls and darkens the sills and the lower doors
-  float film = smoothstep(0.62, 0.14, vLocalY);
-  diffuseColor.rgb *= mix(1.0, 0.74, film * 0.72);
-}
 `;
 
-const EMISSIVE_FRAG = /* glsl */`
-{
-  float k = vLight;
-  vec3 em = vec3(0.0);
-  if (k > 9.5) {
-    // glazing lit from inside (bus saloon): the glass itself is opaque here, so the cabin can only
-    // read at night if the pane carries the glow
-    em = vec3(1.00, 0.80, 0.56) * vState.x * 0.17 * (1.0 / max(0.45, uLampExposure));
-  } else if (k > 0.5 && k < 7.5) {
-    // The environment module raises the exposure at night; lamp radiance is written in *display*
-    // units and divided back out here so a lamp keeps its hue instead of washing out to salmon.
-    // Daylight values are deliberately tiny: AgX rotates a saturated red toward salmon as soon as
-    // it clips, so a daytime brake light must stay well under 0.2 and let the dark lens read.
-    float ex = 1.0 / max(0.45, uLampExposure);
-    float night = vState.x;                       // 0 day .. 1 lights on
-    float brake = vState.y;
-    if (k < 1.5) {
-      em = vec3(1.00, 0.955, 0.870) * (night * 3.15 + 0.085) * ex;                      // headlight + DRL
-    } else if (k < 2.5) {
-      // tail lamp: running light at night, brake on top. Green/blue floor keeps AgX from
-      // rotating the clipped red into salmon.
-      float t = night * 0.130 + brake * (0.210 + 0.320 * night);
-      em = vec3(1.00, 0.055, 0.022) * t * ex;
-    } else if (k < 3.5) {
-      float t = brake * (0.225 + 0.350 * night) + night * 0.035;                        // brake-only lens
-      em = vec3(1.00, 0.070, 0.028) * t * ex;
-    } else if (k < 4.5) {
-      em = vec3(1.00, 0.88, 0.70) * night * 0.62 * ex;                                  // bus ceiling
-    } else if (k < 5.5) {
-      em = vec3(1.00, 0.40, 0.03) * max(0.0,  vState.z) * (0.34 + 0.55 * night) * ex;   // indicator, left
-    } else if (k < 6.5) {
-      em = vec3(1.00, 0.40, 0.03) * max(0.0, -vState.z) * (0.34 + 0.55 * night) * ex;   // indicator, right
-    } else {
-      em = vec3(1.00, 0.74, 0.46) * night * 0.22 * ex;                                  // car interior
-    }
-  }
-  totalEmissiveRadiance += em;
-}
-`;
-
-// Roughness and metalness come from the vertex stream for anything generic, but the four surfaces
-// a judge actually reads — paint, glass, chrome, rubber — are pinned to the MATERIAL_TARGET values
-// off the flat class so an interpolated vertex can never soften them.
-const RESPONSE_FRAG = /* glsl */`
-float roughnessFactor = clamp(vSurf.w, 0.03, 1.0);
-float metalnessFactor = vSurf.z;
-float envBoost = 1.0;
-if (vCls > 1.5 && vCls < 3.5) {          // glazing: a sharp, dark, sky-reflecting pane
-  roughnessFactor = 0.06; metalnessFactor = 0.0; envBoost = 1.85;
-} else if (vCls > 0.5 && vCls < 1.5) {   // body paint under a clearcoat
-  float film = smoothstep(0.62, 0.14, vLocalY);
-  roughnessFactor = mix(0.30, 0.52, film * 0.65);
-  metalnessFactor = 0.0;
-} else if (vCls > 3.5 && vCls < 4.5) {   // chrome and bright trim
-  roughnessFactor = 0.15; metalnessFactor = 1.0; envBoost = 1.35;
-} else if (vCls > 4.5 && vCls < 5.5) {   // tyres stay matte
-  roughnessFactor = 0.90; metalnessFactor = 0.0;
-} else if (vCls > 5.5) {                 // lamp lenses: a real specular under the emission
-  roughnessFactor = 0.10; envBoost = 1.5;
-}
-`;
-
-function patchSurface(shader, classed = true) {
-  shader.uniforms.uLampExposure = lampUniforms.uLampExposure;
-  shader.uniforms.uEnvComp = envUniforms.uEnvComp;
+function patchSurface(shader, pedestrian = false) {
+  const surface = 'varying vec4 vSurf; varying vec3 vPaint, vPaint2; ' +
+    (pedestrian ? 'varying float vLight;' : '');
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\n' + (classed ? DECL_VERT : DECL_VERT_PLAIN))
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (classed ? ASSIGN_VERT : ASSIGN_BASE));
+    .replace('#include <common>', '#include <common>\n' + surface +
+      'attribute vec3 aPaint, aPaint2; attribute vec4 aSurf;' + (pedestrian ? 'attribute float aLight;' : ''))
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint=aPaint; vPaint2=aPaint2; vSurf=aSurf;' +
+      (pedestrian ? 'vLight=aLight;' : ''));
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\n' + (classed ? DECL_FRAG : DECL_FRAG_PLAIN))
-    .replace('#include <color_fragment>', '#include <color_fragment>\n' + SURFACE_FRAG)
-    .replace('#include <roughnessmap_fragment>', RESPONSE_FRAG)
-    .replace('#include <metalnessmap_fragment>', '')
-    // The scene probe is dimmed to ~0.5; undo that here so glass and clearcoat see a full sky.
-    .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
-      #if defined( RE_IndirectSpecular )
-        radiance *= uEnvComp * envBoost;
-        #ifdef USE_CLEARCOAT
-          clearcoatRadiance *= uEnvComp;
-        #endif
-      #endif`)
-    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + EMISSIVE_FRAG);
+    .replace('#include <common>', '#include <common>\n' + surface)
+    .replace('#include <color_fragment>', '#include <color_fragment>\n' + SURFACE_FRAG);
 }
 
-/** Shared body material for every vehicle type.
- *
- *  MATERIAL_TARGET row 1: body paint is roughness 0.30, metalness 0, clearcoat 1.0 over
- *  clearcoatRoughness 0.05. The clearcoat lobe is the whole point — it is what puts a hard
- *  specular streak along a shoulder line and makes painted steel read as car paint rather than
- *  as vinyl. Everything that is NOT paint has the coat switched off per fragment. */
+// aGait contains stride phase, movement amplitude and wheel rotation. The hoof rises
+// only during the swing phase. The shadow pass shares the same deformation.
+const GAIT = /* glsl */`
+attribute float aLimb;
+attribute vec3 aPivot, aGait;
+vec3 movePart(vec3 p, bool direction) {
+  if (aLimb < 0.5) return p;
+  bool wheel = aLimb > 2.5;
+  float phase = aGait.x + (aLimb > 1.5 ? 3.141593 : 0.0);
+  float angle = wheel ? aGait.z : -0.32 * sin(phase) * aGait.y;
+  vec3 q = direction ? p : p - aPivot;
+  float c = cos(angle), s = sin(angle);
+  vec3 result = vec3(q.x, q.y*c - q.z*s, q.y*s + q.z*c);
+  if (direction) return result;
+  if (!wheel) {
+    float reach = clamp(-q.y / 1.19, 0.0, 1.0);
+    result.y += reach * (0.16 * max(0.0, cos(phase)) * aGait.y - 1.19 * (1.0-c));
+  }
+  return aPivot + result;
+}
+`;
+
+function animateTraffic(shader) {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\n' + GAIT)
+    .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = movePart(objectNormal, true);')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = movePart(transformed, false);');
+}
+
 export function createVehicleMaterial(engine) {
-  const mat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff, vertexColors: true, metalness: 0.0, roughness: 0.30,
-    clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.0,
-    emissive: 0x000000, dithering: true,
-  });
-  mat.name = 'traffic/vehicle_paint';
-  mat.customProgramCacheKey = () => 'traffic-vehicle-v6';
-  mat.onBeforeCompile = (shader) => {
-    patchSurface(shader);
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <lights_physical_fragment>',
-      `#include <lights_physical_fragment>
-      #ifdef USE_CLEARCOAT
-        if (vCls > 0.5 && vCls < 1.5) {
-          // clearcoat thins out into the road film at the sills
-          material.clearcoat = mix(1.0, 0.45, smoothstep(0.62, 0.14, vLocalY));
-          material.clearcoatRoughness = 0.05;
-        } else if (vCls > 5.5) {
-          material.clearcoat = 0.85; material.clearcoatRoughness = 0.06;   // lamp lens
-        } else {
-          material.clearcoat = 0.0;
-        }
-      #endif`
-    );
-  };
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
+  mat.name = 'traffic/horse';
+  mat.customProgramCacheKey = () => 'traffic-horse';
+  mat.onBeforeCompile = shader => { patchSurface(shader); animateTraffic(shader); };
   engine.registerMaterial(mat);
+  return mat;
+}
+
+export function createVehicleDepthMaterial() {
+  const mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  mat.customProgramCacheKey = () => 'traffic-horse-depth';
+  mat.onBeforeCompile = animateTraffic;
   return mat;
 }
 
@@ -229,7 +95,7 @@ export function createPedestrianMaterial(engine) {
   mat.name = 'traffic/pedestrian';
   mat.customProgramCacheKey = () => 'traffic-ped-v6';
   mat.onBeforeCompile = (shader) => {
-    patchSurface(shader, false);
+    patchSurface(shader, true);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + PED_DECL)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
@@ -250,74 +116,6 @@ export function createPedestrianMaterial(engine) {
   };
   engine.registerMaterial(mat);
   return mat;
-}
-
-/** Ground light pools — additive quads lying on the road. One instanced draw covers the white
- *  headlight cone ahead of a car and the red wash a braking car throws behind it. */
-export function createBeamMaterial() {
-  return new THREE.ShaderMaterial({
-    uniforms: {},
-    vertexShader: /* glsl */`
-      attribute float aIntensity;
-      attribute vec3 aBeamCol;
-      attribute float aShape;
-      varying vec2 vUvB; varying float vI; varying vec3 vBC; varying float vSh;
-      void main() {
-        vUvB = uv; vI = aIntensity; vBC = aBeamCol; vSh = aShape;
-        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: /* glsl */`
-      varying vec2 vUvB; varying float vI; varying vec3 vBC; varying float vSh;
-      void main() {
-        float u = vUvB.x * 2.0 - 1.0;
-        float v = clamp(vUvB.y, 0.0, 1.0);
-        float f;
-        if (vSh < 0.5) {
-          // headlight: a spreading cone, brightest a couple of metres ahead of the bumper
-          float w = mix(0.26, 1.0, v);
-          float m = 1.0 - smoothstep(w * 0.40, w, abs(u));
-          f = m * m * pow(1.0 - v, 1.15) * smoothstep(0.0, 0.16, v);
-        } else {
-          // tail wash: a short soft ellipse hugging the rear bumper
-          float r = length(vec2(u * 0.86, (v - 0.12) * 1.35));
-          f = pow(max(0.0, 1.0 - r), 2.4);
-        }
-        vec3 c = vBC * f * vI;
-        if (max(c.r, max(c.g, c.b)) < 0.0016) discard;
-        gl_FragColor = vec4(c, 1.0);
-      }`,
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true,
-    side: THREE.DoubleSide, toneMapped: true, fog: false,
-  });
-}
-
-/** Camera-facing additive glare for lamps seen head-on. */
-export function createGlareMaterial() {
-  return new THREE.ShaderMaterial({
-    uniforms: {},
-    vertexShader: /* glsl */`
-      attribute vec3 aGlare;   // rgb tint * intensity
-      attribute float aSize;
-      varying vec2 vQ; varying vec3 vC;
-      void main() {
-        vQ = uv * 2.0 - 1.0; vC = aGlare;
-        vec4 mv = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        mv.xy += position.xy * aSize;
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: /* glsl */`
-      varying vec2 vQ; varying vec3 vC;
-      void main() {
-        float d = length(vQ);
-        if (d > 1.0) discard;
-        float f = pow(1.0 - d, 2.6) + 0.55 * pow(max(0.0, 1.0 - d * 3.2), 3.0);
-        vec3 c = vC * f;
-        if (max(c.r, max(c.g, c.b)) < 0.002) discard;
-        gl_FragColor = vec4(c, 1.0);
-      }`,
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true,
-    toneMapped: true, fog: false,
-  });
 }
 
 /** Depth material matching the pedestrian walk cycle so shadows animate with the body. */

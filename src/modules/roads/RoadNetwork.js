@@ -666,7 +666,7 @@ export class RoadNetwork {
       this.flattenCalls++;
       // keep trees off the verge: conformPath only clears width + 3, which leaves pines against the rail
       if (typeof api.clearVegetationPath === 'function') {
-        const extra = seg.type === 'highway' ? 9 : ROAD_TYPES[seg.type].lamps ? 6 : 3;
+        const extra = ROAD_TYPES[seg.type].lamps ? 6 : 3;
         api.clearVegetationPath(pts, seg.width + extra);
       }
     }

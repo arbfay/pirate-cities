@@ -9,8 +9,8 @@
  * 2x2-block grid after power and water, and a metre of low-density street took longer to repay
  * than a game lasts.
  */
-export const ROAD_BUILD_COST = Object.freeze({ local: 60, avenue: 140, highway: 300, path: 20 });
-export const ROAD_UPKEEP = Object.freeze({ local: 0.30, avenue: 0.64, highway: 1.01, path: 0.07 });
+export const ROAD_BUILD_COST = Object.freeze({ local: 60, avenue: 140, path: 20 });
+export const ROAD_UPKEEP = Object.freeze({ local: 0.30, avenue: 0.64, path: 0.07 });
 
 /** ₡ per metre to build `type` (unknown types price as a local road). */
 export function roadBuildCost(type) {

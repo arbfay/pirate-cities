@@ -37,8 +37,7 @@ const QUALITIES = [
 
 let root = null;
 let els = null;
-let backdrop = null;
-let source = null;
+let chartRequest = 0;
 let resolveChoice = null;
 let progress = { target: 0.02, shown: 0, text: 'Preparing', stamp: 0, timer: 0 };
 let observers = [];
@@ -64,10 +63,10 @@ export function showStartScreen(ctx, opts = {}) {
   disposed = false;
   injectStyles();
 
-  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const restored = readStore();
   const currentQuality = config.quality || 'high';
-  const seed0 = clampSeed(restored && Number.isFinite(restored.seed) ? restored.seed : config.seed);
+  // The opening chart faces open sea. An explicit seed still wins.
+  const seed0 = clampSeed(restored?.seed ?? (config.params.has('seed') ? config.seed : 831337));
   const name0 = (restored && restored.cityName) || '';
 
   root = document.createElement('div');
@@ -78,42 +77,32 @@ export function showStartScreen(ctx, opts = {}) {
 
   const $ = (sel) => root.querySelector(sel);
   els = {
-    bg: $('#fm-bg'),
-    fallback: $('#fm-bg-fallback'),
     form: $('#fm-form'),
     nameInput: $('#fm-name'),
     seedInput: $('#fm-seed'),
     reroll: $('#fm-reroll'),
     seedmap: $('#fm-seedmap'),
-    seedTag: $('#fm-seed-tag'),
     qnote: $('#fm-qnote'),
     newBtn: $('#fm-new'),
     demoBtn: $('#fm-demo'),
-    help: $('#fm-help'),
-    helpNote: $('#fm-help-note'),
     loadName: $('#fm-load-name'),
     loadMeta: $('#fm-load-meta'),
     bar: $('#fm-bar'),
     status: $('#fm-status-text'),
     pct: $('#fm-pct'),
     applyTxt: $('#fm-apply-txt'),
-    foot: $('#fm-foot-seed'),
   };
 
-  // ---- backdrop + seed preview ------------------------------------------------------------
-  bootVisuals(seed0, reduced, currentQuality);
+  // ---- seed preview ------------------------------------------------------------
+  refreshChart(seed0);
 
   // ---- seed field -------------------------------------------------------------------------
   let mapTimer = 0;
-  let bgTimer = 0;
+  cleanups.push(() => clearTimeout(mapTimer));
   const onSeedChanged = (seed, immediate) => {
-    els.seedTag.textContent = `Seed ${seed}`;
-    els.foot.textContent = `Seed ${seed} · 2048 m`;
     if (!els.nameInput.value) els.nameInput.placeholder = suggestName(seed);
     clearTimeout(mapTimer);
-    clearTimeout(bgTimer);
-    mapTimer = setTimeout(() => refreshSource(seed, 'map'), immediate ? 0 : 140);
-    bgTimer = setTimeout(() => refreshSource(seed, 'backdrop'), immediate ? 60 : 460);
+    mapTimer = setTimeout(() => refreshChart(seed), immediate ? 0 : 140);
   };
   on(els.seedInput, 'input', () => {
     const v = els.seedInput.value.trim();
@@ -162,14 +151,13 @@ export function showStartScreen(ctx, opts = {}) {
   const choose = (mode) => {
     if (!root || root.dataset.phase !== 'choose') return;
     const seed = clampSeed(parseInt(els.seedInput.value, 10));
-    const cityName = (els.nameInput.value || els.nameInput.placeholder || 'New Fable').trim().slice(0, 28);
+    const cityName = els.nameInput.value.trim().slice(0, 28) || suggestName(seed);
     world.time.paused = wasPaused;
     if (preview) { setTimeout(hide, 60); }
     else { enterLoading(mode, seed, cityName); watchCoreProgress(events); }
     const choice = { mode, seed, cityName, quality: currentQuality };
     if (resolveChoice) { const r = resolveChoice; resolveChoice = null; r(choice); }
   };
-  on(els.newBtn, 'click', () => choose('new'));
   on(els.demoBtn, 'click', () => choose('demo'));
   on(els.form, 'submit', (e) => { e.preventDefault(); choose('new'); });
 
@@ -182,7 +170,6 @@ export function showStartScreen(ctx, opts = {}) {
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
-  on(window, 'resize', () => { if (backdrop) backdrop.resize(); });
 
   if (!preview) world.time.paused = true;
   setTimeout(() => { if (els && els.newBtn) els.newBtn.focus({ preventScroll: true }); }, 80);
@@ -213,12 +200,9 @@ export function hide() {
   observers = [];
   clearInterval(progress.timer);
   progress.timer = 0;
-  const bd = backdrop;
-  backdrop = null;
   root = null;
   els = null;
   setTimeout(() => {
-    if (bd) bd.dispose();
     el.remove();
     const canvas = document.getElementById('game');
     if (canvas && document.activeElement === document.body) canvas.focus({ preventScroll: true });
@@ -227,46 +211,14 @@ export function hide() {
 
 // ------------------------------------------------------------------------------------- internals
 
-function bootVisuals(seed, reduced, quality) {
-  makeHeightSource(seed).then(async (src) => {
-    if (!root) return;
-    source = src;
-    paintSeedMap();
-    const tier = quality === 'low' || (window.innerWidth * window.innerHeight) < 620000 || (navigator.hardwareConcurrency || 8) <= 4 ? 'low' : 'high';
-    try {
-      const { Backdrop } = await import('./Backdrop.js');
-      if (!root) return;
-      backdrop = new Backdrop(els.bg, { reducedMotion: reduced, tier });
-      if (!backdrop.ok) { backdrop = null; return; }
-      backdrop.resize();
-      await backdrop.setSource(src);
-      if (!root || !backdrop) return;
-      root.dataset.bg = '1';
-      if (!reduced && root.dataset.phase === 'choose') backdrop.start(); else backdrop.renderOnce();
-    } catch (err) {
-      // no WebGL for a second context — the CSS sky + the relief chart already carry the screen
-      backdrop = null;
-      console.info('[menu] 3D backdrop unavailable', err && err.message);
-    }
-  });
-}
-
-function refreshSource(seed, what) {
-  makeHeightSource(seed).then((src) => {
-    if (!root) return;
-    source = src;
-    if (what === 'map') paintSeedMap();
-    else if (backdrop) backdrop.setSource(src);
-  });
-}
-
-function paintSeedMap() {
-  if (!els || !els.seedmap || !source) return;
-  try { paintRelief(els.seedmap, source, { grid: 168 }); } catch (e) { /* preview is decorative */ }
+async function refreshChart(seed) {
+  const request = ++chartRequest;
+  const source = await makeHeightSource(seed);
+  if (els && request === chartRequest) paintRelief(els.seedmap, source, { grid: 168 });
 }
 
 function applyQuality(q, ctx) {
-  // A reload is the only bulletproof way to change quality: Engine reads it once, at construction.
+  // Rebuild preset-specific geometry and shadow resources after a quality change.
   writeStore({
     seed: clampSeed(parseInt(els.seedInput.value, 10)),
     cityName: els.nameInput.value.trim(),
@@ -283,11 +235,8 @@ function enterLoading(mode, seed, cityName) {
   root.dataset.phase = 'loading';
   els.loadName.textContent = cityName;
   els.loadMeta.textContent = mode === 'demo' ? `Demo city · seed ${seed}` : `Empty map · seed ${seed}`;
-  els.help.dataset.emph = '1';
-  els.helpNote.textContent = 'Read this while it builds';
   progress = { target: 0.03, shown: 0, text: mode === 'demo' ? 'Waking the city' : 'Shaping the land', stamp: performance.now(), timer: 0 };
   paintProgress();
-  if (backdrop) backdrop.stop();          // a still frame costs nothing while the world is built
   progress.timer = setInterval(tickProgress, 180);
   if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur();
 }
@@ -382,111 +331,68 @@ function writeStore(obj) {
 // ------------------------------------------------------------------------------------------ view
 
 function markup(seed, suggested, cityName, quality) {
-  const arrow = '<svg class="fm-choice__go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7"/></svg>';
   const q = QUALITIES.map(([id, label]) => `
         <input type="radio" name="fm-quality" id="fm-q-${id}" value="${id}"${id === quality ? ' checked' : ''}>
         <label for="fm-q-${id}">${label}</label>`).join('');
 
   return `
-  <div id="fm-bg-fallback" class="fm-bg-fallback" aria-hidden="true"></div>
-  <canvas id="fm-bg" class="fm-bg" aria-hidden="true"></canvas>
-  <div class="fm-grade" aria-hidden="true"></div>
 
-  <div class="fm-stage" role="dialog" aria-modal="true" aria-labelledby="fm-title" aria-describedby="fm-tag">
-    <div class="fm-left">
-      <div class="fm-brand">
-        <div class="fm-kicker"><i></i>A city builder in your browser</div>
-        <h1 class="fm-title" id="fm-title"><span>Fable</span><span>Cities</span></h1>
-        <p class="fm-tag" id="fm-tag">Draw one road across empty land, and a city grows along it — traffic, districts, skyline and all.</p>
-      </div>
+  <div class="fm-stage" role="dialog" aria-modal="true" aria-labelledby="fm-title">
+    <header class="fm-brand">
+      <img src="/assets/menu/crest.svg" alt="" width="80" height="80">
+      <h1 id="fm-title">Pirate <span>Cities</span></h1>
+      <div class="fm-era">Mediterranean Sea <b>✦</b> 1680</div>
+    </header>
 
-      <div class="fm-help" id="fm-help">
-        <div class="fm-help__hd"><b>Controls</b><em id="fm-help-note">Everything you need</em></div>
-        <dl class="fm-keys">
-          <dt><span class="fm-k">W</span><span class="fm-k">A</span><span class="fm-k">S</span><span class="fm-k">D</span></dt>
-          <dd>Pan across the map</dd>
-          <dt><span class="fm-k">Right-drag</span></dt>
-          <dd>Rotate and tilt the camera</dd>
-          <dt><span class="fm-k">Wheel</span></dt>
-          <dd>Zoom in and out</dd>
-          <dt><span class="fm-k">1</span><span class="fm-k">2</span><span class="fm-k">3</span><span class="fm-k">4</span></dt>
-          <dd>Roads · Zoning · Services · Bulldoze</dd>
-          <dt><span class="fm-k">Esc</span></dt>
-          <dd>Cancel the current tool</dd>
-        </dl>
-        <p class="fm-help__tip"><b>Start here</b> Pick the road tool, click a start and an end point on the ground — then zone beside it. Nothing else can be built until a road exists.</p>
-      </div>
-    </div>
-
-    <div class="fm-panel">
-      <form id="fm-form" class="fm-choose" novalidate>
-        <div class="fm-panel__hd"><h2>Start a world</h2><span>Step 1 of 1</span></div>
-
+    <form id="fm-form" class="fm-choose" novalidate>
+      <div class="fm-chart">
         <div class="fm-fields">
-          <div class="fm-field">
-            <label for="fm-name">City name</label>
-            <input class="fm-input" id="fm-name" type="text" maxlength="28" autocomplete="off"
-                   spellcheck="false" placeholder="${escapeAttr(suggested)}" value="${escapeAttr(cityName)}">
-          </div>
-          <div class="fm-field">
-            <label for="fm-seed">Map seed</label>
-            <div class="fm-seedrow">
-              <input class="fm-input" id="fm-seed" type="number" inputmode="numeric" min="0" max="999999"
-                     step="1" autocomplete="off" value="${seed}">
-              <button class="fm-icon-btn" id="fm-reroll" type="button" title="Roll a new seed" aria-label="Roll a new map seed">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
-              </button>
-            </div>
+          <label for="fm-name">City name</label>
+          <input id="fm-name" type="text" maxlength="28" autocomplete="off" spellcheck="false"
+                 placeholder="${escapeAttr(suggested)}" value="${escapeAttr(cityName)}">
+          <label for="fm-seed">Map seed</label>
+          <div class="fm-seedrow">
+            <input id="fm-seed" type="number" inputmode="numeric" min="0" max="999999"
+                   step="1" autocomplete="off" value="${seed}">
+            <button id="fm-reroll" type="button" title="Roll a new map seed" aria-label="Roll a new map seed">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg>
+            </button>
           </div>
         </div>
-
-        <fieldset class="fm-quality">
-          <legend class="fm-legend">Graphics quality</legend>
-          <div class="fm-seg">${q}</div>
-          <p class="fm-qnote" id="fm-qnote"></p>
-        </fieldset>
-
-        <div class="fm-choices">
-          <button class="fm-choice fm-choice--primary" id="fm-new" type="button">
-            <span class="fm-choice__thumb">
-              <canvas id="fm-seedmap" width="216" height="156" aria-hidden="true"></canvas>
-              <span class="fm-choice__tag" id="fm-seed-tag">Seed ${seed}</span>
-            </span>
-            <span class="fm-choice__body">
-              <span class="fm-choice__title">New city</span>
-              <span class="fm-choice__desc">Empty land generated from your seed. You lay the first road.</span>
-            </span>${arrow}
-          </button>
-          <button class="fm-choice" id="fm-demo" type="button">
-            <span class="fm-choice__thumb">
-              <img src="/assets/menu/demo-city.jpg" alt="" width="640" height="480" loading="eager" decoding="async">
-              <span class="fm-choice__tag">Grown city</span>
-            </span>
-            <span class="fm-choice__body">
-              <span class="fm-choice__title">Load demo city</span>
-              <span class="fm-choice__desc">Thousands of residents, live traffic and services. Good for a look around.</span>
-            </span>${arrow}
-          </button>
-        </div>
-
-        <div class="fm-foot"><span id="fm-foot-seed">Seed ${seed} · 2048 m</span><span>Three.js r185</span></div>
-      </form>
-
-      <div class="fm-load" id="fm-load">
-        <div class="fm-load__eyebrow">Building your world</div>
-        <div class="fm-load__name" id="fm-load-name">New Fable</div>
-        <div class="fm-load__meta" id="fm-load-meta"></div>
-        <div class="fm-bar"><i id="fm-bar"></i></div>
-        <div class="fm-status" role="status" aria-live="polite">
-          <i aria-hidden="true"></i><span id="fm-status-text">Preparing</span><span class="fm-load__pct" id="fm-pct">0%</span>
-        </div>
+        <canvas id="fm-seedmap" width="156" height="156" aria-label="Map preview"></canvas>
       </div>
-
-      <div class="fm-apply" role="status" aria-live="polite">
-        <div class="fm-apply__ring"></div>
-        <div class="fm-apply__txt" id="fm-apply-txt">Applying quality…</div>
+      <button class="fm-choice" id="fm-new" type="submit">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="5" r="3"/><path d="M16 8v20M10 11h12M4 20q12 16 24 0M4 24v-5l5 1m14 0 5-1v5"/></svg>
+        Found a city
+      </button>
+      <button class="fm-choice" id="fm-demo" type="button">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 21h26l-5 6H8zM15 21V3l7 2-7 2M12 7 5 18h7zM19 9l8 9h-8z"/></svg>
+        Explore demo city
+      </button>
+      <fieldset class="fm-quality">
+        <legend>Graphics quality</legend>
+        <div class="fm-seg">${q}</div>
+        <p id="fm-qnote"></p>
+      </fieldset>
+    </form>
+    <div class="fm-load">
+      <div class="fm-era">Making landfall</div>
+      <h2 id="fm-load-name"></h2>
+      <div id="fm-load-meta"></div>
+      <div class="fm-bar"><i id="fm-bar"></i></div>
+      <div class="fm-status" role="status" aria-live="polite">
+        <span id="fm-status-text">Preparing</span><span id="fm-pct">0%</span>
       </div>
+      <dl>
+        <dt>W A S D</dt><dd>Pan the map</dd>
+        <dt>Right-drag</dt><dd>Rotate and tilt</dd>
+        <dt>Wheel</dt><dd>Zoom</dd>
+        <dt>1 – 5</dt><dd>Choose a tool</dd>
+        <dt>Esc</dt><dd>Cancel the tool</dd>
+      </dl>
+      <p>Lay your first road, then zone the land beside it to give settlers a place to build.</p>
     </div>
+    <div id="fm-apply-txt" role="status"></div>
   </div>`;
 }
 

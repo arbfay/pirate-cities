@@ -17,7 +17,7 @@ import { smoothstep } from '../../shared/math.js';
 import { SERVICE_TYPES } from './services.js';
 import { RECIPES, makeBuilder } from './recipes.js';
 import { buildVehicle } from './vehicles.js';
-import { makeWindowSet, makeSign, makeRollerDoor, makeGarbage, makeHedge, makeLightPool, makeFlag, makeChevron, PANES, WINDOW_ROWS } from './textures.js';
+import { makeWindowSet, makeSign, makeRollerDoor, makeGarbage, makeHedge, makeLightPool, makeFlag, PANES, WINDOW_ROWS } from './textures.js';
 import { InfoViewOverlay } from './infoview.js';
 import { StandInBuildings } from './standins.js';
 
@@ -101,7 +101,7 @@ export class ServiceVisuals {
       const roller = makeRollerDoor('#b4b8bb', 7);
       const garbage = makeGarbage(hashString('landfill'));
       const hedgeT = makeHedge(hashString('hedge'));
-      const cityName = (world.economy.cityName || 'New Fable').toUpperCase();
+      const cityName = (world.economy.cityName || 'Porto Corallo').toUpperCase();
       const SIGNS = {
         sign_police: { text: 'POLICE', bg: '#1f3d7a', fg: '#ffffff', w: 7.5, h: 1.15, icon: 'shield' },
         sign_fire: { text: 'FIRE STATION', sub: 'ENGINE COMPANY No. 3', bg: '#b3261e', fg: '#ffffff', w: 10, h: 1.15, icon: 'flame' },
@@ -171,21 +171,7 @@ export class ServiceVisuals {
         paint_water: paint(0xc9d6dc, 0.45, 0.25),
         paint_education: paint(0xd9822b, 0.5, 0.15),
         paint_garbage: paint(0x4d7a2a, 0.6, 0.3),
-        // fleet (desaturated, real paint response)
-        veh_white: paint(0xd6d7d3, 0.38, 0.25),
-        veh_silver: paint(0xa9adb1, 0.32, 0.55),
-        veh_grey: paint(0x5f6266, 0.4, 0.35),
-        veh_black: paint(0x1c1e22, 0.35, 0.4),
-        veh_blue: paint(0x2f4a6e, 0.38, 0.3),
-        veh_red_dark: paint(0x7a2a25, 0.38, 0.3),
-        veh_fire: paint(0xa8302a, 0.36, 0.3),
-        veh_green: paint(0x4f6b3a, 0.45, 0.25),
-        veh_yellow: paint(0xc9a23b, 0.5, 0.2),
-        veh_police: paint(0x1f3556, 0.4, 0.3),
-        veh_glass: paint(0x141c22, 0.12, 0.7),
-        tyre: paint(0x1d1e20, 0.95, 0.0),
-        veh_marker: reg(new THREE.MeshStandardMaterial({ color: 0x4a0d0a, emissive: 0xff3a1e, emissiveIntensity: 0.0, roughness: 0.35 })),
-        veh_reflect: reg(new THREE.MeshStandardMaterial({ map: makeChevron(), emissive: 0xffffff, emissiveMap: makeChevron(), emissiveIntensity: 0.0, roughness: 0.45, metalness: 0.0 })),
+        stable: reg(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })),
         flag: reg(new THREE.MeshStandardMaterial({ map: makeFlag(), roughness: 0.85, side: THREE.DoubleSide })),
         warning: reg(new THREE.MeshStandardMaterial({ color: 0x400000, emissive: 0xff2010, emissiveIntensity: 1.0, roughness: 0.4 })),
         siren: reg(new THREE.MeshStandardMaterial({ color: 0x001040, emissive: 0x3060ff, emissiveIntensity: 0.6, roughness: 0.4 })),
@@ -302,8 +288,6 @@ export class ServiceVisuals {
       m.flood.emissiveIntensity = 1.8 * soft;
       m.warning.emissiveIntensity = 0.6 + 1.6 * night;
       m.siren.emissiveIntensity = 0.5 + 1.0 * night;
-      m.veh_marker.emissiveIntensity = 0.15 + 1.05 * soft;   // parked-vehicle marker lamps
-      m.veh_reflect.emissiveIntensity = 0.06 + 0.55 * soft;  // retro-reflective chevrons catch the apron lights
       m.pool.opacity = 0.5 * soft;
       const s = 0.1 + 0.8 * soft;
       for (const k in m) if (k.startsWith('sign_')) m[k].emissiveIntensity = s;

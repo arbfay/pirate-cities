@@ -67,17 +67,6 @@ export class OneShots {
     for (const k in this.cooldown) this.cooldown[k] = Math.max(0, this.cooldown[k] - dt);
 
     const rs = this.rateScale;
-    const audibleDetail = 1 - clamp01((s.altN - 0.55) / 0.4); // individual sources fade out at altitude
-    // sirens: frequency scales with how urban the city is
-    if (s.urban > 0.04 && audibleDetail > 0 && this.count('siren') < 1 && this.cooldown.siren <= 0) {
-      const mean = lerp(260, 55, clamp01(s.urban)) / rs;
-      if (this.rng() < dt / mean) this.siren();
-    }
-    // horns: with traffic density, more during rush hour, rarer at night
-    if (s.traffic > 0.04 && audibleDetail > 0 && this.count('horn') < 2 && this.cooldown.horn <= 0) {
-      const mean = lerp(170, 11, clamp01(s.traffic * s.trafficHour)) / rs;
-      if (this.rng() < dt / mean) this.horn();
-    }
     // thunder: storms often, heavy FALLING rain rarely (distant) — gated by precipitation, never by wetness
     if (this.count('thunder') < 1 && this.cooldown.thunder <= 0) {
       let mean = 0;

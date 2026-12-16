@@ -48,18 +48,19 @@ const SUN_RAYS = L('M12 1.8v2.4M12 19.8v2.4M1.8 12h2.4M19.8 12h2.4M4.8 4.8l1.7 1
 
 export const ICONS = {
   // ---------------------------------------------------------------- brand
-  crest: `<svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="fcg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7ad9ff"/><stop offset="1" stop-color="#3aa7e8"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.14)"/><path d="M7 25V15h5v10zm7 0V7h6v18zm8 0V17h4v8z" fill="url(#fcg)"/><path d="M16 4l1.6 2.6L20 7.4l-2 2.1.4 2.9L16 11.2l-2.4 1.2.4-2.9-2-2.1 2.4-.8z" fill="#ffd66b"/></svg>`,
+  crest: '<img src="/assets/menu/crest.svg" width="100%" height="100%" alt="">',
+  signpost: S('<path d="M12 2v20M4 5h14l3 3-3 3H4zM20 14H6l-3 3 3 3h14z"/>'),
+  chart: S('<path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/>'),
+  citadel: S('<path d="M3 21V4h4v4h3V4h4v4h3V4h4v17zM9 21v-5a3 3 0 1 1 6 0v5M4 11h16"/>'),
+  mallet: S('<path d="M3 20l10-10 2 2L5 22zM8 6l5-5 10 10-5 5z"/>'),
+  compass: S('<circle cx="12" cy="12" r="10"/><path d="M7 17l3-7 7-3-3 7zM12 2v2m0 16v2M2 12h2m16 0h2"/>'),
   trophy: I(P('M7 3h10v6a5 5 0 0 1-10 0z') + OL('M7 5.2H3.6c0 3 1.6 4.8 3.7 5.3M17 5.2h3.4c0 3-1.6 4.8-3.7 5.3', 'currentColor', 1.7) + flatR(11, 13.6, 2, 4, 0.4) + P('M7.5 21c0-2 2-3.5 4.5-3.5s4.5 1.5 4.5 3.5z') + lite('M8.6 4.3h1.7v4.4c0 .8-.6 1.4-1.7 1.6z', 0.45)),
 
   // ---------------------------------------------------------------- roads (top-down cross-sections)
   /** category: crossroads */
   crossroads: I(P('M8 1.5h8V8h6.5v8H16v6.5H8V16H1.5V8H8z') + `<path d="M9.6 1.5h4.8v8.1h8.1v4.8h-8.1v8.1H9.6v-8.1H1.5V9.6h8.1z" fill="${ASPHALT}"/>` + dashes(12, 2.6, 7.6) + dashes(12, 16.4, 21.4) + `<path d="M2.6 12H7.6M16.4 12h5" stroke="${MARK}" stroke-width="1.1" stroke-dasharray="2.4 2.2" stroke-linecap="butt"/>` + lite('M9.6 9.6h4.8v4.8H9.6z', 0.08)),
-  /** two-lane road: sidewalks + 2 lanes + centre dashes */
-  road: I(R(3.5, 1.5, 17, 21, 1.6) + `<rect x="6.3" y="1.5" width="11.4" height="21" fill="${ASPHALT}"/>` + dashes(12) + `<path d="M6.3 1.5v21M17.7 1.5v21" stroke="${INK}" stroke-opacity=".35" stroke-width=".6"/>`),
-  /** four-lane avenue with planted median */
-  avenue: I(R(1.5, 1.5, 21, 21, 1.6) + `<rect x="3.4" y="1.5" width="17.2" height="21" fill="${ASPHALT}"/>` + `<rect x="10.9" y="1.5" width="2.2" height="21" fill="${GRASS}"/>` + `<path d="M10.9 1.5v21M13.1 1.5v21" stroke="${INK}" stroke-opacity=".4" stroke-width=".6"/>` + flatC(12, 5.5, 0.9, '#2e7d32', 0.9) + flatC(12, 12, 0.9, '#2e7d32', 0.9) + flatC(12, 18.5, 0.9, '#2e7d32', 0.9) + dashes(7.15) + dashes(16.85)),
-  /** motorway: 2×3 lanes, dark barrier, hard shoulders, no sidewalks */
-  highway: I(R(1.5, 1.5, 21, 21, 1.6, ASPHALT) + `<rect x="11.3" y="1.5" width="1.4" height="21" fill="${INK}" fill-opacity=".8"/>` + `<path d="M2.7 1.5v21M21.3 1.5v21" stroke="${MARK}" stroke-width=".9"/>` + dashes(5.6, 2.5, 21.5, 2, 1.8, 0.9) + dashes(8.5, 2.5, 21.5, 2, 1.8, 0.9) + dashes(15.5, 2.5, 21.5, 2, 1.8, 0.9) + dashes(18.4, 2.5, 21.5, 2, 1.8, 0.9)),
+  road: I(OL('M5 2v20M19 2v20M5 8h14M5 15h14M12 2v6M9 8v7M14 15v7', 'currentColor', 1.5)),
+  avenue: I(OL('M2 2v20M22 2v20M2 7h20M2 12h20M2 17h20M9 2v5M16 2v5M6 7v5M14 7v5M9 12v5M16 12v5M6 17v5M14 17v5', 'currentColor', 1.5)),
   /** pedestrian path: winding paving with trees */
   path: I(OL('M6.5 22C6.5 15.5 17.5 15 17.5 9.5S12.5 4.5 12.5 2', 'currentColor', 3.6) + `<path d="M6.5 22C6.5 15.5 17.5 15 17.5 9.5S12.5 4.5 12.5 2" fill="none" stroke="${INK}" stroke-opacity=".38" stroke-width=".9" stroke-dasharray="1.6 1.8"/>` + R(17.3, 15.6, 2, 4.5, 0.5, WOOD) + C(18.3, 14.2, 3.4, GRASS) + R(5.2, 7.8, 1.7, 3.6, 0.4, WOOD) + C(6, 6.4, 2.9, GRASS) + liteC(17.2, 13, 1, 0.35) + liteC(5.1, 5.4, 0.8, 0.35)),
 
@@ -104,7 +105,7 @@ export const ICONS = {
   // ---------------------------------------------------------------- statistics
   people: I(C(16.6, 8.6, 2.9, 'currentColor', 0.8) + P('M12.4 19.6c0-4 2-6.4 4.7-6.4s4.7 2.4 4.7 6.4z', 'currentColor', 0.8) + C(9, 7.6, 3.7) + P('M2.5 20.5c0-4.7 2.9-7.4 6.5-7.4s6.5 2.7 6.5 7.4z')),
   jobs: I(OL('M9 7.2V5a1.6 1.6 0 0 1 1.6-1.6h2.8A1.6 1.6 0 0 1 15 5v2.2', 'currentColor', 1.8) + R(3, 7, 18, 13.5, 2) + darkR(3.6, 12.2, 16.8, 1.5, 0, 0.42) + darkR(10.4, 11, 3.2, 3.2, 0.6, 0.72)),
-  coin: I(C(12, 12, 9.5) + `<circle cx="12" cy="12" r="7" fill="none" stroke="${INK}" stroke-opacity=".38" stroke-width="1"/>` + L('M15 9.3A3.7 3.7 0 0 0 12.2 8a4 4 0 0 0 0 8 3.7 3.7 0 0 0 2.8-1.3', INK, 2.1, 0.75) + L('M9.6 11h5M9.6 13h5', INK, 1.3, 0.75)),
+  coin: I(C(12, 12, 10) + darkC(12, 12, 8, 0.15) + L('M16 6q-3-2-4 2l-1 8q-1 4-4 2M8 11h7', INK, 2, 1)),
   income: I(P('M12 3 18.6 9.6h-4V20.5H9.4V9.6h-4z')),
   expense: I(P('M12 21 5.4 14.4h4V3.5h5.2v10.9h4z')),
   taxes: I(R(4.5, 2.5, 15, 19, 1.5) + L('M8 7.5h8M8 11h8M8 14.5h5', INK, 1.4, 0.55) + C(16.5, 17, 2.6, YELLOW) + L('M16.5 15.6v2.8', INK, 1, 0.7)),

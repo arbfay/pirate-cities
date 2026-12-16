@@ -369,7 +369,7 @@ export function createRoadTool(env) {
       const chip = env.nextChip();
       chip.set({
         value: `${ev.length.toFixed(0)} m`,
-        title: valid ? `₡${fmt(ev.cost)}` : (ev.reason || (staged && staged.reason) || 'blocked'),
+        title: valid ? `ƒ${fmt(ev.cost)}` : (ev.reason || (staged && staged.reason) || 'blocked'),
         sub: `${label(type)} · ${mode}`,
         tone: valid ? 'accent' : 'bad',
       });
@@ -387,7 +387,7 @@ export function createRoadTool(env) {
     }
   }
   const fmt = (n) => Math.round(n).toLocaleString('en-US');
-  const label = (t) => ({ local: 'Two-lane road', avenue: 'Four-lane avenue', highway: 'Highway', path: 'Pedestrian path' })[t] || t;
+  const label = (t) => ({ local: 'Cobbled street', avenue: 'Market road', path: 'Pedestrian path' })[t] || t;
 
   function stage(spec) {
     if (!spec) { S.staged = null; return; }

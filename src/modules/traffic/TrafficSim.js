@@ -2,10 +2,9 @@
  * traffic — agent simulation.
  *
  * Vehicles follow routed lane sequences with IDM car-following (free-flow term + gap term), a
- * curvature speed limit, and junction control: signalised nodes run real phase cycles, everything
- * else is resolved by a per-node first-come-first-served ticket ordered by turn priority and road
+ * curvature speed limit and first-come-first-served junction tickets ordered by turn priority and road
  * rank (so straight-through and major-road traffic wins, left turns yield to oncoming). A connector
- * conflict matrix computed from actual path crossings decides who blocks whom, and cars never enter
+ * conflict matrix computed from actual path crossings decides who blocks whom, and horses never enter
  * a junction whose exit is full, which keeps the network free of gridlock.
  *
  * Pedestrians walk the sidewalk lanes and wait at the kerb until the crossing is clear.
@@ -18,7 +17,6 @@
 import { polyAt } from './LaneNetwork.js';
 import { VEHICLE_SPECS, VEHICLE_IDS } from './VehicleModels.js';
 
-const KIND = { car: 'car', box: 'van', truck: 'truck', bus: 'bus' };   // vocabulary the audio module asked for
 
 /** Trip purposes by time of day: [from, to, weight]; 'home' = residential, 'work' = any job, 'shop' = commercial. */
 const TRIP_MIX = [
@@ -139,7 +137,6 @@ export class TrafficSim {
         if (!el || el.kind !== 0) continue;
         const id = this._pickType();
         const spec = VEHICLE_SPECS[id];
-        if ((id === 'bus' || id === 'truck') && el.rank < 2) continue;
         if (el.poly.len < spec.len * 2.2) continue;
         const s = 1.0 + this.rng() * (el.poly.len - spec.len - 2);
         if (!this._clear(li, s, spec.len * 0.5)) continue;
@@ -156,12 +153,11 @@ export class TrafficSim {
     const rng = this.rng;
     const el = this.net.elements[elemIdx];
     const veh = {
-      id: this.nextId++, type: id, kind: KIND[spec.kind] || 'car', spec, elem: elemIdx, s, v: el.speed * 0.55,
+      id: this.nextId++, type: id, kind: id, spec, elem: elemIdx, s, v: el.speed * 0.55,
       route: [elemIdx], ri: 0, half: spec.len * 0.5,
-      x: 0, y: 0, z: 0, yaw: 0, pitch: 0, spin: 0, steer: 0, yawRate: 0, speedRatio: 1, segmentId: null,
-      brake: 0, wait: 0, vf: 0.86 + rng() * 0.24, paint: (rng() * 1e6) | 0, box: (rng() * 1e6) | 0,
-      stopDist: Infinity, bidx: -1, dist: 0, dead: false, prevYaw: 0, seed: rng(),
-      blink: 0, blinkSide: 0,
+      x: 0, y: 0, z: 0, yaw: 0, pitch: 0, speedRatio: 1, segmentId: null,
+      wait: 0, vf: 0.86 + rng() * 0.24, paint: (rng() * 1e6) | 0, box: (rng() * 1e6) | 0,
+      bidx: -1, dist: 0, dead: false, prevYaw: 0, seed: rng(),
       sl: 1 + (rng() - 0.5) * 0.055, sw: 1 + (rng() - 0.5) * 0.040, sh: 1 + (rng() - 0.5) * 0.045,
     };
     veh.half = spec.len * 0.5 * veh.sl;
@@ -261,9 +257,8 @@ export class TrafficSim {
           }
           if (!path) continue;
           const el = this.net.elements[st.li];
-          let id = this._pickType();
-          if ((id === 'bus' || id === 'truck') && el.rank < 2) id = 'car';
-          const spec = VEHICLE_SPECS[id] || VEHICLE_SPECS.car;
+          const id = this._pickType();
+          const spec = VEHICLE_SPECS[id];
           if (el.poly.len < spec.len * 1.6 || !this._clear(st.li, st.s, spec.len * 0.6)) return false;
           const s = Math.max(0.5, Math.min(el.poly.len - spec.len, st.s));
           this.vehicles.push(this._makeVehicle(id, spec, st.li, s, { path, goal: en.li, goalS: en.s }));
@@ -352,7 +347,6 @@ export class TrafficSim {
     this.time += dt;
     this._astar = 16;
     this._tripRoutes = TRIP_ROUTES_PER_FRAME;
-    net.updateSignals(dt);
     this._buildBuckets();
     for (const v of this.vehicles) this._intent(v);
     this._resolveClaims();
@@ -393,7 +387,6 @@ export class TrafficSim {
   /** Register (or drop) a junction claim and record a red-light stop distance. */
   _intent(veh) {
     const els = this.net.elements;
-    veh.stopDist = Infinity;
     const el = els[veh.elem];
     if (!el) { veh.dead = true; return; }
     if (el.kind === 1) {
@@ -409,15 +402,6 @@ export class TrafficSim {
     const remain = el.poly.len - veh.s;
     if (remain > CLAIM_DIST) return;
 
-    if (node.signalized && el.approach && !el.approach.green) {
-      const stopNeed = (veh.v * veh.v) / (2 * 4.2) + 1.0;
-      const mustRun = el.approach.amber && remain < stopNeed;
-      if (!mustRun) {
-        node.claims.delete(veh.id);
-        veh.stopDist = Math.max(0, remain - 0.7);
-        return;
-      }
-    }
     if (!node.needsControl) return;
     let c = node.claims.get(veh.id);
     if (!c) {
@@ -505,8 +489,8 @@ export class TrafficSim {
     const lead = this._leader(veh);
     if (lead) a = Math.min(a, idmAccel(veh.v, v0, lead.gap, veh.v - lead.v, A_MAX));
 
-    // junction stop (red light, or not our turn)
-    let stop = veh.stopDist;
+    // yield to a conflicting movement
+    let stop = Infinity;
     if (el.kind === 0 && nextIdx !== undefined) {
       const nx = els[nextIdx];
       if (nx && nx.kind === 1 && nx.junctionRef && nx.junctionRef.needsControl) {
@@ -519,10 +503,6 @@ export class TrafficSim {
     a = Math.max(DEC_MAX, Math.min(A_MAX, a));
     veh.v = Math.max(0, veh.v + a * dt);
     if (stop < 0.35 && veh.v < 0.6) veh.v = 0;
-    // brake lamps: braking, plus held on while stopped at a light or in a queue
-    let brakeT = Math.min(1, Math.max(0, -a / 2.6));
-    if (veh.v < 0.6 && (stop < 1e8 || (lead && lead.gap < 9))) brakeT = Math.max(brakeT, 0.9);
-    veh.brake = veh.brake + (brakeT - veh.brake) * Math.min(1, dt * 9);
     veh.wait = veh.v < 0.4 ? veh.wait + dt : 0;
     veh.s += veh.v * dt;
     veh.dist += veh.v * dt;
@@ -545,30 +525,14 @@ export class TrafficSim {
       if (veh.ri > 40) { veh.route = veh.route.slice(veh.ri); veh.ri = 0; }
     }
     if (veh.route.length - veh.ri < 3) this._extendRoute(veh);
-    // arrived: the car turns in at its destination
+    // arrived: the traveller turns in at its destination
     if (veh.trip && veh.elem === veh.trip.goal && veh.s >= veh.trip.goalS) { veh.dead = true; veh.arrived = true; this.tripStats.arrived++; return; }
 
     const q = polyAt(el.poly, veh.s);
     veh.x = q.x; veh.y = q.y; veh.z = q.z;
     const yaw = Math.atan2(q.tx, q.tz);
-    let d = yaw - veh.yaw;
-    while (d > Math.PI) d -= Math.PI * 2;
-    while (d < -Math.PI) d += Math.PI * 2;
-    veh.yawRate = dt > 0 ? d / dt : 0;
     veh.yaw = yaw;
     veh.pitch = -Math.asin(Math.max(-0.5, Math.min(0.5, q.ty)));
-    veh.spin += (veh.v / veh.spec.wheelR) * dt;
-    const targetSteer = Math.max(-0.55, Math.min(0.55, veh.yawRate * 0.85));
-    veh.steer += (targetSteer - veh.steer) * Math.min(1, dt * 8);
-    // turn indicators: on from ~26 m before a turn until the connector is finished
-    let side = 0;
-    if (el.kind === 1) side = el.turn === 2 ? 1 : el.turn === 1 ? -1 : 0;
-    else {
-      const nx2 = els[veh.route[veh.ri + 1]];
-      if (nx2 && nx2.kind === 1 && el.poly.len - veh.s < 26) side = nx2.turn === 2 ? 1 : nx2.turn === 1 ? -1 : 0;
-    }
-    veh.blinkSide = side;
-    veh.blink = side === 0 ? 0 : side * (((this.time + veh.seed) % 0.94) < 0.52 ? 1 : 0);
     veh.speedRatio = el.speed > 0.1 ? Math.min(1, veh.v / el.speed) : 1;
     veh.segmentId = el.kind === 0 ? el.segmentId : null;
     // published for the audio module (m/s + planar velocity)

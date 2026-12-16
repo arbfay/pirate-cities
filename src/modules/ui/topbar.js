@@ -32,7 +32,7 @@ export function createTopBar(hud) {
   const perAdj = () => ({ week: 'Weekly', month: 'Monthly', day: 'Daily', year: 'Yearly' })[per()] || 'Monthly';
 
   // ---------- left: brand ----------
-  const cityName = h('div.fc-brand-city', { contenteditable: 'true', spellcheck: 'false', role: 'textbox', 'aria-label': 'City name' }, eco.cityName || 'New Fable');
+  const cityName = h('div.fc-brand-city', { contenteditable: 'true', spellcheck: 'false', role: 'textbox', 'aria-label': 'City name' }, eco.cityName || 'Porto Corallo');
   cityName.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); cityName.blur(); }
     if (e.key === 'Escape') { cityName.textContent = eco.cityName; cityName.blur(); }
@@ -121,7 +121,7 @@ export function createTopBar(hud) {
     const net = (eco.income || 0) - (eco.expenses || 0);
     const tax = eco.taxRate || {};
     return {
-      icon: 'coin', color: '#ffd66b', title: 'Treasury', desc: `${perAdj()} budget. Taxes and service fees come in, service upkeep and road maintenance go out.`,
+      icon: 'coin', color: '#ffd66b', title: 'Treasury', desc: `${perAdj()} budget in gold florins. Taxes and service fees come in, service upkeep and road maintenance go out.`,
       rows: [
         { k: 'Income', v: `${fmtMoney(eco.income || 0)} / ${per()}`, cls: 'free' },
         { k: 'Expenses', v: `${fmtMoney(-(eco.expenses || 0))} / ${per()}`, cls: 'upkeep' },

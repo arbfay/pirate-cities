@@ -50,7 +50,7 @@ function estimateCapacity(b, cls) {
   }
 }
 
-// weekly taxable base per capita / per job, in ¤ (at a 10 % rate → ¤1.7 per resident per week)
+// weekly taxable base per capita / per job, in ƒ (at a 10 % rate → ƒ1.7 per resident per week)
 const TAX_BASE = { residential: 19.1, commercial: 45.5, industrial: 38.1, office: 57.7 };
 // a building's taxable base grows 5 % per level above 1 (level 5 → +20 %): better-off households,
 // more productive businesses — and the one level-up reward that industry gets whatever its job count
@@ -452,7 +452,7 @@ export class Economy {
     };
     let roadCost = 0;
     const segs = this.world.roads.segments;
-    if (segs && segs.size) for (const s of segs.values()) roadCost += (s.length || 0) * roadUpkeep(s.type); // ₡/m/week, shared/roadPrices.js
+    if (segs && segs.size) for (const s of segs.values()) roadCost += (s.length || 0) * roadUpkeep(s.type); // ƒ/m/week, shared/roadPrices.js
     this._roadCost = roadCost;
     this._serviceCost = this.services.weeklyUpkeep();
     const income = this._taxes.residential + this._taxes.commercial + this._taxes.industrial + this._taxes.office;
@@ -468,7 +468,7 @@ export class Economy {
   closeWeek(key) {
     const e = this.world.economy;
     const p = this._period;
-    const st = this._weekStart || { day: 1, month: 1, year: 2026 };
+    const st = this._weekStart || { day: 1, month: 1, year: 1680 };
     const label = `Week ${key + 1} (${st.day} ${MONTHS[st.month - 1]} ${st.year})`;
     const prev = this._lastReport;
     const report = {
@@ -498,11 +498,11 @@ export class Economy {
   notifyBudget(report) {
     const sign = report.net >= 0 ? '+' : '−';
     const d = report.delta;
-    const delta = d == null ? '' : d === 0 ? ' · unchanged vs last week' : ` · ${d > 0 ? '▲' : '▼'} ¤${fmt(Math.abs(d))} vs last week`;
+    const delta = d == null ? '' : d === 0 ? ' · unchanged vs last week' : ` · ${d > 0 ? '▲' : '▼'} ƒ${fmt(Math.abs(d))} vs last week`;
     this.events.emit('notification', {
       kind: report.net >= 0 ? 'budget' : 'warning',
       title: `${report.label} budget`,
-      text: `Income ¤${fmt(report.income)}, expenses ¤${fmt(report.expenses)} → ${sign}¤${fmt(Math.abs(report.net))} / week${delta}`,
+      text: `Income ƒ${fmt(report.income)}, expenses ƒ${fmt(report.expenses)} → ${sign}ƒ${fmt(Math.abs(report.net))} / week${delta}`,
     });
   }
 

@@ -202,6 +202,7 @@ function applyWeatherMuffle(s) {
 /** Vehicles for the traffic emitters: the traffic module's list when it publishes one, else virtual vehicles on the lane graph. */
 function vehiclesForAudio(dt, state) {
   const target = cameraTarget();
+  if (S.world.time?.paused) return [];
   const real = readVehicles(S.world, S.prevVehicles, dt);
   const wanted = real || state.altN > 0.7 ? 0 : Math.round(Math.min(10, 2 + 9 * state.traffic * state.trafficHour));
   const virtual = S.sim.update(dt, target, wanted, 260);
@@ -483,7 +484,7 @@ function buildApi() {
       S.simulated = o && typeof o === 'object' ? { vehicles: o.vehicles, population: o.population, jobs: o.jobs, lots: Array.isArray(o.lots) ? o.lots : null, label: typeof o.label === 'string' ? o.label : null } : null;
       S.zoneCache.at = -1e9;
     },
-    /** Scale the random-event rate (sirens, horns, thunder). */
+    /** Scale the frequency of ambient thunder. */
     setEventRate: (scale) => { S.eventRateScale = Math.max(0, +scale || 1); if (S.mixer) S.mixer.oneShots.rateScale = S.eventRateScale; },
     /** Snapshot for critics/tests. */
     getState: () => ({
