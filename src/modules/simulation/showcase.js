@@ -17,16 +17,16 @@ const LINES = [-240, -160, -80, 0, 80, 160, 240];
  * same way. `cam` is the direction the camera sits in, used by the presets below.
  */
 const SERVICE_BLOCKS = {
-  fire: { x: 40, z: 200, yaw: 0, cam: { yaw: 18, pitch: 27, dist: 88 } },
-  police: { x: -200, z: 40, yaw: -90 * DEG2RAD, cam: { yaw: -74, pitch: 26, dist: 84 } },
-  education: { x: 200, z: 120, yaw: 90 * DEG2RAD, cam: { yaw: 104, pitch: 29, dist: 104 } },
-  health: { x: -200, z: -120, yaw: -90 * DEG2RAD, cam: { yaw: -104, pitch: 27, dist: 94 } },
-  water: { x: 120, z: -200, yaw: 180 * DEG2RAD, cam: { yaw: 196, pitch: 26, dist: 92 } },
+  pub: { x: 40, z: 200, yaw: 0, cam: { yaw: 18, pitch: 27, dist: 51 } },
+  watch: { x: -200, z: 40, yaw: -90 * DEG2RAD, cam: { yaw: -74, pitch: 26, dist: 48 } },
+  guild: { x: 200, z: 120, yaw: 90 * DEG2RAD, cam: { yaw: 104, pitch: 29, dist: 64 } },
+  church: { x: -200, z: -120, yaw: -90 * DEG2RAD, cam: { yaw: -104, pitch: 27, dist: 66 } },
+  well: { x: 120, z: -200, yaw: 180 * DEG2RAD, cam: { yaw: 196, pitch: 26, dist: 30 } },
 };
 const OUTSKIRTS = {
-  power: { x: 302, z: -40, yaw: -90 * DEG2RAD },
-  sewage: { x: -300, z: -60, yaw: 90 * DEG2RAD },
-  garbage: { x: -304, z: 140, yaw: 90 * DEG2RAD },
+  granary: { x: 302, z: -40, yaw: -90 * DEG2RAD },
+  customs: { x: -300, z: -60, yaw: 90 * DEG2RAD },
+  hide: { x: -304, z: 140, yaw: 90 * DEG2RAD },
 };
 
 /** Treasury the showcase hands over after six weeks: a real budget, not an infinite one. */
@@ -118,14 +118,12 @@ export async function showcase(ctx) {
   // ---------------- 6. info view (off unless asked; one service at a time) ----------------
   const forced = config.get('infoview', null);
   api.setInfoView(forced && forced !== 'none' ? forced : null);
-  // 'water' is the one coverage view the HUD's own catalogue carries today, so routing the preset
-  // through `tool:select` opens the real legend panel next to the overlay (see docs/requests/simulation.md).
-  const INFO_PRESET_VIEW = config.get('infopreset', 'water');
+  const INFO_PRESET_VIEW = config.get('infopreset', 'well');
   if (config.get('simhud') === '1') api.showHud(true);
 
   /**
    * Placing eight services leaves the tools overlay holding a preview outline, which draws a dashed
-   * white line across the fire-house apron in every screenshot. Clear it through the tools module's
+   * white line across the pub courtyard in every screenshot. Clear it through the tools module's
    * own public api (`debugPreview(null)` clears; see src/modules/tools/index.js) and deselect.
    */
   const clearToolGhost = () => {
@@ -143,18 +141,18 @@ export async function showcase(ctx) {
     return { target: { x: s.x + (extra.dx || 0), z: s.z + (extra.dz || 0) }, distance: extra.dist || s.cam.dist, yaw: (extra.yaw ?? s.cam.yaw) * DEG2RAD, pitch: (extra.pitch ?? s.cam.pitch) * DEG2RAD };
   };
   P.simulation_hero = { target: { x: 6, z: -6 }, distance: 545, yaw: 28 * DEG2RAD, pitch: 41 * DEG2RAD };
-  P.simulation_detail = site('fire', { dz: -6 });
-  P.simulation_night = { target: { x: 150, z: -20 }, distance: 390, yaw: 64.7 * DEG2RAD, pitch: 22.9 * DEG2RAD }; // plant in the foreground, lit town behind
+  P.simulation_detail = site('pub', { dz: -6 });
+  P.simulation_night = { target: { x: 150, z: -20 }, distance: 390, yaw: 64.7 * DEG2RAD, pitch: 22.9 * DEG2RAD }; // granary in the foreground, lit town behind
   P.simulation_downtown = { target: { x: -30, z: 30 }, distance: 235, yaw: 34 * DEG2RAD, pitch: 21 * DEG2RAD };
   P.simulation_infoview = { target: { x: 0, z: 20 }, distance: 780, yaw: 0.32, pitch: 64 * DEG2RAD };
-  P.simulation_water = site('water', { dz: 4 });
-  P.simulation_clinic = site('health', { dx: 6 });
-  P.simulation_school = site('education', { dx: -6 });
-  P.simulation_police = site('police', { dx: 6 });
-  P.simulation_power = { target: { x: 300, z: -36 }, distance: 175, yaw: -122 * DEG2RAD, pitch: 27 * DEG2RAD };
-  P.simulation_sewage = { target: { x: -300, z: -60 }, distance: 118, yaw: 112 * DEG2RAD, pitch: 30 * DEG2RAD };
-  P.simulation_landfill = { target: { x: -304, z: 140 }, distance: 136, yaw: 100 * DEG2RAD, pitch: 32 * DEG2RAD };
-  P.simulation_fire_apron = { target: { x: 40, z: 210 }, distance: 46, yaw: 34 * DEG2RAD, pitch: 18 * DEG2RAD };
+  P.simulation_well = P.simulation_water = site('well', { dz: 4 });
+  P.simulation_church = P.simulation_clinic = site('church', { dx: 6 });
+  P.simulation_guild = P.simulation_school = site('guild', { dx: -6 });
+  P.simulation_watch = P.simulation_police = site('watch', { dx: 6 });
+  P.simulation_granary = P.simulation_power = { target: { x: 300, z: -36 }, distance: 175, yaw: -122 * DEG2RAD, pitch: 27 * DEG2RAD };
+  P.simulation_customs = P.simulation_sewage = { target: { x: -300, z: -60 }, distance: 118, yaw: 112 * DEG2RAD, pitch: 30 * DEG2RAD };
+  P.simulation_hide = P.simulation_landfill = { target: { x: -304, z: 140 }, distance: 136, yaw: 100 * DEG2RAD, pitch: 32 * DEG2RAD };
+  P.simulation_pub = P.simulation_fire_apron = { target: { x: 40, z: 210 }, distance: 46, yaw: 34 * DEG2RAD, pitch: 18 * DEG2RAD };
 
   // The info view belongs to its own preset: switch it on for `simulation_infoview`, off for every
   // other named preset (unless ?infoview= forces it). Going through `tool:select` means the HUD
@@ -184,7 +182,7 @@ export async function showcase(ctx) {
 
   // Leave the game in the neutral 'select' tool with nothing selected: placing eight services
   // leaves the tools overlay holding a placement ghost, which draws a dashed outline across the
-  // fire-house apron in every screenshot (see docs/requests/simulation.md).
+  // pub courtyard in every screenshot (see docs/requests/simulation.md).
   if (events.listenerCount('tool:select')) events.emit('tool:select', 'select', {});
   clearToolGhost();
 

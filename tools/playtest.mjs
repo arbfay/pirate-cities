@@ -480,7 +480,7 @@ try {
   else if (t7c.population === 0) addFriction('simulation/economy', 'Buildings complete but population stays 0', 'Check economy occupancy for freshly completed buildings.');
 
   await assertLive('after running time');
-  // ---------- 8a. service buildings (a city needs power + water before anyone moves in) ----------
+  // ---------- 8a. service buildings (water and grain encourage settlement) ----------
   const placeService = async (label, type) => {
     await key('Escape'); await key('Escape');
     await clickSel('.fc-cat[aria-label="Services"]');
@@ -514,16 +514,16 @@ try {
       services: `${before.services} → ${after.services}`, money: `${before.money} → ${after.money}`,
       placed: after.services > before.services, notifications: notes.notes };
   };
-  const water = await placeService('Water Tower', 'water');
-  const power = await placeService('Coal Power Plant', 'power');
+  const well = await placeService('Water Well', 'well');
+  const granary = await placeService('Granary', 'granary');
   const a8 = await state();
-  record('8a. place service buildings', 'Services → Water Tower, then Coal Power Plant; each placed on the first spot the game says it accepts',
-    { water, power, servicesNow: a8.services, money: a8.money }, await shot('services-placed'),
-    (water.placed && power.placed) ? 'ok' : 'blocker');
-  if (!water.placed || !power.placed) addBlocker('tools/servicetool + simulation/services', 'A service building cannot be placed',
-    `water=${JSON.stringify(water).slice(0, 400)} power=${JSON.stringify(power).slice(0, 400)}`, 'Check services.api.canPlace()/place() and the footprint clearance rules.');
+  record('8a. place service buildings', 'Services → Water Well, then Granary; each placed on the first spot the game says it accepts',
+    { well, granary, servicesNow: a8.services, money: a8.money }, await shot('services-placed'),
+    (well.placed && granary.placed) ? 'ok' : 'blocker');
+  if (!well.placed || !granary.placed) addBlocker('tools/servicetool + simulation/services', 'A service building cannot be placed',
+    `well=${JSON.stringify(well).slice(0, 400)} granary=${JSON.stringify(granary).slice(0, 400)}`, 'Check services.api.canPlace()/place() and the footprint clearance rules.');
 
-  // ---------- 8a2. with utilities connected, do people finally move in? ----------
+  // ---------- 8a2. with provisions available, do people finally move in? ----------
   const GROW2 = +flag('grow2', 240);
   const p0t = Date.now();
   let firstResident = null; const track2 = [];
@@ -536,14 +536,14 @@ try {
     if (!firstResident && s2.population > 0) { firstResident = sec; break; }
   }
   const a82 = await state();
-  const cov = await page.evaluate(() => { const c = window.__game.world.economy.coverage || {}; return { power: +(c.power || 0).toFixed(2), water: +(c.water || 0).toFixed(2) }; });
-  record('8a2. do citizens appear?', `power + water placed, ran another ${((Date.now() - p0t) / 1000).toFixed(0)} s at speed 3`,
+  const cov = await page.evaluate(() => { const c = window.__game.world.economy.coverage || {}; return { granary: +(c.granary || 0).toFixed(2), well: +(c.well || 0).toFixed(2) }; });
+  record('8a2. do citizens appear?', `granary + well placed, ran another ${((Date.now() - p0t) / 1000).toFixed(0)} s at speed 3`,
     { coverage: cov, completedBuildings: a82.built, population: a82.population, households: a82.households, jobs: a82.jobs,
       secondsFromFirstCompletedHouseToFirstResident: firstResident, timeline: track2,
       totalRealSecondsPlayed: +((Date.now() - g0t) / 1000).toFixed(0), gameDays: a82.totalDays },
     await shot('population'), a82.population > 0 ? 'ok' : 'blocker');
   if (a82.population === 0) addBlocker('simulation/economy', 'Finished houses never gain a single resident — the HUD still reads 0 population after the whole session',
-    `${a82.built} completed residential buildings, coverage power=${cov.power} water=${cov.water}, ${a82.totalDays} game days, population=0, jobs=${a82.jobs}`,
+    `${a82.built} completed residential buildings, coverage granary=${cov.granary} well=${cov.well}, ${a82.totalDays} game days, population=0, jobs=${a82.jobs}`,
     'economy.js move-in rate (dailyIn ≈ 0.014-0.04 people/building/day) is far too slow for a new city; a first-time player never sees the counter leave 0.');
 
   // ---------- 8b. bulldoze (prefer a building, so the city survives) ----------

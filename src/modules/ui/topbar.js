@@ -121,11 +121,17 @@ export function createTopBar(hud) {
     const net = (eco.income || 0) - (eco.expenses || 0);
     const tax = eco.taxRate || {};
     return {
-      icon: 'coin', color: '#ffd66b', title: 'Treasury', desc: `${perAdj()} budget in gold florins. Taxes and service fees come in, service upkeep and road maintenance go out.`,
+      icon: 'coin', color: '#ffd66b', title: 'Treasury', desc: `${perAdj()} budget in gold florins. Income includes excise and duties. Treasure hides keep gold safe and available to spend.`,
       rows: [
         { k: 'Income', v: `${fmtMoney(eco.income || 0)} / ${per()}`, cls: 'free' },
         { k: 'Expenses', v: `${fmtMoney(-(eco.expenses || 0))} / ${per()}`, cls: 'upkeep' },
         { k: 'Net', v: `${fmtMoney(net, { sign: true })} / ${per()}`, cls: net >= 0 ? 'free' : 'upkeep' },
+        ...(eco.port ? [
+          { k: 'Pub excise', v: fmtMoney(eco.port.excise), cls: 'free' },
+          { k: 'Customs duties', v: fmtMoney(eco.port.duties), cls: 'free' },
+          { k: 'Theft', v: fmtMoney(-eco.port.theft), cls: 'upkeep' },
+          { k: 'Hidden gold', v: `${fmtMoney(Math.min(Math.max(0, eco.money), eco.port.storage))} / ${fmtMoney(eco.port.storage)}` },
+        ] : []),
         { k: 'Tax rate', v: `${Math.round((tax.residential || 0) * 100)} % res · ${Math.round((tax.commercial || 0) * 100)} % com · ${Math.round((tax.industrial || 0) * 100)} % ind` },
       ],
     };

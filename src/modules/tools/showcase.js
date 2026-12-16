@@ -4,7 +4,7 @@
  * Builds a small, honest district through the public APIs (roads → zoning → buildings → services)
  * and then stages every tool preview at once so a single frame shows the whole toolkit:
  * a curved avenue ghost with snap guides and its length/cost chip, a zoning marquee with a live
- * per-cell preview, a fire house ghost with its coverage radius, a selected building with the
+ * per-cell preview, a watch tower ghost with its coverage radius, a selected building with the
  * CS2-style cage, and a bulldoze target flagged in red.
  *
  * Presets: tools_hero, tools_detail, tools_night (+ tools_top, tools_road, tools_service).
@@ -83,8 +83,8 @@ export async function showcase(ctx) {
 
   // ---------------- 4. two existing service buildings (context for the coverage overlays)
   if (services && typeof services.place === 'function') {
-    trySvc(services, 'water', P(O, -160, 80), 0);
-    trySvc(services, 'fire', P(O, -160, -160), 0);
+    trySvc(services, 'well', P(O, -160, 80), 0);
+    trySvc(services, 'pub', P(O, -160, -160), 0);
   }
 
   // ---------------- 5. staged tool previews (all at once — see toolsDemo below)
@@ -107,7 +107,7 @@ export async function showcase(ctx) {
     },
     service() {
       const c = P(O, 252, -104);
-      debugPreview('service', { type: 'police', x: c.x, z: c.z, yaw: -Math.PI / 2 });
+      debugPreview('service', { type: 'watch', x: c.x, z: c.z, yaw: -Math.PI / 2 });
     },
     select(emit = true) {
       const b = pickBuilding(world, P(O, 74, -96), 46);

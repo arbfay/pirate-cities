@@ -58,7 +58,7 @@ export class World {
     this.props = { api: null };
     /** Vehicles and pedestrians — traffic module. */
     this.traffic = { api: null, vehicles: 0, pedestrians: 0 };
-    /** City services (power, water, etc.) — simulation module. */
+    /** Port services (wells, granaries, pubs, etc.) — simulation module. */
     this.services = { api: null, list: [], types: null, version: 0 };
 
     /** Economy & city statistics — simulation module. */

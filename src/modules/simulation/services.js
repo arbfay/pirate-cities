@@ -1,62 +1,20 @@
-/**
- * City services model — power, water, sewage, garbage, police, fire, health, education.
- *
- * Service buildings are placed with `place(type, x, z)`. Each one radiates coverage on a
- * 16 m grid; `coverageAt(x, z, type)` returns 0..1. Capacity strain (more people than the
- * buildings can serve) scales the coverage of that type down so a single clinic cannot
- * serve a metropolis. Pure logic — the visuals live in visuals.js.
- */
 import { clamp01, smoothstep } from '../../shared/math.js';
+import { SERVICE_TYPES, SERVICE_IDS, LOCAL_IDS, PROVISIONS } from '../../shared/portServices.js';
+export { SERVICE_TYPES, SERVICE_IDS, LOCAL_IDS, PROVISIONS };
 
-/** Weekly upkeep (economy.period === 'week') / one-off cost in ƒ, radius in metres, capacity in people served. */
-export const SERVICE_TYPES = {
-  power: {
-    id: 'power', name: 'Coal Power Plant', group: 'utilities', radius: 640, capacity: 9000,
-    cost: 120000, upkeep: 1150, workers: 40, w: 60, d: 42, height: 22, color: 0xf4b942, icon: '⚡',
-    description: 'Supplies electricity to homes and businesses within range.',
-  },
-  water: {
-    id: 'water', name: 'Water Tower', group: 'utilities', radius: 480, capacity: 6000,
-    cost: 32000, upkeep: 260, workers: 6, w: 18, d: 18, height: 27, color: 0x4fc3f7, icon: '💧',
-    description: 'Pumps fresh water to the surrounding district.',
-  },
-  sewage: {
-    id: 'sewage', name: 'Sewage Treatment Plant', group: 'utilities', radius: 600, capacity: 7000,
-    cost: 60000, upkeep: 480, workers: 12, w: 46, d: 38, height: 8, color: 0x8d6e63, icon: '🚰',
-    description: 'Treats waste water. Keep it away from housing.',
-  },
-  garbage: {
-    id: 'garbage', name: 'Landfill Site', group: 'utilities', radius: 560, capacity: 7000,
-    cost: 45000, upkeep: 420, workers: 18, w: 64, d: 50, height: 7, color: 0x9ccc65, icon: '🗑',
-    description: 'Collects household and industrial garbage.',
-  },
-  police: {
-    id: 'police', name: 'Police Station', group: 'safety', radius: 400, capacity: 4500,
-    cost: 50000, upkeep: 590, workers: 30, w: 30, d: 22, height: 9.5, color: 0x5c6bc0, icon: '🚓',
-    description: 'Reduces crime and raises land value nearby.',
-  },
-  fire: {
-    id: 'fire', name: 'Fire House', group: 'safety', radius: 380, capacity: 4500,
-    cost: 42000, upkeep: 560, workers: 24, w: 30, d: 24, height: 9.5, color: 0xef5350, icon: '🚒',
-    description: 'Fire protection for homes and businesses.',
-  },
-  health: {
-    id: 'health', name: 'Medical Clinic', group: 'wellbeing', radius: 420, capacity: 4000,
-    cost: 70000, upkeep: 820, workers: 40, w: 36, d: 26, height: 13.5, color: 0xffffff, icon: '🏥',
-    description: 'Healthcare keeps citizens healthy and happy.',
-  },
-  education: {
-    id: 'education', name: 'Elementary School', group: 'wellbeing', radius: 360, capacity: 3000,
-    cost: 55000, upkeep: 720, workers: 26, w: 44, d: 28, height: 8.5, color: 0xffa726, icon: '🏫',
-    description: 'Educated citizens fill office jobs and earn more.',
-  },
-};
-export const SERVICE_IDS = Object.keys(SERVICE_TYPES);
-export const UTILITY_IDS = ['power', 'water', 'sewage', 'garbage'];
+// Accept old tool requests at the boundary. Live records use the port's own service names.
+const LEGACY = { power: 'granary', water: 'well', police: 'watch', fire: 'pub',
+  health: 'church', education: 'guild', sewage: 'customs', garbage: 'hide' };
 
 /** Coverage falloff: full strength inside 70 % of the radius, fading to 0 at the radius. */
 export function falloff(dist, radius) {
   return smoothstep(1.0, 0.7, dist / radius);
+}
+
+// Axis-aligned extents of the rotated courtyard, for conservative placement checks.
+function bounds(def, yaw = 0) {
+  const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
+  return { hx: (def.w * c + def.d * s) / 2, hz: (def.d * c + def.w * s) / 2 };
 }
 
 export class ServicesModel {
@@ -72,12 +30,13 @@ export class ServicesModel {
     this.capacity = {};
     this.counts = {};
     for (const id of SERVICE_IDS) {
-      this.grids[id] = new Float32Array(this.n * this.n);
+      if (SERVICE_TYPES[id].radius) this.grids[id] = new Float32Array(this.n * this.n);
       this.strain[id] = 1;
       this.capacity[id] = 0;
       this.counts[id] = 0;
       this.demandServed[id] = 0;
     }
+    this.funding = 1;
     this.list = [];
     this._byId = new Map();
     this._nextId = 1;
@@ -101,7 +60,7 @@ export class ServicesModel {
       at: (x, z) => self.at(x, z),
       inRadius: (x, z, r) => self.list.filter((b) => (b.x - x) ** 2 + (b.z - z) ** 2 <= r * r),
       stats: () => self.stats(),
-      /** Info-view overlay (visuals.js implements it): 'power' | … | 'all' | null */
+      /** Info-view overlay (visuals.js implements it): 'well' | … | 'all' | null */
       setInfoView: (type) => self.setInfoView(type),
       getInfoView: () => self.infoView,
       grid: (type) => self.grids[type] || null,
@@ -110,20 +69,17 @@ export class ServicesModel {
     };
   }
 
-  /** Resolve loose type names ('Police', 'fire-station', 'school') to a service id. */
   resolveType(type) {
     if (!type) return null;
-    const t = String(type).toLowerCase();
-    if (SERVICE_TYPES[t]) return t;
-    if (t.startsWith('elec') || t.includes('power')) return 'power';
-    if (t.includes('water')) return 'water';
-    if (t.includes('sewage') || t.includes('sewer')) return 'sewage';
-    if (t.includes('garbage') || t.includes('landfill') || t.includes('waste')) return 'garbage';
-    if (t.includes('police') || t.includes('crime')) return 'police';
-    if (t.includes('fire')) return 'fire';
-    if (t.includes('health') || t.includes('clinic') || t.includes('hospital') || t.includes('medical')) return 'health';
-    if (t.includes('school') || t.includes('educ')) return 'education';
-    return null;
+    const t = String(type).trim().toLowerCase();
+    if (Object.hasOwn(SERVICE_TYPES, t)) return t;
+    if (Object.hasOwn(LEGACY, t)) return LEGACY[t];
+    return SERVICE_IDS.find(id => SERVICE_TYPES[id].name.toLowerCase() === t) || null;
+  }
+
+  // A pub without a nearby well can sell drink but cannot run its kitchen.
+  siteFactor(type, x, z) {
+    return type === 'pub' ? 0.4 + 0.6 * this.rawCoverageAt(x, z, 'well') : 1;
   }
 
   canPlace(type, x, z, opts = {}) {
@@ -131,7 +87,8 @@ export class ServicesModel {
     if (!id) return { ok: false, reason: `unknown service type "${type}"` };
     const def = SERVICE_TYPES[id];
     const world = this.world;
-    const hw = def.w / 2 + 2, hd = def.d / 2 + 2;
+    const { hx, hz } = bounds(def, opts.yaw);
+    const hw = hx + 2, hd = hz + 2;
     if (!world.inBounds(x - hw, z - hd) || !world.inBounds(x + hw, z + hd)) return { ok: false, reason: 'outside the map' };
     const terrain = world.terrain;
     if (terrain.isWater(x, z) || terrain.isWater(x - hw, z - hd) || terrain.isWater(x + hw, z + hd) || terrain.isWater(x - hw, z + hd) || terrain.isWater(x + hw, z - hd)) {
@@ -140,7 +97,8 @@ export class ServicesModel {
     if (!opts.free && this.economy.money < def.cost) return { ok: false, reason: 'not enough money' };
     // overlap with other service buildings (axis-aligned bounds, footprints are compact)
     for (const b of this.list) {
-      if (Math.abs(b.x - x) < (b.w + def.w) / 2 + 3 && Math.abs(b.z - z) < (b.d + def.d) / 2 + 3) return { ok: false, reason: 'overlaps another service building' };
+      const other = bounds(b, b.yaw);
+      if (Math.abs(b.x - x) < other.hx + hx + 3 && Math.abs(b.z - z) < other.hz + hz + 3) return { ok: false, reason: 'overlaps another service building' };
     }
     // overlap with zoned buildings
     const buildings = world.buildings && world.buildings.list;
@@ -156,10 +114,14 @@ export class ServicesModel {
     if (roads && typeof roads.nearest === 'function' && !opts.ignoreRoads) {
       try {
         const hit = roads.nearest(x, z, Math.max(hw, hd) + 14);
-        if (hit && hit.segment && hit.distance < Math.min(hw, hd) + (hit.segment.width || 12) / 2) return { ok: false, reason: 'too close to a road' };
+        if (hit?.segment) {
+          const angle = hit.point ? Math.atan2(hit.point.x - x, hit.point.z - z) - (opts.yaw || 0) : 0;
+          const reach = Math.abs(Math.sin(angle)) * def.w / 2 + Math.abs(Math.cos(angle)) * def.d / 2;
+          if (hit.distance < reach + 2 + (hit.segment.width || 12) / 2) return { ok: false, reason: 'too close to a road' };
+        }
       } catch (_) { /* roads api not ready */ }
     }
-    return { ok: true, type: id, def };
+    return { ok: true, type: id, def, siteFactor: this.siteFactor(id, x, z) };
   }
 
   /**
@@ -213,7 +175,7 @@ export class ServicesModel {
     if (!opts.free) this.economy.money -= def.cost;
     this.list.push(rec);
     this._byId.set(rec.id, rec);
-    this._rasterise(def.id);
+    this._refresh(def.id);
     this._bump('service:added', rec);
     return rec;
   }
@@ -223,13 +185,16 @@ export class ServicesModel {
     if (!rec) return false;
     this.list.splice(this.list.indexOf(rec), 1);
     this._byId.delete(id);
-    this._rasterise(rec.type);
+    this._refresh(rec.type);
     this._bump('service:removed', rec);
     return true;
   }
 
   at(x, z) {
-    for (const b of this.list) if (Math.abs(b.x - x) <= b.w / 2 && Math.abs(b.z - z) <= b.d / 2) return b;
+    for (const b of this.list) {
+      const dx = x - b.x, dz = z - b.z, c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+      if (Math.abs(dx * c - dz * s) <= b.w / 2 && Math.abs(dx * s + dz * c) <= b.d / 2) return b;
+    }
     return null;
   }
 
@@ -241,17 +206,25 @@ export class ServicesModel {
     for (const fn of this._listeners) fn(evt, rec);
   }
 
+  _refresh(type) {
+    this._rasterise(type);
+    if (type === 'well') this._rasterise('pub');
+    this.updateStrain(this.demandServed, this.funding);
+  }
+
   /** Re-rasterise the coverage grid of one service type. */
   _rasterise(type) {
     const g = this.grids[type];
-    g.fill(0);
+    if (g) g.fill(0);
     const { n, res } = this;
     const half = this.world.half;
     let count = 0, cap = 0;
     for (const b of this.list) {
       if (b.type !== type) continue;
       count++;
-      cap += b.capacity;
+      b.siteFactor = this.siteFactor(type, b.x, b.z);
+      cap += b.capacity * b.siteFactor;
+      if (!g) continue; // Hides pool storage across the whole treasury.
       const r = b.radius;
       const i0 = Math.max(0, Math.floor((b.x - r + half) / res)), i1 = Math.min(n - 1, Math.ceil((b.x + r + half) / res));
       const j0 = Math.max(0, Math.floor((b.z - r + half) / res)), j1 = Math.min(n - 1, Math.ceil((b.z + r + half) / res));
@@ -264,7 +237,7 @@ export class ServicesModel {
           const d = Math.sqrt(dx * dx + dz * dz);
           if (d >= r) continue;
           const k = j * n + i;
-          const v = g[k] + falloff(d, r);
+          const v = g[k] + b.siteFactor * falloff(d, r);
           g[k] = v > 1 ? 1 : v;
         }
       }
@@ -296,7 +269,7 @@ export class ServicesModel {
       return clamp01(this.rawCoverageAt(x, z, id) * this.strain[id]);
     }
     const out = {};
-    for (const id of SERVICE_IDS) out[id] = clamp01(this.rawCoverageAt(x, z, id) * this.strain[id]);
+    for (const id of LOCAL_IDS) out[id] = clamp01(this.rawCoverageAt(x, z, id) * this.strain[id]);
     return out;
   }
 
@@ -305,16 +278,18 @@ export class ServicesModel {
    * must serve. A service serving 150 % of its capacity works at ~67 %.
    */
   updateStrain(demandByType, efficiency = 1) {
+    this.funding = efficiency;
     for (const id of SERVICE_IDS) {
-      const demand = demandByType[id] || 0;
-      const cap = this.capacity[id] * efficiency;
+      const demand = id === 'hide' ? Math.max(0, this.economy.money) : demandByType[id] || 0;
+      const cap = this.capacity[id];
       this.demandServed[id] = demand;
-      this.strain[id] = cap <= 0 ? 0 : demand <= 0 ? 1 : Math.min(1, cap / demand);
+      const funding = id === 'hide' ? 1 : efficiency;
+      this.strain[id] = cap <= 0 ? 0 : funding * Math.min(1, cap / Math.max(1, demand));
     }
-    for (const b of this.list) b.efficiency = efficiency * this.strain[b.type];
+    for (const b of this.list) b.efficiency = b.type === 'hide' ? 1 : b.siteFactor * this.strain[b.type];
   }
 
-  /** Total upkeep of all service buildings per game month (matches economy.period). */
+  /** Total upkeep of all service buildings per game week (matches economy.period). */
   weeklyUpkeep() {
     let sum = 0;
     for (const b of this.list) sum += b.upkeep;
@@ -329,7 +304,7 @@ export class ServicesModel {
 
   setInfoView(type) {
     const id = type === 'all' || type === 'utilities' || type == null ? type ?? null : this.resolveType(type);
-    if (type && !id) return this.infoView;
+    if (type && (!id || id === 'hide')) return this.infoView;
     this.infoView = id;
     this.world.services.infoView = id;
     this.events.emit('services:infoview', id);
@@ -341,7 +316,7 @@ export class ServicesModel {
     for (const id of SERVICE_IDS) {
       out[id] = {
         count: this.counts[id],
-        capacity: this.capacity[id],
+        capacity: Math.round(this.capacity[id]),
         demand: Math.round(this.demandServed[id]),
         strain: +this.strain[id].toFixed(3),
         upkeep: this.counts[id] * SERVICE_TYPES[id].upkeep,

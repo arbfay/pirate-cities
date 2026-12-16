@@ -1,9 +1,10 @@
+import { LOCAL_IDS, SERVICE_TYPES } from '../../shared/portServices.js';
 /**
  * Illustrative 88×50 SVG thumbnails for the build catalogue (Cities: Skylines II style asset previews).
  *
  * Every tray card, selection-panel header and info-view legend shows one of these little dioramas instead of a
  * glyph: roads are drawn in perspective with their real lane layout, buildings as oblique blocks with lit
- * windows and roofs, service buildings with their signature silhouette (cooling tower, water tank, hose tower…),
+ * windows and roofs, service buildings with their signature silhouette (well, bell tower, striped awning…),
  * info views as a miniature map overlay. Colours are fixed (they are pictures, not tinted glyphs); a few
  * shared gradients live in one hidden <defs> block that `ensureThumbDefs(root)` injects once.
  */
@@ -95,6 +96,17 @@ function harbourRow(heights, type) {
   return scene + tree(6, 46, 1.35, '#266044') + tree(81, 46, 1.1, '#266044');
 }
 
+function courtyard() {
+  return backdrop() + cloud(14, 10) + cloud(73, 16, 0.8) + rect(0, 38, W, 12, '#dbbe88') +
+    tree(10, 43, 2, '#386546') + tree(78, 41, 1.4, '#386546') + shadow(45, 44, 31, 4);
+}
+function portHall(wall) {
+  return courtyard() + block(18, 44, 45, 21, 9, wall) +
+    path('M15 23l10-10h34l12 6-6 4z', '#b44729') + path('M59 13l12 6-6 4z', '#7d3425') +
+    windows(19, 32, 44, 9, 6, 1, { c: '#164643', gx: 3 }) + rect(36, 32, 9, 12, '#502c21');
+}
+const pennant = line('M43 19V3', '#593323', 1.8) + path('M44 3l15 2-4 3 3 3-14-1z', '#bd3224');
+
 // ---------- thumbnails ----------
 export const THUMBS = {
   // ----- roads -----
@@ -116,60 +128,44 @@ export const THUMBS = {
   office: () => harbourRow([18, 25], 'guild'),
 
   // ----- services -----
-  power: () => backdrop() + rect(0, 42, W, 8, '#8a7a62', 0.55) + shadow(30, 47, 22, 3.5) +
-    path('M18 47L22 20h14L40 47z', '#c9d0d6') + path('M18 47L22 20h6L26 47z', '#e6eaee', 0.7) + path('M22 20a7 2.2 0 0 0 14 0a7 2.2 0 0 0-14 0z', '#5f6a75') + smoke(28, 17) +
-    block(44, 47, 30, 18, 8, '#6b7885') + windows(44, 47, 30, 18, 5, 2, { c: '#22303d', lit: 0.5, litC: '#ffe082' }) + rect(46, 31, 26, 1.6, '#f4b942') +
-    path('M60 30 55 38h3.5l-1.5 6 5.5-8h-3.6z', '#f4b942') +
-    rect(78, 20, 4, 27, '#8f959c') + rect(78, 20, 4, 1.6, '#e53935') + rect(78, 24, 4, 1.6, '#fff') + rect(78, 28, 4, 1.6, '#e53935') + smoke(79, 16) +
-    // power lines
-    rect(6, 28, 1, 19, '#5f6a75') + path('M4 28h5l-2.5-4z', '#5f6a75') + line('M7 30C15 34 20 34 44 36', '#3a4653', 0.6, 0.8) + cloud(60, 6, 0.75),
-  water: () => backdrop() + shadow(44, 47, 16, 3) +
-    [[32, 20], [56, 20], [36, 32], [52, 32]].map(([x, y]) => rect(x - 0.7, y, 1.4, 47 - y, '#8f959c')).join('') + line('M32 34L56 24M56 34L32 24', '#8f959c', 0.9, 0.8) +
-    rect(29, 12, 30, 12, '#4fa3d9', 1, 3) + rect(29, 12, 30, 12, 'url(#fct-tank)', 1, 3) + ellipse(44, 12, 15, 3.4, '#8fd0ff') + ellipse(44, 12, 15, 3.4, '#fff', 0.3) + rect(31, 15.5, 26, 1.2, '#2b6fa8', 0.55) + rect(31, 20.5, 26, 1.2, '#2b6fa8', 0.55) +
-    path('M44 5c-2.4 3-3 4.2-3 5.4a3 3 0 0 0 6 0c0-1.2-.6-2.4-3-5.4z', '#fff', 0.95) +
-    block(8, 47, 14, 8, 5, '#d0d6dc') + rect(10, 41.5, 10, 4, '#25404f', 0.75, 0.3) + tree(78, 48, 1.15) + tree(70, 46, 0.7, '#4f9a3f') + cloud(16, 8, 0.85) + cloud(72, 6, 0.75),
-  sewage: () => backdrop() + rect(0, 42, W, 8, '#8a7a62', 0.5) + shadow(26, 48, 16, 3) + shadow(62, 48, 16, 3) +
-    rect(12, 34, 28, 13, '#a9b0b8') + ellipse(26, 34, 14, 4.2, '#6b8fa8') + ellipse(26, 34, 11.5, 3.2, '#3d6f8f') + line('M17 34c3 1.5 6-1.5 9 0s6-1.5 9 0', '#8fd0ff', 0.9, 0.8) +
-    rect(48, 36, 28, 11, '#a9b0b8') + ellipse(62, 36, 14, 4.2, '#6b8fa8') + ellipse(62, 36, 11.5, 3.2, '#3d6f8f') + line('M53 36c3 1.5 6-1.5 9 0s6-1.5 9 0', '#8fd0ff', 0.9, 0.8) +
-    rect(40, 40, 8, 2.4, '#7d8791', 1, 1.2) + rect(43, 30, 2.2, 17, '#7d8791') + rect(24, 28, 4, 6, '#6b7885') +
-    block(2, 47, 9, 8, 4, '#c9d0d6') + rect(3.5, 41, 6, 3.5, '#25404f', 0.75, 0.3) + tree(83, 48, 1.05, '#5f8f3a') + cloud(18, 8, 0.8) + cloud(70, 6, 0.85),
-  garbage: () => backdrop() + rect(0, 40, W, 10, '#8a7a62', 0.7) + rect(0, 47.5, W, 2.5, '#6b5d48') +
-    path('M8 47C16 30 40 26 58 30S84 40 86 47z', '#7a6449') + path('M14 47C22 34 42 30 58 33S80 42 82 47z', '#8c7454', 0.8) +
-    [[22, 41, '#62c6ff'], [30, 37, '#f1b634'], [40, 35, '#e53935'], [50, 36, '#8fd95a'], [58, 38, '#b57cf0'], [66, 41, '#fff'], [36, 42, '#62c6ff'], [46, 43, '#f1b634']].map(([x, y, c]) => rect(x, y, 3, 2, c, 0.8, 0.4)).join('') +
-    [6, 18, 30, 42, 54, 66, 78].map((x) => rect(x, 43, 0.8, 5, '#5d5148')).join('') + line('M6 44h72M6 46.5h72', '#5d5148', 0.5, 0.9) +
-    tree(84, 40, 0.9, '#5f8f3a') + smoke(60, 26) + circle(30, 14, 1.2, '#333', 0.6) + circle(36, 11, 1, '#333', 0.6) + cloud(72, 7, 0.7),
-  police: () => backdrop() + rect(0, 43, W, 7, '#4d8c3f', 0.55) + shadow(44, 47, 30, 3.5) +
-    block(16, 47, 40, 22, 8, '#dfe5ea') + rect(16, 25, 40, 3, '#2b4c9c') + rect(16, 34, 40, 2.4, '#2b4c9c') + windows(16, 47, 40, 22, 5, 2, { c: '#22303d', lit: 0.4, litC: '#dff3ff', pad: 3, gy: 3 }) +
-    rect(32, 39, 8, 8, '#1d2a3a', 0.9, 0.5) + rect(32, 29, 8, 5, '#1d2a3a', 0.9, 0.5) +
-    path('M36 26l1.6 2.1 2.6.4-1.9 1.8.5 2.6-2.8-1.4-2.8 1.4.5-2.6-1.9-1.8 2.6-.4z', '#ffd66b') +
-    rect(8, 27, 1, 20, '#8f959c') + path('M9 27h6l-1.5 1.7L15 30.5H9z', '#2b6fdc') + tree(6, 48, 0.9) + rect(0, 47.5, W, 2.5, '#a9b0b8') + cloud(18, 7, 0.8) + cloud(72, 6, 0.75),
-  fire: () => backdrop() + rect(0, 43, W, 7, '#4d8c3f', 0.55) + shadow(40, 47, 32, 3.5) +
-    block(14, 47, 40, 20, 8, '#c0392b') + rect(14, 27, 40, 2.4, '#8e2a1f') + line('M14 32h40M14 37h40M14 42h40', '#8e2a1f', 0.6, 0.6) +
-    rect(18, 35, 12, 12, '#3a4653', 1, 2) + rect(18, 35, 12, 12, 'url(#fct-glass)', 0.5, 2) + rect(34, 35, 12, 12, '#3a4653', 1, 2) + rect(34, 35, 12, 12, 'url(#fct-glass)', 0.5, 2) + line('M19 40h10M35 40h10M19 44h10M35 44h10', '#8fd0ff', 0.6, 0.5) +
-    rect(20, 29.5, 26, 3.5, '#fff', 0.9, 0.5) + rect(22.5, 30.6, 21, 1.2, '#c0392b') +
-    block(58, 47, 12, 32, 6, '#d94b3a') + windows(58, 47, 12, 32, 1, 5, { c: '#22303d', lit: 0.5, litC: '#ffe082', pad: 2.5, gy: 3 }) + rect(58, 14, 12, 1.6, '#8e2a1f') + circle(64, 12.5, 1.8, '#e53935') +
-    rect(5, 40, 1.2, 7, '#e53935') + rect(3, 40, 5.2, 2, '#e53935', 1, 0.8) + tree(84, 48, 1, '#4f9a3f') + rect(0, 47.5, W, 2.5, '#a9b0b8') + cloud(20, 8, 0.85) + cloud(78, 6, 0.7),
-  health: () => backdrop() + rect(0, 43, W, 7, '#4d8c3f', 0.55) + shadow(44, 47, 30, 3.5) +
-    block(14, 47, 44, 24, 8, '#f2f5f7') + rect(14, 23, 44, 2, '#8fd0ff') + windows(14, 47, 44, 24, 6, 3, { c: '#8fd0ff', lit: 0, pad: 3, gy: 2.6 }) +
-    rect(31, 38, 10, 9, '#1d3d5a', 0.9, 0.6) + rect(31, 38, 10, 9, 'url(#fct-glass)', 0.6, 0.6) + path('M30 37h12l2 2H28z', '#cfd5db') +
-    // red cross sign
-    rect(29, 26.5, 14, 10, '#fff', 1, 1) + rect(34.3, 27.8, 3.4, 7.4, '#e53935', 1, 0.4) + rect(32.3, 29.8, 7.4, 3.4, '#e53935', 1, 0.4) +
-    tree(6, 48, 1.05) + rect(0, 47.5, W, 2.5, '#a9b0b8') + cloud(16, 7, 0.8) + cloud(72, 6, 0.75),
-  education: () => backdrop() + rect(0, 42, W, 8, '#4d8c3f', 0.75) + shadow(40, 47, 32, 3.5) +
-    block(10, 47, 30, 18, 8, '#c8794f') + windows(10, 47, 30, 18, 4, 2, { c: '#f8e7b0', lit: 0, pad: 2.5, gy: 2.5 }) + rect(10, 29, 30, 1.6, '#e9d9c0') +
-    block(40, 47, 14, 26, 8, '#b5654a') + rect(40, 21, 14, 1.6, '#e9d9c0') + path('M39 21l8-6 8 6z', '#5d6d7e') + circle(47, 26.5, 3, '#f8f4e6') + line('M47 26.5v-2M47 26.5l1.6 1', '#333', 0.6) + rect(44.5, 40, 5, 7, '#3a2a20', 0.9, 0.4) +
-    block(54, 47, 26, 16, 7, '#c8794f') + windows(54, 47, 26, 16, 4, 2, { c: '#f8e7b0', lit: 0, pad: 2.5, gy: 2.5 }) + rect(54, 31, 26, 1.6, '#e9d9c0') +
-    rect(5, 27, 0.9, 20, '#8f959c') + path('M6 27h7l-1.6 2L13 31H6z', '#ffb300') + tree(84, 48, 1.05) +
-    // yard: hopscotch + kids
-    rect(58, 48, 20, 1.5, '#e9d9c0', 0.6) + circle(64, 46.5, 1, '#ff8a80') + circle(68, 46.8, 1, '#62c6ff') + rect(0, 47.5, W, 2.5, '#a9b0b8') + cloud(20, 7, 0.85) + cloud(70, 6, 0.7),
+  well: () => courtyard() + ellipse(44, 42, 23, 5, '#b9946b') +
+    rect(25, 31, 38, 11, '#c79465') + ellipse(44, 42, 19, 4, '#c79465') +
+    ellipse(44, 31, 20, 6, '#ffdfab') + ellipse(44, 31, 15, 4, '#197990') +
+    line('M25 32V13M63 32V13M24 19h40', '#68361e', 3) + line('M43 19v8', '#794328', 1.5) +
+    path('M39 24h8l-1 6h-6z', '#8b5125') + path('M18 16 34 5h21l15 11z', '#ba4525'),
+  granary: () => portHall('#dda65b') + block(34, 15, 13, 6, 4, '#8c5329') +
+    path('M32 9l7-5h8l6 5z', '#ad4326') + ellipse(55, 40, 6, 6, '#ffe5a3') +
+    ellipse(64, 41, 5, 5, '#ebbc70') + ellipse(60, 34, 5, 5, '#ffedb7'),
+  pub: () => portHall('#efac66') + rect(51, 7, 6, 10, '#ad5b34') + smoke(53, 5) +
+    line('M20 34v11M60 34v11', '#85492a', 2) +
+    Array.from({ length: 9 }, (_, j) => rect(18 + j * 5, 30, 5, 8, j % 2 ? '#fff0c6' : '#b32f20', 1, 1)).join(''),
+  church: () => courtyard() + house(18, 44, 33, 18, 16, '#ffe2b5', '#cc512e') +
+    circle(34, 28, 4, '#255356') + block(51, 44, 14, 29, 6, '#f5d69a') +
+    rect(54, 18, 8, 9, '#58382a', 1, 3) + path('M57 20h2l2 5h-6z', '#ffc542') +
+    path('M49 16 59 7l11 9z', '#b44426') + line('M59 2v7M56 5h6', '#593323', 2),
+  hide: () => courtyard() + path('M9 42l9-19 14-9 18-3 15 8 12 23z', '#826647') +
+    path('M10 34 22 13l15-4 15 3 13-1 8 16-21-9-23 5z', '#3b653d') +
+    path('M18 42q25-50 50 0Z', '#40271d') + rect(26, 23, 36, 22, '#a75b24', 1, 4) +
+    line('M27 33h34M33 25v19M55 25v19', '#ffd564', 3) + rect(41, 30, 6, 8, '#ffdb64', 1, 1) + circle(44, 34, 1.6, '#482b1f'),
+  watch: () => courtyard() + pennant + block(27, 44, 28, 28, 11, '#d0ad80') +
+    block(24, 20, 34, 5, 11, '#be905f') + [24, 34, 44, 54].map(x => block(x, 16, 5, 4, 6, '#dfbf8a')).join('') +
+    windows(28, 29, 26, 9, 3, 1, { gx: 5 }) + rect(36, 32, 10, 12, '#60341f', 1, 3),
+  customs: () => portHall('#ffe3b0') + pennant + rect(15, 30, 51, 4, '#155653') +
+    [18, 25, 32, 46, 53, 60].map(x => rect(x, 34, 4, 11, '#fff0ce')).join(''),
+  guild: () => portHall('#fee1ad') + path('M28 20a15 12 0 0 1 30 0Z', '#17555a') +
+    line('M27 20h32M43 8v-4', '#eab84b', 2) + circle(43, 5, 4, '#ffcd63') + circle(43, 5, 2, '#316463'),
 
-  // ----- info views (miniature map overlays) — namespaced: 'power' / 'water' also exist as services -----
+  // ----- info views -----
+  ...Object.fromEntries(LOCAL_IDS.map(id => {
+    const color = '#' + SERVICE_TYPES[id].color.toString(16).padStart(6, '0');
+    return ['view:' + id, () => mapBase('#122433') +
+      blocks(Array.from({ length: 12 }, (_, i) => [color, i % 4 === 3 ? 0.1 : 0.42])) +
+      mapRoads('#0f1620') + circle(34, 26, 24, color, 0.3) + circle(34, 26, 5, color)];
+  })),
   'view:traffic': () => mapBase() + mapRoads('#3a4653') + segs([[[4, 40], [44, 40], '#3ddc84'], [[44, 40], [84, 40], '#ff7043'], [[24, 6], [24, 50], '#3ddc84'], [[54, 6], [54, 27], '#ffd54f'], [[54, 27], [54, 50], '#d50000'], [[4, 18], [84, 18], '#ffd54f']]) + dots([[40, 40, '#fff'], [58, 44, '#fff'], [55, 36, '#fff'], [54, 31, '#fff'], [70, 18, '#fff']]),
   'view:landvalue': () => mapBase() + blocks([['#1e3a5f', 0.9], ['#2b8ac6', 0.9], ['#6fe08c', 0.9], ['#ffd66b', 0.95], ['#2b8ac6', 0.9], ['#6fe08c', 0.9], ['#ffd66b', 0.95], ['#ffd66b', 1], ['#1e3a5f', 0.9], ['#2b8ac6', 0.9], ['#6fe08c', 0.9], ['#2b8ac6', 0.9]]) + mapRoads('#0f1620') + circle(64, 30, 4, '#fff', 0.9) + path('M64 26l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z', '#1e3a5f'),
   'view:pollution': () => mapBase() + blocks([['#2ea86f', 0.6], ['#2ea86f', 0.6], ['#c8b560', 0.6], ['#9b6b3f', 0.7], ['#2ea86f', 0.6], ['#c8b560', 0.6], ['#9b6b3f', 0.75], ['#5d2e8c', 0.85], ['#2ea86f', 0.6], ['#c8b560', 0.6], ['#9b6b3f', 0.7], ['#5d2e8c', 0.8]]) + mapRoads('#0f1620') + circle(64, 32, 22, 'url(#fct-haze)') + rect(60, 26, 3, 10, '#2a1a3a') + rect(56, 31, 12, 6, '#3a2a4a') + smoke(61, 24),
   'view:happiness': () => mapBase() + blocks([['#8fd95a', 0.85], ['#2ea86f', 0.85], ['#ffc247', 0.85], ['#8fd95a', 0.85], ['#2ea86f', 0.85], ['#8fd95a', 0.85], ['#ff5252', 0.85], ['#ffc247', 0.85], ['#8fd95a', 0.85], ['#2ea86f', 0.85], ['#8fd95a', 0.85], ['#2ea86f', 0.85]]) + mapRoads('#0f1620') + face(14, 12, '#2ea86f', 1) + face(64, 30, '#ff5252', -1) + face(44, 42, '#ffc247', 0),
-  'view:power': () => mapBase('#101623') + blocks([['#c99a2e', 0.5], ['#c99a2e', 0.55], ['#5a4a1c', 0.6], ['#1b1b2f', 0.9], ['#c99a2e', 0.6], ['#ffe082', 0.7], ['#c99a2e', 0.5], ['#1b1b2f', 0.9], ['#c99a2e', 0.5], ['#c99a2e', 0.55], ['#5a4a1c', 0.6], ['#1b1b2f', 0.9]]) + mapRoads('#0f1620') + circle(34, 28, 26, 'url(#fct-glowy)') + `<circle cx="34" cy="28" r="24" fill="none" stroke="#ffe082" stroke-opacity=".6" stroke-width="1" stroke-dasharray="3 2"/>` + circle(34, 28, 5, '#f4b942') + path('M35.4 23.5 31.2 29.6h3l-.8 4 4.6-6h-3z', '#1a1206'),
-  'view:water': () => mapBase('#0f1a2a') + blocks([['#2b8ac6', 0.5], ['#8fe0ff', 0.6], ['#2b8ac6', 0.5], ['#1f4d6e', 0.6], ['#8fe0ff', 0.6], ['#8fe0ff', 0.65], ['#2b8ac6', 0.5], ['#1b1b2f', 0.9], ['#2b8ac6', 0.5], ['#2b8ac6', 0.5], ['#1f4d6e', 0.6], ['#1b1b2f', 0.9]]) + mapRoads('#0f1620') + circle(40, 26, 24, 'url(#fct-glowb)') + `<circle cx="40" cy="26" r="22" fill="none" stroke="#8fe0ff" stroke-opacity=".6" stroke-width="1" stroke-dasharray="3 2"/>` + circle(40, 26, 5, '#4fc3f7') + path('M40 22c-1.8 2.4-2.4 3.4-2.4 4.4a2.4 2.4 0 0 0 4.8 0c0-1-.6-2-2.4-4.4z', '#fff'),
   'view:zoning': () => mapBase('#26313d') + blocks([['#8fd95a', 1], ['#8fd95a', 1], ['#62c6ff', 1], ['#2b6fdc', 1], ['#2ea86f', 1], ['#8fd95a', 1], ['#62c6ff', 1], ['#b57cf0', 1], ['#f1b634', 1], ['#f1b634', 1], ['#2ea86f', 1], ['#b57cf0', 1]], true) + mapRoads('#3a4653'),
 };
 
@@ -208,17 +204,15 @@ export function ensureThumbDefs(root) {
     <linearGradient id="fct-tank" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>
     <radialGradient id="fct-vignette"><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient>
     <radialGradient id="fct-haze"><stop offset="0" stop-color="#b58cff" stop-opacity=".75"/><stop offset="1" stop-color="#5d2e8c" stop-opacity="0"/></radialGradient>
-    <radialGradient id="fct-glowy"><stop offset="0" stop-color="#ffe082" stop-opacity=".55"/><stop offset="1" stop-color="#ffe082" stop-opacity="0"/></radialGradient>
-    <radialGradient id="fct-glowb"><stop offset="0" stop-color="#8fe0ff" stop-opacity=".5"/><stop offset="1" stop-color="#8fe0ff" stop-opacity="0"/></radialGradient>
   </defs>`;
   root.appendChild(s);
 }
 
-/** Thumbnail markup for a catalogue id ('local', 'res-high', 'power', …) or null when none exists. */
+/** Thumbnail markup for a catalogue id ('local', 'res-high', 'well', …) or null when none exists. */
 export function thumb(id) {
   const fn = THUMBS[id];
   return fn ? wrap(fn(), 'is-' + String(id).replace(':', '-')) : null;
 }
 export const hasThumb = (id) => !!THUMBS[id];
-/** Info-view map thumbnail ('traffic', 'power', …) — namespaced so it never collides with a service id. */
+/** Info-view map thumbnail ('traffic', 'well', …) — namespaced so it never collides with a service id. */
 export const viewThumb = (view) => thumb('view:' + view);

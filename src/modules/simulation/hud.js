@@ -133,12 +133,12 @@ export function createSimHud(ctx, api, opts = {}) {
     $('.jobs').textContent = fmt(e.jobs);
     $('.unemp').textContent = (e.unemployment * 100).toFixed(1) + '%';
     $('.happy').textContent = Math.round(e.happiness * 100) + '%';
-    $('.edu').textContent = `education ${Math.round(e.education * 100)}%`;
+    $('.edu').textContent = `skilled crews ${Math.round(e.education * 100)}%`;
     for (const [key] of RCI) rci.querySelector(`[data-k="${key}"]`).style.height = Math.max(3, e.demand[key] * 100).toFixed(0) + '%';
     const st = api.services.stats();
     let upkeep = 0;
     for (const id of SERVICE_IDS) {
-      const c = e.coverage[id] || 0;
+      const c = id === 'hide' ? st.hide.strain : e.coverage[id] || 0;
       const bar = svc.querySelector(`[data-k="${id}"]`);
       bar.style.width = (c * 100).toFixed(0) + '%';
       bar.style.background = c > 0.75 ? '#6fe3a1' : c > 0.4 ? '#ffb84d' : '#ff7b6b';
@@ -146,7 +146,7 @@ export function createSimHud(ctx, api, opts = {}) {
       upkeep += s.upkeep;
       svc.querySelector(`[data-c="${id}"]`).textContent = s.count ? `${s.count}×${s.strain < 0.999 ? ' ' + Math.round(s.strain * 100) + '%' : ''}` : '—';
     }
-    $('.upkeep').textContent = `ƒ${fmt(upkeep)}/mo`;
+    $('.upkeep').textContent = `ƒ${fmt(upkeep)}/wk`;
     const b = e.budget;
     $('.month').textContent = b ? b.label : 'projected';
     const tx = b ? b.taxes : e.taxes || {};
@@ -155,7 +155,9 @@ export function createSimHud(ctx, api, opts = {}) {
     $('.bud').innerHTML =
       row('Residential tax', 'ƒ' + fmt(tx.residential || 0)) + row('Commercial tax', 'ƒ' + fmt(tx.commercial || 0)) +
       row('Industrial tax', 'ƒ' + fmt(tx.industrial || 0)) + row('Office tax', 'ƒ' + fmt(tx.office || 0)) +
-      row('Services', '−ƒ' + fmt(b ? b.services : upkeep)) + row('Roads & admin', '−ƒ' + fmt(b ? b.roads + b.admin : exp - upkeep)) +
+      row('Excise & duties', 'ƒ' + fmt((b || e.port).excise + (b || e.port).duties)) +
+      row('Theft', '−ƒ' + fmt((b || e.port).theft)) +
+      row('Services', '−ƒ' + fmt(b ? b.services : upkeep)) + row('Roads & admin', '−ƒ' + fmt(b ? b.roads + b.admin : exp - upkeep - e.port.theft)) +
       row('Net', (inc - exp >= 0 ? '+' : '−') + 'ƒ' + fmt(Math.abs(inc - exp)), 'tot ' + (inc - exp >= 0 ? 'pos' : 'neg'));
   };
   render();
