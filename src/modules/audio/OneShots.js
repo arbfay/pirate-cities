@@ -1,16 +1,13 @@
 /**
- * Positional one-shot events synthesised on demand: emergency sirens (wail / yelp / hi-lo),
- * car & truck horns (formant-shaped, with attack "blat"), thunder and a clock-tower bell.
- * Sirens and horns are placed in the world (PannerNode, camera = listener) with distance
- * lowpass, doppler and a reverb send so they sit "inside" the city. Car pass-bys are real
- * vehicles injected into the traffic emitter simulation (they follow the nearest street).
+ * Positional one-shot events synthesised on demand: a gun out in the bay, a bosun's pipe, a conch blown
+ * from a fishing boat, thunder, and the ship's bell that keeps the watches. Each is placed in the world
+ * (PannerNode, camera = listener) with distance lowpass and a reverb send so it sits "inside" the bay.
+ * Pass-bys are real vehicles injected into the traffic emitter simulation (they follow the nearest street).
  */
 import { loopSource } from './buffers.js';
 import { cleanupAfter } from './layers.js';
 import { clamp, clamp01, lerp } from '../../shared/math.js';
-import { setT, setV, expRamp, setVal } from './params.js';
-
-const SPEED_OF_SOUND = 343;
+import { setT, setV, expRamp, linRamp, setVal, setCurve } from './params.js';
 
 function makePanner(ctx) {
   const p = ctx.createPanner();
@@ -46,23 +43,22 @@ export class OneShots {
     this.buffers = buffers;
     this.rng = rng;
     this.hooks = hooks;
-    this.active = [];        // { kind, x, y, z, vx, vz, start, end, nodes:{…}, level }
+    this.active = [];        // { kind, x, y, z, start, end, nodes:[…], level }
     this.rateScale = 1;      // showcase can accelerate random events
-    this.cooldown = { siren: 0, horn: 0, carpass: 0, thunder: 0 };
-    this.lastHourStruck = -1;
+    this.cooldown = { cannon: 0, pipe: 0, conch: 0, carpass: 0, thunder: 0 };
+    this.lastBell = -1;
     this.prevHour = null;
-    this.counts = { siren: 0, horn: 0, carpass: 0, thunder: 0, bell: 0 };
+    this.counts = { cannon: 0, pipe: 0, conch: 0, carpass: 0, thunder: 0, bell: 0 };
     this.log = [];
     this.bellPos = null;
   }
 
   // -------------------------------------------------------------------------- scheduler
   update(dt, t, s) {
-    // retire finished events, move sirens
+    // retire finished events
     for (let i = this.active.length - 1; i >= 0; i--) {
       const ev = this.active[i];
-      if (t > ev.end + 0.3 || !this._evOk(ev)) { this.active.splice(i, 1); continue; }
-      if (ev.kind === 'siren') this._moveSiren(ev, dt, t, s);
+      if (t > ev.end + 0.3 || !this._evOk(ev)) this.active.splice(i, 1);
     }
     for (const k in this.cooldown) this.cooldown[k] = Math.max(0, this.cooldown[k] - dt);
 
@@ -74,15 +70,25 @@ export class OneShots {
       else if (s.rain > 0.75) mean = lerp(140, 70, clamp01((s.rain - 0.75) / 0.25));
       if (mean > 0 && this.rng() < dt / (mean / rs)) this.thunder(s, s.storm ? null : false);
     }
-    // clock-tower bell on the hour (daytime, only once a city exists)
-    const h = Math.floor(s.hour);
-    if (h !== this.lastHourStruck) {
-      const wasInit = this.lastHourStruck >= 0;
-      // only a natural crossing rings the bell: the previous tick was within the last few minutes before the hour
-      const prev = this.prevHour;
-      const naturally = prev != null && prev < h && h - prev < 0.1 && s.hour - h < 0.05;
-      this.lastHourStruck = h;
-      if (wasInit && naturally && s.urban > 0.12 && h >= 7 && h <= 21 && s.altN < 0.9) this.bell(h);
+    // the harbour going about its business, only where there is water with a town on it
+    const port = s.water > 0.05 && s.urban > 0.10 && s.altN < 0.75 ? 1 - s.night : 0;
+    if (port > 0) {
+      const maybe = (kind, mean) => this.count(kind) < 1 && this.cooldown[kind] <= 0 && this.rng() < dt * port / (mean / rs);
+      if (maybe('pipe', 75)) this.pipe();
+      if (maybe('conch', 170)) this.conch();
+      if (maybe('cannon', 260)) this.cannon();
+    }
+    // Ship's bell on the half-hours, only once a town exists. A natural crossing rings it, a jump in the
+    // clock does not. The evening gun goes with eight bells at sunset.
+    const half = Math.floor(s.hour * 2);
+    if (half !== this.lastBell) {
+      const since = s.hour - half / 2, step = this.prevHour == null ? -1 : s.hour - this.prevHour;
+      const naturally = this.lastBell >= 0 && step > 0 && step < 0.1 && since < 0.05;
+      this.lastBell = half;
+      if (naturally && s.urban > 0.12 && s.altN < 0.9) {
+        if (half % 2 === 0 || s.night < 0.5) this.bell(half / 2);
+        if ((half === 12 || half === 36) && s.water > 0.05) this.cannon();
+      }
     }
     this.prevHour = s.hour;
   }
@@ -113,10 +119,10 @@ export class OneShots {
     return p;
   }
 
-  /** True when an event's position/velocity is still usable; a failed event is retired silently. */
+  /** True when an event's position is still usable; a failed event is retired silently. */
   _evOk(ev) {
     const fin = Number.isFinite;
-    return fin(ev.x) && fin(ev.y) && fin(ev.z) && (ev.vx === undefined || (fin(ev.vx) && fin(ev.vz)));
+    return fin(ev.x) && fin(ev.y) && fin(ev.z);
   }
 
   _record(ev) {
@@ -149,138 +155,112 @@ export class OneShots {
   /** Air absorption approximation: further sources lose highs. */
   _distanceCutoff(d) { return clamp(9000 * Math.pow(60 / Math.max(60, d), 0.9), 500, 12000); }
 
-  // -------------------------------------------------------------------------- sirens
-  siren(pos = null, variant = null) {
-    const ctx = this.ctx, rng = this.rng, t = ctx.currentTime;
-    const p = this._pos(pos, 'siren');
-    variant = variant || (rng() < 0.55 ? 'wail' : rng() < 0.6 ? 'yelp' : 'hilo');
-    const dur = 9 + rng() * 9;
-    const heading = rng() * Math.PI * 2;
-    const speed = 12 + rng() * 10; // m/s
-    const ev = { kind: 'siren', variant, x: p.x, y: (p.y || 0) + 1.5, z: p.z, vx: Math.cos(heading) * speed, vz: Math.sin(heading) * speed, start: t, end: t + dur, level: 0 };
-    const l = this.hooks.listener();
-    const dist = Math.hypot(ev.x - l.x, ev.y - l.y, ev.z - l.z);
-    const env = this._spatialChain(ev, this._distanceCutoff(dist));
+  /** Retire an event's nodes once it has rung out. */
+  _finish(ev) {
+    this._record(ev);
+    cleanupAfter(this.ctx, ev.end + 0.5, () => { for (const n of ev.nodes) n.disconnect(); ev.panner.disconnect(); ev.lp.disconnect(); ev.send?.disconnect(); });
+    return ev;
+  }
+  _place(kind, pos, variant, dur, lift, delay = 0) {
+    const t = this.ctx.currentTime, p = this._pos(pos, kind), l = this.hooks.listener();
+    const ev = { kind, variant, x: p.x, y: (p.y || 0) + lift, z: p.z, start: t + delay, end: t + delay + dur, level: 0.6, nodes: [] };
+    return { ev, t0: t + delay, dist: Math.hypot(ev.x - l.x, ev.y - l.y, ev.z - l.z) };
+  }
 
-    const osc = ctx.createOscillator(); osc.type = 'sawtooth';
-    const osc2 = ctx.createOscillator(); osc2.type = 'square'; // thin square doubles the fundamental → "electronic" siren
-    const oscMix = ctx.createGain(); setVal(oscMix.gain, 0.35);
-    const shape = ctx.createBiquadFilter(); shape.type = 'lowpass'; setVal(shape.Q, 3.5); setVal(shape.frequency, 1900);
-    osc.connect(shape); osc2.connect(oscMix); oscMix.connect(shape); shape.connect(env);
-    const base = variant === 'hilo' ? 435 : 720;
-    setVal(osc.frequency, base); setVal(osc2.frequency, base);
-    if (variant === 'wail') {
-      const lfo = ctx.createOscillator(); lfo.type = 'triangle'; setVal(lfo.frequency, 0.28 + rng() * 0.12);
-      const lg = ctx.createGain(); setVal(lg.gain, 330);
-      lfo.connect(lg); lg.connect(osc.frequency); lg.connect(osc2.frequency);
-      setVal(osc.frequency, 1000); setVal(osc2.frequency, 1000);
-      lfo.start(t); lfo.stop(t + dur + 0.5);
-      ev.lfo = lfo;
-    } else if (variant === 'yelp') {
-      const lfo = ctx.createOscillator(); lfo.type = 'triangle'; setVal(lfo.frequency, 3.2 + rng() * 0.8);
-      const lg = ctx.createGain(); setVal(lg.gain, 300);
-      lfo.connect(lg); lg.connect(osc.frequency); lg.connect(osc2.frequency);
-      setVal(osc.frequency, 1050); setVal(osc2.frequency, 1050);
-      lfo.start(t); lfo.stop(t + dur + 0.5);
-      ev.lfo = lfo;
-    } else {
-      // European two-tone: 435 / 580 Hz alternating every 0.6 s
-      const period = 0.6;
-      for (let k = 0, tt = t; tt < t + dur; k++, tt += period) {
-        const f = k % 2 === 0 ? 435 : 580;
-        setV(osc.frequency, f, tt);
-        setV(osc2.frequency, f, tt);
+  // -------------------------------------------------------------------------- guns
+  /** A gun across the water: crack, a chest-deep thump that sags in pitch, then the hills handing it back. */
+  cannon(pos = null, variant = null) {
+    const ctx = this.ctx, rng = this.rng;
+    variant = variant || (rng() < 0.7 ? 'signal' : 'salute');
+    const shots = variant === 'salute' ? 3 : 1, gap = 1.9, dur = (shots - 1) * gap + 4.6;
+    const { ev, dist } = this._place('cannon', pos, variant, dur, 3);
+    const env = this._spatialChain(ev, clamp(3400 * Math.pow(90 / Math.max(90, dist), 0.7), 320, 3400));
+    setVal(env.gain, 1);
+    if (ev.send) setVal(ev.send.gain, 1.1);
+    for (let k = 0; k < shots; k++) {
+      const t0 = ev.start + 0.02 + k * gap;
+      const boom = ctx.createOscillator(), bg = ctx.createGain();
+      boom.type = 'sine';
+      setV(boom.frequency, 88, t0); expRamp(boom.frequency, 31, t0 + 0.55);
+      setV(bg.gain, 0.0001, t0); expRamp(bg.gain, 1.5, t0 + 0.012); expRamp(bg.gain, 0.0001, t0 + 1.05);
+      boom.connect(bg); bg.connect(env); boom.start(t0); boom.stop(t0 + 1.1);
+      const blast = loopSource(ctx, this.buffers.brown, rng, 1.6), lp = ctx.createBiquadFilter(), ng = ctx.createGain();
+      lp.type = 'lowpass'; setVal(lp.Q, 0.7);
+      setV(lp.frequency, 2600, t0); expRamp(lp.frequency, 120, t0 + 1.1);
+      setV(ng.gain, 0.0001, t0); expRamp(ng.gain, 1.9, t0 + 0.006); expRamp(ng.gain, 0.28, t0 + 0.22); expRamp(ng.gain, 0.0001, t0 + 1.7);
+      blast.connect(lp); lp.connect(ng); ng.connect(env); blast.stop(t0 + 1.8);
+      ev.nodes.push(boom, bg, blast, lp, ng);
+      for (const [d, a, f] of [[0.62 + rng() * 0.15, 0.24, 420], [1.25 + rng() * 0.3, 0.14, 280], [2.1 + rng() * 0.4, 0.07, 200]]) {   // echoes off the hills
+        const e = loopSource(ctx, this.buffers.brown, rng, 1), el = ctx.createBiquadFilter(), eg = ctx.createGain(), t1 = t0 + d;
+        el.type = 'lowpass'; setVal(el.frequency, f);
+        setV(eg.gain, 0.0001, t1); linRamp(eg.gain, a, t1 + 0.14); expRamp(eg.gain, 0.0001, t1 + 1.3);
+        e.connect(el); el.connect(eg); eg.connect(env); e.stop(t1 + 1.4);
+        ev.nodes.push(e, el, eg);
       }
     }
-    const amp = 0.95;
-    setV(env.gain, 0.0001, t);
-    expRamp(env.gain, amp, t + Math.min(2.2, dur * 0.25));
-    setV(env.gain, amp, t + dur - Math.min(3.5, dur * 0.35));
-    expRamp(env.gain, 0.0001, t + dur);
-    osc.start(t); osc.stop(t + dur + 0.1);
-    osc2.start(t); osc2.stop(t + dur + 0.1);
-    ev.osc = osc; ev.osc2 = osc2;
-    ev.nodes = [osc, osc2, oscMix, shape, env];
-    this.cooldown.siren = 20 / this.rateScale;
-    this._record(ev);
-    cleanupAfter(ctx, ev.end + 0.5, () => { for (const n of ev.nodes) n.disconnect(); ev.panner.disconnect(); ev.lp.disconnect(); ev.send?.disconnect(); });
-    return ev;
+    ev.nodes.push(env);
+    this.cooldown.cannon = 40 / Math.max(0.01, this.rateScale);
+    return this._finish(ev);
   }
 
-  _moveSiren(ev, dt, t, s) {
-    if (t > ev.end) return;
-    ev.x += ev.vx * dt; ev.z += ev.vz * dt;
-    if (this.hooks.groundHeight) { const g = this.hooks.groundHeight(ev.x, ev.z); if (Number.isFinite(g)) ev.y = g + 1.5; }
-    if (!this._evOk(ev)) return;
-    setNodePosition(ev.panner, ev.x, ev.y, ev.z, t, 0.08);
-    const l = this.hooks.listener();
-    const dx = l.x - ev.x, dy = l.y - ev.y, dz = l.z - ev.z;
-    const d = Math.max(1, Math.hypot(dx, dy, dz));
-    // doppler: radial velocity toward listener
-    const vr = (ev.vx * dx + ev.vz * dz) / d;
-    const ratio = SPEED_OF_SOUND / Math.max(200, SPEED_OF_SOUND - vr);
-    const cents = clamp(1200 * Math.log2(ratio), -120, 120);
-    setT(ev.osc.detune, cents, t, 0.1);
-    setT(ev.osc2.detune, cents, t, 0.1);
-    setT(ev.lp.frequency, this._distanceCutoff(d), t, 0.2);
-    // envelope-following level for the debug HUD (0..1)
-    const phase = clamp01((t - ev.start) / Math.min(2.2, (ev.end - ev.start) * 0.25)) * clamp01((ev.end - t) / Math.min(3.5, (ev.end - ev.start) * 0.35));
-    ev.level = phase * clamp01(45 / d);
-  }
-
-  // -------------------------------------------------------------------------- horns
-  horn(pos = null) {
-    const ctx = this.ctx, rng = this.rng, t = ctx.currentTime;
-    const p = this._pos(pos, 'horn');
-    const truck = rng() < 0.22;
-    // real horns are a diaphragm pair a third apart; trucks use air horns a fourth apart and much lower
-    const f1 = truck ? 205 + rng() * 40 : [349, 370, 392, 415, 440, 466][Math.floor(rng() * 6)];
-    const f2 = f1 * (truck ? 1.33 : 1.26);
-    const honks = rng() < 0.4 ? 2 : 1;
-    const hold = truck ? 0.6 + rng() * 0.7 : 0.18 + rng() * 0.5;
-    const gap = 0.15 + rng() * 0.12;
-    const dur = honks * (hold + gap) + 0.15;
-    const ev = { kind: 'horn', variant: truck ? 'truck' : 'car', x: p.x, y: (p.y || 0) + 1, z: p.z, start: t, end: t + dur, level: 0 };
-    const l = this.hooks.listener();
-    const dist = Math.hypot(ev.x - l.x, ev.y - l.y, ev.z - l.z);
-    const env = this._spatialChain(ev, Math.min(this._distanceCutoff(dist), 4200));
-    const o1 = ctx.createOscillator(); o1.type = 'sawtooth'; setVal(o1.frequency, f1);
-    const o2 = ctx.createOscillator(); o2.type = 'sawtooth'; setVal(o2.frequency, f2);
-    const o1b = ctx.createOscillator(); o1b.type = 'square'; setVal(o1b.frequency, f1 * 1.004); // slight beating = diaphragm buzz
-    const o3 = ctx.createOscillator(); o3.type = 'square'; setVal(o3.frequency, f1 * 0.5);
-    const g1b = ctx.createGain(); setVal(g1b.gain, 0.25);
-    const g3 = ctx.createGain(); setVal(g3.gain, truck ? 0.35 : 0.06);
-    const pre = ctx.createGain(); setVal(pre.gain, 0.6);
-    o1.connect(pre); o2.connect(pre); o1b.connect(g1b); g1b.connect(pre); o3.connect(g3); g3.connect(pre);
-    // horn body resonances (bell/trumpet formants) instead of a single bandpass
-    const nodes = [o1, o2, o1b, o3, g1b, g3, pre, env];
-    for (const [f, q, g] of truck ? [[420, 3, 1], [900, 4, 0.7], [1500, 5, 0.3]] : [[1000, 3, 1], [1700, 4, 0.8], [2600, 5, 0.35]]) {
-      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; setVal(bp.frequency, f * (0.95 + rng() * 0.1)); setVal(bp.Q, q);
-      const bg = ctx.createGain(); setVal(bg.gain, g);
-      pre.connect(bp); bp.connect(bg); bg.connect(env); nodes.push(bp, bg);
+  // -------------------------------------------------------------------------- bosun's pipe
+  /** Low note, slide, high note with a warble on it. `variant`: 'haul' (one long) or 'aboard' (low-high-low). */
+  pipe(pos = null, variant = null) {
+    const ctx = this.ctx, rng = this.rng;
+    variant = variant || (rng() < 0.5 ? 'haul' : 'aboard');
+    const lo = 1980 * (0.97 + rng() * 0.06), hi = lo * 1.5;
+    const parts = variant === 'haul' ? [[lo, lo, 0.35], [lo, hi, 0.30], [hi, hi, 1.5], [hi, lo * 1.1, 0.22]] : [[lo, lo, 0.8], [lo, hi, 0.22], [hi, hi, 0.75], [hi, lo, 0.28], [lo, lo, 0.9]];
+    const dur = parts.reduce((a, p) => a + p[2], 0);
+    const { ev, dist } = this._place('pipe', pos, variant, dur + 0.2, 6);
+    const env = this._spatialChain(ev, this._distanceCutoff(dist)), t0 = ev.start + 0.02;
+    const osc = ctx.createOscillator(), o2 = ctx.createOscillator(), g2 = ctx.createGain(), warble = ctx.createOscillator(), wg = ctx.createGain();
+    osc.type = 'sine'; o2.type = 'sine'; setVal(g2.gain, 0.10);
+    const curve = [], N = 64;
+    for (let i = 0; i < N; i++) {
+      let at = (i / (N - 1)) * dur, f = lo;
+      for (const [a, b, d] of parts) { if (at <= d + 1e-6) { f = a + (b - a) * (0.5 - 0.5 * Math.cos(Math.PI * at / d)); break; } at -= d; f = b; }
+      curve.push(f);
     }
-    const direct = ctx.createGain(); setVal(direct.gain, 0.25); pre.connect(direct); direct.connect(env); nodes.push(direct);
-    const amp = truck ? 1.0 : 0.8;
-    let tt = t;
-    setV(env.gain, 0.0001, t);
-    for (let k = 0; k < honks; k++) {
-      // attack "blat": pitch sags in for a few ms while the diaphragm spins up
-      for (const [o, base] of [[o1, f1], [o2, f2], [o1b, f1 * 1.004]]) { setV(o.frequency, base * 0.93, tt); expRamp(o.frequency, base, tt + 0.045); }
-      expRamp(env.gain, amp, tt + 0.025);
-      setV(env.gain, amp, tt + hold);
-      expRamp(env.gain, 0.0001, tt + hold + 0.07);
-      tt += hold + gap;
-    }
-    for (const o of [o1, o2, o1b, o3]) { o.start(t); o.stop(t + dur + 0.05); }
-    ev.nodes = nodes;
-    ev.level = 1;
-    this.cooldown.horn = 2.5 / this.rateScale;
-    this._record(ev);
-    cleanupAfter(ctx, ev.end + 0.3, () => { for (const n of ev.nodes) n.disconnect(); ev.panner.disconnect(); ev.lp.disconnect(); ev.send?.disconnect(); });
-    return ev;
+    setCurve(osc.frequency, curve, t0, dur); setCurve(o2.frequency, curve.map((f) => f * 2), t0, dur);
+    setVal(warble.frequency, 13 + rng() * 3); setVal(wg.gain, 22);
+    warble.connect(wg); wg.connect(osc.frequency);
+    const breath = loopSource(ctx, this.buffers.white, rng, 1), bp = ctx.createBiquadFilter(), ng = ctx.createGain();
+    bp.type = 'bandpass'; setVal(bp.Q, 5); setCurve(bp.frequency, curve, t0, dur); setVal(ng.gain, 0.14);
+    breath.connect(bp); bp.connect(ng); ng.connect(env);
+    osc.connect(env); o2.connect(g2); g2.connect(env);
+    setV(env.gain, 0.0001, t0); expRamp(env.gain, 0.34, t0 + 0.05); setV(env.gain, 0.34, t0 + dur - 0.12); expRamp(env.gain, 0.0001, t0 + dur);
+    for (const o of [osc, o2, warble, breath]) { if (o !== breath) o.start(t0); o.stop(t0 + dur + 0.05); }
+    ev.nodes = [osc, o2, g2, warble, wg, breath, bp, ng, env];
+    this.cooldown.pipe = 14 / Math.max(0.01, this.rateScale);
+    return this._finish(ev);
   }
 
-  // -------------------------------------------------------------------------- car pass-by (real vehicle on the nearest street)
+  // -------------------------------------------------------------------------- conch
+  /** Blown shell: a lip buzz settling onto one long hollow note, air leaking round it. */
+  conch(pos = null) {
+    const ctx = this.ctx, rng = this.rng;
+    const f = 232 * (0.94 + rng() * 0.14), blasts = rng() < 0.4 ? 2 : 1, hold = 1.7 + rng() * 0.9, gap = 0.45, dur = blasts * (hold + gap);
+    const { ev, dist } = this._place('conch', pos, blasts > 1 ? 'twice' : 'once', dur, 2);
+    const env = this._spatialChain(ev, Math.min(this._distanceCutoff(dist), 2600));
+    setVal(env.gain, 1);
+    ev.nodes = [env];
+    for (let k = 0; k < blasts; k++) {
+      const t0 = ev.start + 0.02 + k * (hold + gap), o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), body = ctx.createBiquadFilter(), g = ctx.createGain();
+      o.type = 'sawtooth'; lp.type = 'lowpass'; body.type = 'peaking'; setVal(lp.Q, 1.2); setVal(body.frequency, 470); setVal(body.Q, 2); setVal(body.gain, 8);
+      setCurve(o.frequency, [0.90, 0.985, 1, 1.004, 1, 0.998, 1.002, 0.99, 0.93].map((m) => m * f), t0, hold);
+      setV(lp.frequency, 320, t0); expRamp(lp.frequency, 1250, t0 + 0.35); setV(lp.frequency, 1250, t0 + hold * 0.7); expRamp(lp.frequency, 380, t0 + hold);
+      setV(g.gain, 0.0001, t0); expRamp(g.gain, 0.42, t0 + 0.16); setV(g.gain, 0.42, t0 + hold * 0.72); expRamp(g.gain, 0.0001, t0 + hold);
+      o.connect(lp); lp.connect(body); body.connect(g); g.connect(env); o.start(t0); o.stop(t0 + hold + 0.03);
+      const air = loopSource(ctx, this.buffers.pink, rng, 1), bp = ctx.createBiquadFilter(), ag = ctx.createGain();
+      bp.type = 'bandpass'; setVal(bp.frequency, 700); setVal(bp.Q, 0.8); setVal(ag.gain, 0.20);
+      air.connect(bp); bp.connect(ag); ag.connect(g); air.stop(t0 + hold + 0.03);
+      ev.nodes.push(o, lp, body, g, air, bp, ag);
+    }
+    this.cooldown.conch = 30 / Math.max(0.01, this.rateScale);
+    return this._finish(ev);
+  }
+
+  // -------------------------------------------------------------------------- pass-by (a real horse or cart on the nearest street)
   carPass(s, type = null) {
     const t = this.ctx.currentTime;
     const l = this.hooks.listener();
@@ -339,40 +319,37 @@ export class OneShots {
     return ev;
   }
 
-  // -------------------------------------------------------------------------- clock-tower bell
+  // -------------------------------------------------------------------------- ship's bell
+  /** The watch bell: one stroke for each half-hour since four, eight or twelve, struck in pairs. */
   bell(hour) {
-    const ctx = this.ctx, rng = this.rng, t = ctx.currentTime;
+    const ctx = this.ctx, rng = this.rng;
     if (!this.bellPos) this.bellPos = this._pos(null, 'bell');
-    const p = this.bellPos;
-    const strikes = Math.min(6, (hour % 12) || 12);
-    const interval = 1.7;
-    const ring = 4.5;
-    const dur = strikes * interval + ring;
-    const ev = { kind: 'bell', variant: `${strikes}×`, x: p.x, y: (p.y || 0) + 30, z: p.z, start: t, end: t + dur, level: 0.6 };
-    const l = this.hooks.listener();
-    const dist = Math.hypot(ev.x - l.x, ev.y - l.y, ev.z - l.z);
-    const env = this._spatialChain(ev, Math.min(this._distanceCutoff(dist), 4500));
+    const halves = Math.round((((+hour || 0) % 4) + 4) % 4 * 2), strikes = halves === 0 ? 8 : halves;
+    const when = (k) => Math.floor(k / 2) * 1.35 + (k % 2) * 0.36, ringFor = 3.4, dur = when(strikes - 1) + ringFor;
+    const { ev, dist } = this._place('bell', this.bellPos, `${strikes} bells`, dur, 9);
+    const env = this._spatialChain(ev, Math.min(this._distanceCutoff(dist), 7000));
     setVal(env.gain, 1);
-    setV(env.gain, 1, t);
-    const f0 = 392 * (0.92 + rng() * 0.1);
-    const partials = [[0.5, 0.35, 6.5], [1, 1, 5], [1.183, 0.45, 3.4], [1.506, 0.35, 2.8], [2.0, 0.28, 2.1], [2.514, 0.18, 1.5], [2.662, 0.12, 1.3], [3.011, 0.1, 1.0]];
-    const nodes = [env];
+    const f0 = 1085;
+    const partials = [[0.5, 0.20, 3.2], [1, 1, 2.9], [1.19, 0.42, 2.2], [1.51, 0.30, 1.7], [2.01, 0.34, 1.4], [2.66, 0.18, 0.9], [3.43, 0.10, 0.6]];
+    ev.nodes = [env];
     for (let k = 0; k < strikes; k++) {
-      const ts = t + k * interval;
+      const ts = ev.start + 0.02 + when(k), force = 0.88 + rng() * 0.12;
       for (const [ratio, amp, decay] of partials) {
         const o = ctx.createOscillator(); o.type = 'sine'; setVal(o.frequency, f0 * ratio);
         const g = ctx.createGain();
         setV(g.gain, 0.0001, ts);
-        expRamp(g.gain, amp * 0.32, ts + 0.006);
-        setT(g.gain, 0.0001, ts + 0.01, decay / 4);
+        expRamp(g.gain, amp * 0.20 * force, ts + 0.003);
+        setT(g.gain, 0.0001, ts + 0.006, decay / 5);
         o.connect(g); g.connect(env);
-        o.start(ts); o.stop(ts + ring);
-        nodes.push(o, g);
+        o.start(ts); o.stop(ts + ringFor);
+        ev.nodes.push(o, g);
       }
+      const clap = loopSource(ctx, this.buffers.white, rng, 1), bp = ctx.createBiquadFilter(), cg = ctx.createGain();     // clapper on brass
+      bp.type = 'bandpass'; setVal(bp.frequency, 3800); setVal(bp.Q, 1.2);
+      setV(cg.gain, 0.0001, ts); expRamp(cg.gain, 0.16 * force, ts + 0.002); expRamp(cg.gain, 0.0001, ts + 0.03);
+      clap.connect(bp); bp.connect(cg); cg.connect(env); clap.stop(ts + 0.05);
+      ev.nodes.push(clap, bp, cg);
     }
-    ev.nodes = nodes;
-    this._record(ev);
-    cleanupAfter(ctx, ev.end + 0.3, () => { for (const n of ev.nodes) n.disconnect(); ev.panner.disconnect(); ev.lp.disconnect(); ev.send?.disconnect(); });
-    return ev;
+    return this._finish(ev);
   }
 }

@@ -1,0 +1,11 @@
+{
+  "id": "wicker_basket_02",
+  "name": "Wicker Basket 02",
+  "type": "models",
+  "authors": {
+    "Kuutti Siitonen": "All"
+  },
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/wicker_basket_02",
+  "note": "decimated 17850 -> 898 triangles for real-time use"
+}

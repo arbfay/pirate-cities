@@ -1,16 +1,18 @@
 /**
  * props — street furniture.
  *
- * Scatters trees, benches, bins, hydrants, planters, signs, traffic signals, bus shelters, hedges,
- * fences and kerbside parked cars along the road network (`roads.api.sampleEdge`, `roads:changed`)
- * and along lot boundaries (`zones.api.lotsFor`). Everything is instanced with per-instance distance
- * and frustum culling plus a tree LOD, so the draw-call count stays flat as the city grows.
+ * Scatters lanterns, casks, crates, market stalls and handcarts along the road network
+ * (`roads.api.sampleEdge`, `roads:changed`), driftwood fences and yard clutter along lot boundaries
+ * (`zones.api.lotsFor`), and boats, nets, torches and guns along the foreshore. Everything is
+ * instanced with per-instance distance and frustum culling plus a tree LOD, so the draw-call count
+ * stays flat as the city grows.
  *
- * Street lighting: the road asset itself carries the lamp posts (CS2-style, phase-locked to the
- * analytic light pools the asphalt shader paints), so props does not duplicate the poles — it adds
- * what a shader pool cannot do: real PointLights (up to ~14, the ones nearest the camera), warm
- * halos around every luminaire and its own classic lamps on the park paths the road asset leaves
- * unlit. `world.props.api.refresh()` re-scatters after the network changes.
+ * Street lighting: lanterns on posts every thirty paces, alternating sides, and torches where a crowd
+ * gathers. Each lays a warm pool on the ground and hangs a halo on its flame; the ones nearest the
+ * camera (up to ~14) also get a real PointLight.
+ *
+ * `world.props.api.place(kind, items)` pins set dressing that other modules own (landmarks, the
+ * waterfront). It stays put when `refresh()` re-scatters after the network changes.
  */
 import { PropAssets } from './PropAssets.js';
 import { PropRenderer } from './PropRenderer.js';
@@ -49,6 +51,18 @@ export async function init(ctx) {
       counts: { ...scatter.counts },
       models: assets.modelSizes,
     }),
+    /**
+     * Permanent set dressing from another module (harbour, squares): `kind` is any id in PropAssets.
+     * Survives re-scatters. Items are { x, z, yaw, y?, s?, tint? }.
+     */
+    place: (kind, items) => {
+      for (const it of [].concat(items)) {
+        const item = { yaw: 0, s: 1, ...it };
+        if (item.y == null) item.y = scatter.groundY(item.x, item.z);
+        scatter.extras.push({ kind, item });
+      }
+      schedule(0.2);
+    },
     /** Debug: every placement of one kind (used by the showcase to aim the cameras). */
     itemsOf: (kindId) => {
       const k = assets.kinds.get(kindId);

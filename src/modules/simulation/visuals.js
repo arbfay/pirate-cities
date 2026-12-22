@@ -7,8 +7,7 @@
  *   2. Stand-in massing blocks for the economy's synthetic stock (standins.js) until the
  *      buildings module delivers real buildings.
  *   3. Info-view overlay (infoview.js).
- * Textures: CC0 ambientCG sets (public/assets/simulation/tex), shared sets (public/assets/shared)
- * and seeded canvas textures (textures.js). Everything loads lazily.
+ * Textures: the town's CC0 sets (public/assets/shared) and seeded canvas textures. Everything loads lazily.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -17,19 +16,19 @@ import { smoothstep } from '../../shared/math.js';
 import { SERVICE_TYPES } from './services.js';
 import { RECIPES, makeBuilder } from './recipes.js';
 import { buildVehicle } from './vehicles.js';
+import { makeFlagMaterial, makeJollyRogerTexture } from '../../shared/flag.js';
 import { makeLightPool } from './textures.js';
 import { InfoViewOverlay } from './infoview.js';
 import { StandInBuildings } from './standins.js';
 
-const TEX = '/assets/simulation/tex/';
+/** The town's own Poly Haven sets, so a watch house weathers like the tavern beside it. */
 const SETS = {
-  concrete: { dir: TEX + 'Concrete034/', files: { map: 'Color.jpg', normalMap: 'NormalGL.jpg', roughnessMap: 'Roughness.jpg' } },
-  brick_yellow: { dir: '/assets/shared/bricks_yellow/', files: { map: 'color.jpg', normalMap: 'normal.jpg', roughnessMap: 'roughness.jpg', aoMap: 'ao.jpg' } },
-  paving: { dir: TEX + 'PavingStones131/', files: { map: 'Color.jpg', normalMap: 'NormalGL.jpg', roughnessMap: 'Roughness.jpg', aoMap: 'AmbientOcclusion.jpg' } },
+  stone: 'coral_stone_wall', plaster: 'damaged_plaster', planks: 'weathered_brown_planks', timber: 'old_planks_02',
+  shakes: 'roof_slates_02', tiles: 'roof_09', rubble: 'cobblestone_large_01',
 };
-const NO_SHADOW = new Set(['paving', 'pool', 'kerb']);
+const NO_SHADOW = new Set(['paving', 'pool', 'kerb', 'dark']);
 const NO_AO = new Set(['pool']);
-const WALL_KEYS = new Set(['stone', 'ochre', 'white']);
+const WALL_KEYS = new Set(['stone', 'ochre', 'white', 'planks']);
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -68,39 +67,37 @@ export class ServiceVisuals {
     const { assets, engine } = this.ctx;
     this._loading = (async () => {
       const sets = {};
-      await Promise.all(Object.entries(SETS).map(async ([key, s]) => {
-        const files = {};
-        for (const [slot, f] of Object.entries(s.files)) files[slot] = s.dir + f;
-        sets[key] = await assets.loadPBR(files);
-        for (const t of Object.values(sets[key])) t.anisotropy = engine.maxAnisotropy;
+      await Promise.all(Object.entries(SETS).map(async ([key, id]) => {
+        const f = (n) => `/assets/shared/${id}/${n}.jpg`;
+        sets[key] = await assets.loadPBR({ map: f('color'), normalMap: f('normal'), roughnessMap: f('arm'), aoMap: f('arm') }, { anisotropy: engine.maxAnisotropy });
       }));
 
       const reg = (m) => engine.registerMaterial(m);
-      const mk = (set, extra = {}, prep = null) => {
-        const t = sets[set] || {};
-        const params = { roughness: 1, metalness: t.metalnessMap ? 0.6 : 0 };
-        for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (t[k]) params[k] = t[k];
-        const m = new THREE.MeshStandardMaterial({ ...params, ...extra });
-        if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
-        if (prep) prep(m);                       // custom cache key + onBeforeCompile before registration
-        return reg(m);
-      };
+      /** Scanned surface with a linear gain over its albedo. */
+      const mk = (set, r, g, b, normal = 1.5, extra = {}) => reg(new THREE.MeshStandardMaterial({
+        ...sets[set], color: new THREE.Color().setRGB(r, g, b), roughness: 1, metalness: 0, normalScale: new THREE.Vector2(normal, normal), ...extra,
+      }));
+      const wall = { vertexColors: true };
       const paint = (color, roughness = 0.55, metalness = 0.1, extra = {}) => reg(new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra }));
-      const wall = (set, extra = {}) => mk(set, { vertexColors: true, ...extra });
 
       const mats = {
-        stone: wall('brick_yellow', { color: 0xdbc19a }),
-        ochre: wall('concrete', { color: 0xf1a865 }),
-        white: wall('concrete', { color: 0xffedcd }),
-        kerb: mk('concrete', { color: 0xc7ae8b }),
-        paving: mk('paving', { color: 0xe6cca0 }),
-        roof: mk('concrete', { color: 0xbf4924, normalScale: new THREE.Vector2(0.5, 0.5) }),
-        oak: paint(0x804424, 0.88, 0), dark: paint(0x39271e, 0.87, 0),
-        blue: paint(0x17575b, 0.76, 0), red: paint(0x9c2920, 0.77, 0),
-        sail: paint(0xffe6af, 0.9, 0), gold: paint(0xe4a64a, 0.35, 0.43),
-        leaves: paint(0x3f6432, 0.94, 0), water: paint(0x228c9c, 0.23, 0.12),
+        stone: mk('stone', 1.02, 1.0, 0.96, 1.6, wall),
+        ochre: mk('plaster', 1.18, 0.94, 0.62, 1.4, wall),
+        white: mk('plaster', 1.14, 1.10, 0.98, 1.4, wall),
+        planks: mk('planks', 1.45, 1.50, 1.60, 1.4, wall),
+        kerb: mk('stone', 0.92, 0.90, 0.86, 1.6),
+        paving: mk('rubble', 0.72, 0.76, 0.84, 1.6),
+        shakes: mk('shakes', 0.70, 0.57, 0.44, 1.6),
+        tiles: mk('tiles', 0.98, 0.58, 0.42),
+        oak: mk('timber', 1.35, 1.22, 1.08, 1.4),
+        dark: paint(0x28221d, 0.62, 0.5),
+        blue: paint(0x2c4a4c, 0.86, 0), red: paint(0x6e2a20, 0.86, 0),
+        sail: paint(0xb49d72, 0.95, 0), gold: paint(0xd39a35, 0.32, 0.85),
+        bone: paint(0xcfc4a4, 0.75, 0),
+        leaves: paint(0x3f5a2e, 0.94, 0), water: paint(0x1d4a4c, 0.12, 0),
+        roger: reg(makeFlagMaterial(makeJollyRogerTexture(), engine.globalUniforms.uTime)),
         stable: reg(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })),
-        glass: reg(new THREE.MeshStandardMaterial({ color: 0x293232, emissive: 0xff9b3d, roughness: 0.5 })),
+        glass: reg(new THREE.MeshStandardMaterial({ color: 0x1b1f1c, emissive: 0xff9b3d, roughness: 0.5 })),
         lamp: reg(new THREE.MeshStandardMaterial({ color: 0xfdb64f, emissive: 0xffaa46, roughness: 0.4 })),
         pool: new THREE.MeshBasicMaterial({ map: makeLightPool(), color: 0xffad56, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
       };

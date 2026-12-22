@@ -1,6 +1,7 @@
-/** Port traffic. One instanced geometry per style and detail level, +Z forward, in metres. */
+/** Port traffic: riders, coaches and two-wheeled cargo carts (id `chariot`). One instanced geometry per style and detail level, +Z forward, in metres. */
 import * as THREE from 'three';
 import { MeshBuilder, lin } from './Geometry.js';
+import { tricorn } from './PedestrianModel.js';
 
 export const VEHICLE_SPECS = {
   horse:   { len: 2.9, wid: 0.94, weight: 0.45, vmax: 1 },
@@ -11,12 +12,13 @@ export const VEHICLE_IDS = Object.keys(VEHICLE_SPECS);
 export const PAINT_COLOURS = [
   [32, 0x814028], [19, 0x432a22], [14, 0xc48148], [11, 0x31272a], [13, 0xe6d6bb], [11, 0x9b5638],
 ];
-export const BOX_COLOURS = [0x8e2822, 0x154947, 0x233659, 0xaa6827, 0x61273a, 0x36533e];
+export const BOX_COLOURS = [0x5e241b, 0x23403c, 0x26303f, 0x6f4a22, 0x47232c, 0x2f3a2c];
 
 const colour = hex => ({ color: lin(hex) });
 const coat = { paint: 1 }, livery = { paint2: 1 };
-const dark = colour(0x291e1a), wood = colour(0x854b28), brass = colour(0xe9ad4c);
-const skin = colour(0xc98859), linen = colour(0xf4dca7), glass = colour(0x1c3037);
+const dark = colour(0x291e1a), wood = colour(0x6a4a30), brass = colour(0xb98a34);
+const skin = colour(0xc98859), linen = colour(0xc2ae82), glass = colour(0x1c3037);
+const cooper = colour(0x6b4527);
 const sides = [-1, 1];
 
 // A tapered length of bone, timber or leather. Constructed once at load time.
@@ -79,17 +81,16 @@ function horse(b, z, near) {
   }
 }
 
-function driver(b, z, seat, standing, mounted, near) {
+function driver(b, z, seat, mounted, near) {
   rod(b,[0,seat,z],[0,seat+0.56,z+0.03],0.18,0.229,livery);
   rod(b,[0,seat+0.54,z+0.045],[0,seat+0.84,z+0.045],0.135,0.148,skin);
-  rod(b,[0,seat+0.79,z+0.03],[0,seat+0.87,z+0.03],0.255,0.245,dark,near?10:5);
+  tricorn(b,0,seat+0.80,z+0.03,0.27,dark,near?brass:dark,near?12:6);
   if (near) {
-    rod(b,[0,seat+0.86,z+0.03],[0,seat+0.99,z+0.03],0.161,0.14,dark,8);
     rod(b,[0,seat+0.115,z],[0,seat+0.17,z],0.201,0.207,brass);
     b.box(0,seat+0.52,z+0.215,0.12,0.18,0.055,linen);
   }
   for (const s of sides) {
-    const knee = [s*(mounted?0.38:0.15),seat-(standing?0.41:0.15),z+(standing?0.1:0.31)];
+    const knee = [s*(mounted?0.38:0.15),seat-0.15,z+0.31];
     const boot = [knee[0],knee[1]-0.43,knee[2]-0.065];
     rod(b,[s*0.13,seat,z],knee,0.105,0.08,dark,5);
     rod(b,knee,boot,0.085,0.069,dark,5);
@@ -127,9 +128,9 @@ export function buildVehicleGeometry(id, lod = 0) {
   const near = lod === 0, mounted = id === 'horse', coach = id === 'coach';
   const z = mounted ? -0.04 : spec.len/2 - 1.40;
   horse(b,z,near);
-  const seat = mounted ? 1.55 : coach ? 1.36 : 1.58;
+  const seat = mounted ? 1.55 : coach ? 1.36 : 1.18;
   const driverZ = mounted ? z-0.10 : z-1.99;
-  driver(b,driverZ,seat,id === 'chariot',mounted,near);
+  driver(b,driverZ,seat,mounted,near);
   if (mounted) {
     b.box(0,1.46,z-0.11,0.62,0.17,0.67,dark);
   } else {
@@ -157,13 +158,21 @@ export function buildVehicleGeometry(id, lod = 0) {
         }
       }
     } else {
+      // cargo cart: slatted sides, raked tailboard, and somebody else's rum
+      const bed = 0.82;
       wheels(b,spec,mid-0.14,near);
-      b.box(0,1.09,front,1.42,0.74,0.11,livery);
-      b.box(0,1.46,front,1.49,0.065,0.15,brass);
+      b.box(0,bed-0.06,mid,1.36,0.07,len,wood);
+      b.box(0,1.10,driverZ+0.02,1.26,0.09,0.36,wood);
       for (const s of sides) {
-        b.box(s*0.655,1.005,mid,0.09,0.53,len,livery);
-        b.box(s*0.655,1.29,mid,0.10,0.052,len,brass);
+        for (const y of near ? [1.02,1.24] : [1.12]) b.box(s*0.655,y,mid,0.05,near?0.12:0.36,len,wood);
+        if (near) for (const dz of [-0.92,-0.3,0.32,0.92]) b.box(s*0.665,1.06,mid+dz,0.07,0.56,0.08,dark);
       }
+      const cask = (x,z0) => {
+        rod(b,[x,bed-0.02,z0],[x,bed+0.40,z0],0.25,0.31,cooper,near?9:5); rod(b,[x,bed+0.40,z0],[x,bed+0.82,z0],0.31,0.25,cooper,near?9:5);
+        if (near) for (const y of [0.10,0.34,0.47,0.72]) rod(b,[x,bed+y-0.025,z0],[x,bed+y+0.025,z0],y<0.2||y>0.6?0.283:0.316,y<0.2||y>0.6?0.283:0.316,dark,9);
+      };
+      cask(-0.32,back+0.38); cask(0.32,back+0.40); cask(-0.02,back+0.96);
+      if (near) for (const [x,z0,y] of [[0.40,back+1.10,0.16],[-0.42,back+1.12,0.14]]) rod(b,[x-0.16,bed+y,z0],[x+0.16,bed+y,z0],0.21,0.17,linen,7);
     }
   }
   if (near) for (const s of sides) {

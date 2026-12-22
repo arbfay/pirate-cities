@@ -1,129 +1,45 @@
 /**
  * props — asset & material library.
  *
- * Loads the shared CC0 glTF props (bench, trash can, hydrant, planter, classic street lamp,
- * covered car), bakes each into one merged geometry per material, and builds every procedural
- * material used by the module. Every lit material goes through `engine.registerMaterial` before
- * the first render (ARCHITECTURE §3) so CSM shadows and the environment hooks apply.
+ * Loads the shared CC0 models a harbour is littered with (casks, crates, chests, cannon, lanterns), builds
+ * every procedural prop and material the module uses, and registers each lit material with the engine
+ * before the first render (ARCHITECTURE §3) so CSM shadows and the environment hooks apply.
  *
  * The result is a map of "kinds": id → { parts:[{geometry, material, cast, receive, tint}],
  * lodParts, lodDist, maxDist, cap, radius }. The renderer turns each part into one InstancedMesh.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { clusterDecimate, triangleCount } from '../../shared/decimate.js';
+import { bakeModel } from '../../shared/bakeModel.js';
+import { buildPalm, makeFrondTexture, makePalmBarkTexture } from '../../shared/palm.js';
+import { makeRng } from '../../shared/random.js';
+import { makeFlagMaterial, makeJollyRogerTexture } from '../../shared/flag.js';
 import {
-  makeLeafCardTexture, makeBarkTexture, makeSoilTexture, makeSignAtlas, makeNameAtlas,
-  makeChainLinkTexture, makeHaloTexture, makeAdPosterTexture, makeGrateTexture, makeApronTexture, SIGN_TILES,
-  makeGrassCardTexture, makeContactTexture, makeLightPoolTexture, makeGroundDecalTexture,
+  makeLeafCardTexture, makeBarkTexture, makeHaloTexture,
+  makeGrassCardTexture, makeContactTexture, makeLightPoolTexture, makeSoilDecalTexture,
 } from './PropTextures.js';
-import {
-  makeTree, makeTreePit, makeTrafficSignal, makeSignPost, makeSignPanel, makeNameBlade,
-  makeBusShelter, makeHedge, makePicketFence, makeChainFence, makeBollard, makeHaloQuad,
-  makeCycleStand, makeNewsBox, makeApron, makeShrub,
-} from './PropGeometry.js';
-import {
-  makeGroundQuad, makeGrassTuft, makeRock, makeMailbox, makeWheelieBin, makeUtilityBox,
-  makeAboard, makeGardenShed,
-} from './PropDressing.js';
+import { makeTree, makeHaloQuad, makeShrub } from './PropGeometry.js';
+import { makeGroundQuad, makeGrassTuft, makeRock } from './PropDressing.js';
+import * as pirate from './PirateProps.js';
 
-const MODELS = '/assets/shared/models/';
+const SHARED = '/assets/shared/';
 
-/** Decimation grid, as a fraction of the model's bounding-box diagonal (bigger = coarser). */
-const DECIMATE = {
-  hydrant: 0.03, hydrant_aged: 0.04, bin: 0.036, bin_rust: 0.042,
-  planter: 0.04, lamp_classic: 0.024,
+/** Scanned props: kind id → model, real-world scale, and how it is drawn. */
+const MODELS = {
+  barrel: { id: 'wine_barrel_01', scale: 1.1, maxDist: 210, cap: 520 },
+  crate_a: { id: 'wooden_crate_01', scale: 1.5, maxDist: 190, cap: 320 },
+  crate_b: { id: 'wooden_crate_02', scale: 1.5, maxDist: 190, cap: 320 },
+  basket: { id: 'wicker_basket_02', scale: 1.7, maxDist: 110, cap: 200, cast: false },
+  bucket: { id: 'wooden_bucket_02', scale: 1.4, maxDist: 100, cap: 200, cast: false },
+  chest: { id: 'treasure_chest', scale: 1.0, maxDist: 150, cap: 80 },
+  cannon: { id: 'cannon_01', scale: 1.0, maxDist: 320, cap: 120 },
 };
+/** Past this many metres casks and guns swap to a built stand-in: there are hundreds of them in view. */
+const LOD_NEAR = 32;
 
-/** Scale applied to a baked variant (number = uniform, [x,y,z] = per axis). The CC0 originals are
- *  studio props photographed at their real size; only a few need nudging into street proportions. */
-const MODEL_SCALE = {
-  bench: [1.50, 1.02, 1.25],      // 1.16 × 0.89 × 0.50 m original → a 1.75 m public bench
-  planter: 1.25,
-  lamp_classic: 2.35,
-};
-
-/** glTF props: url id → how its scene nodes split into variants. */
-const GLTF_SPEC = {
-  painted_wooden_bench: { variants: { bench: () => true } },
-  metal_trash_can: { variants: { bin: (n) => !n.includes('rust'), bin_rust: (n) => n.includes('rust') } },
-  fire_hydrant: { variants: { hydrant: (n) => !n.includes('aged'), hydrant_aged: (n) => n.includes('aged') } },
-  planter_box_01: { variants: { planter: () => true } },
-  street_lamp_02: { variants: { lamp_classic: () => true } },
-};
-
-/**
- * Bake one glTF into merged geometries per material, grouped into variants and re-centred so the
- * origin sits on the ground under the model's centre.
- */
-function bakeGLTF(gltf, spec, budget = {}) {
-  const out = {};
-  gltf.scene.updateWorldMatrix(true, true);
-  // GLTFLoader names a multi-primitive node's children "<mesh>_0", "<mesh>_1" and hangs them under a
-  // Group carrying the *node* name — so a variant has to be matched against the whole ancestor chain.
-  const nameOf = (o) => (o && o.name ? o.name : '').toLowerCase().replace(/_\d+$/, '');
-  const chain = (o) => {
-    const out2 = [];
-    for (let p = o; p && p !== gltf.scene; p = p.parent) { const n = nameOf(p); if (n) out2.push(n); }
-    return out2;
-  };
-  for (const [variant, match] of Object.entries(spec.variants)) {
-    const byMat = new Map();
-    gltf.scene.traverse((o) => {
-      if (!o.isMesh || !o.geometry) return;
-      const ids = chain(o);
-      if (!ids.length || !ids.some(match)) return;
-      const mat = Array.isArray(o.material) ? o.material[0] : o.material;
-      if (!mat) return;
-      const clone = o.geometry.clone();
-      clone.applyMatrix4(o.matrixWorld);
-      clone.clearGroups();
-      if (!byMat.has(mat.uuid)) byMat.set(mat.uuid, { material: mat, geos: [] });
-      byMat.get(mat.uuid).geos.push(clone);
-    });
-    if (!byMat.size) continue;
-    const parts = [];
-    const bbox = new THREE.Box3();
-    for (const { material, geos } of byMat.values()) {
-      let geo = geos[0];
-      if (geos.length > 1) {
-        try { geo = mergeGeometries(geos, false); } catch { geo = geos[0]; }
-      }
-      if (!geo) continue;
-      geo.computeBoundingBox();
-      bbox.union(geo.boundingBox);
-      parts.push({ geometry: geo, material });
-    }
-    const cx = (bbox.min.x + bbox.max.x) / 2, cz = (bbox.min.z + bbox.max.z) / 2, y0 = bbox.min.y;
-    const ms = MODEL_SCALE[variant] || 1;
-    const k = Array.isArray(ms) ? ms : [ms, ms, ms];
-    const size = new THREE.Vector3().subVectors(bbox.max, bbox.min).multiply(new THREE.Vector3(k[0], k[1], k[2]));
-    // these are photogrammetry props (a hydrant ships 43 k triangles); cluster-decimate them to a
-    // grid proportional to the model so a city full of instances stays inside the triangle budget
-    const cell = Math.max(0.004, size.length() * (budget[variant] || 0.02));
-    let before = 0, after = 0;
-    for (const p of parts) {
-      p.geometry.translate(-cx, -y0, -cz);
-      if (k[0] !== 1 || k[1] !== 1 || k[2] !== 1) p.geometry.scale(k[0], k[1], k[2]);
-      before += triangleCount(p.geometry);
-      if (triangleCount(p.geometry) > 900) p.geometry = clusterDecimate(p.geometry, cell);
-      after += triangleCount(p.geometry);
-      p.geometry.computeBoundingSphere();
-    }
-    out[variant] = { parts, size, tris: after, trisBefore: before };
-  }
-  return out;
-}
-
-/**
- * Materials whose geometry never needs to reach the shadow map: glazing, luminaires, thin trim and
- * anything already inside another part's silhouette. Every caster costs one draw call per cascade.
- */
+/** Materials that never need to reach the shadow map: every caster costs one draw call per cascade. */
 const NO_CAST = new Set([
-  'car_glass', 'car_trim', 'car_tail', 'car_lamp', 'car_tyre', 'car_dark',
-  'shelter_glass', 'shelter_ad', 'wood_slat', 'signal_lens', 'signal_board', 'lamp_glow',
-  'sign_face', 'name_face', 'soil', 'grate', 'curb_ring', 'concrete', 'fence_chain', 'news_body', 'apron',
-  'tuft_a', 'tuft_b', 'tuft_c', 'tuft_flower', 'slab', 'bed', 'contact', 'lightpool', 'stone',
+  'lamp_glow', 'fire', 'fire_night', 'net', 'cork', 'rope', 'stone', 'bone', 'fruit_a', 'fruit_b',
+  'tuft_a', 'tuft_b', 'tuft_c', 'tuft_flower', 'bed', 'contact', 'lightpool',
 ]);
 
 /** Largest distance from the local origin any vertex of the kind reaches (frustum culling). */
@@ -147,7 +63,7 @@ const GRASS_GAIN = 1.30;
 /** Night ambient floor for vegetation: a crown under a streetlight is dim, never a black cutout. */
 const NIGHT_FLOOR = 0.085;
 /** Peak linear radiance of a streetlamp's ground pool (MAX-blended, so this is a hard ceiling). */
-const POOL_PEAK = 0.05;
+const POOL_PEAK = 0.15;
 
 export class PropAssets {
   constructor(ctx) {
@@ -163,6 +79,7 @@ export class PropAssets {
       uNightFloor: { value: NIGHT_FLOOR },
     };
     this.modelSizes = {};
+    this.lampHeight = pirate.LANTERN_AT.y + 0.35;
     this.disposables = [];
   }
 
@@ -227,25 +144,20 @@ export class PropAssets {
     const leafA = makeLeafCardTexture(512, 2201, 104, 0.28, 0);
     const leafB = makeLeafCardTexture(512, 3307, 86, 0.24, 0);
     const blossom = makeLeafCardTexture(512, 5501, 348, 0.46, 2);
-    const hedgeCard = makeLeafCardTexture(512, 4409, 98, 0.31, 1);
+    const shrub = makeLeafCardTexture(512, 4409, 98, 0.31, 1);
     const bark = makeBarkTexture(4111);
-    const soil = makeSoilTexture(5197);
-    const grate = makeGrateTexture(256);
-    const signAtlas = makeSignAtlas();
-    const nameAtlas = makeNameAtlas();
-    const chain = makeChainLinkTexture();
     const halo = makeHaloTexture();
-    const poster = makeAdPosterTexture(919);
-    const apron = makeApronTexture(256, 77);
-    this.disposables.push(leafA, leafB, blossom, hedgeCard, bark, soil, grate, signAtlas, nameAtlas, chain, halo, poster, apron);
-    for (const t of [leafA, leafB, blossom, hedgeCard, grate]) t.anisotropy = aniso;
-    bark.repeat.set(1, 1);          // the canvas bark does not tile vertically: >1 shows a hard seam
-    soil.repeat.set(2, 2);
+    const frond = makeFrondTexture(), palmBark = makePalmBarkTexture();
+    const net = pirate.makeNetTexture(), roger = makeJollyRogerTexture();
+    this.disposables.push(leafA, leafB, blossom, shrub, bark, halo, frond, palmBark, net, roger);
+    for (const t of [leafA, leafB, blossom, shrub, frond]) t.anisotropy = aniso;
+    const planks = await this.ctx.assets.loadPBR({
+      map: `${SHARED}old_planks_02/color.jpg`, normalMap: `${SHARED}old_planks_02/normal.jpg`,
+      roughnessMap: `${SHARED}old_planks_02/arm.jpg`,
+    }, { anisotropy: aniso });
 
     /* --------------------------------------------------------- materials */
     const S = (o) => new THREE.MeshStandardMaterial(o);
-    // clearcoat surfaces (car lacquer, sign overlaminate, moulded plastic) need the physical lobe
-    const PH = (o) => new THREE.MeshPhysicalMaterial(o);
     this.mat('bark', S({ map: bark, color: 0xcfc4ae, roughness: 0.88, metalness: 0, vertexColors: true }));
 
     // card foliage: alpha-cut, double sided, vertex colour = baked crown AO (× per-instance tint)
@@ -263,107 +175,52 @@ export class PropAssets {
     this.nightLit(this.sway(this.mat('leaves', F(foliage(leafA, 0xa8c47c))), 'leaf', 0.055, 2.0));
     this.nightLit(this.sway(this.mat('leaves_b', F(foliage(leafB, 0xa2c078))), 'leaf', 0.055, 2.0));
     this.nightLit(this.sway(this.mat('blossom', F(foliage(blossom, 0xcdc6bd))), 'leaf', 0.05, 1.4));
-    this.nightLit(this.sway(this.mat('hedge_leaf', F(foliage(hedgeCard, 0xa4c07a))), 'hedge', 0.012, 0.2));
-    this.nightLit(this.mat('hedge', S({ color: 0x4a5a34, roughness: 0.70, metalness: 0, vertexColors: true, envMapIntensity: 1.15 })));
+    this.nightLit(this.sway(this.mat('shrub_leaf', F(foliage(shrub, 0xa4c07a))), 'shrub', 0.012, 0.2));
+    this.nightLit(this.sway(this.mat('frond', F(foliage(frond, 0x9caa62))), 'palm', 0.022, 2.0));
+    this.nightLit(this.mat('palm_bark', S({ map: palmBark, color: 0xd6cab4, roughness: 0.92, vertexColors: true })));
 
-    this.mat('soil', S({ map: soil, color: 0x8e8172, roughness: 0.95 }));
-    this.mat('grate', S({ map: grate, alphaTest: 0.4, color: 0x6a6d70, roughness: 0.45, metalness: 0.9, side: THREE.DoubleSide }));
-    this.mat('curb_ring', S({ color: 0x9a978f, roughness: 0.80, metalness: 0 }));
-    this.mat('concrete', S({ color: 0x9d9a93, roughness: 0.80, metalness: 0 }));
-    this.mat('post_metal', S({ color: 0x5a6165, roughness: 0.40, metalness: 0.85, envMapIntensity: 1.25 }));
-    this.mat('signal_metal', S({ color: 0x32383a, roughness: 0.40, metalness: 0.85, envMapIntensity: 1.25 }));
-    this.mat('signal_board', S({ color: 0x1c1f20, roughness: 0.40, metalness: 0.85, envMapIntensity: 1.25 }));
-    this.mat('shelter_metal', S({ color: 0x3a4145, roughness: 0.40, metalness: 0.85, envMapIntensity: 1.25 }));
-    this.mat('shelter_roof', S({ color: 0x6a7075, roughness: 0.45, metalness: 0.95, envMapIntensity: 1.2 }));
-    this.mat('wood_slat', S({ color: 0x9a7550, roughness: 0.70, metalness: 0 }));
-    this.mat('fence_wood', S({ color: 0xd9d5c9, roughness: 0.75, metalness: 0 }));
-    this.mat('fence_metal', S({ color: 0x9aa0a4, roughness: 0.40, metalness: 0.85, envMapIntensity: 1.25 }));
-    this.mat('news_body', PH({ color: 0x2e5b7a, roughness: 0.35, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.10 }));
-    const apronMat = this.mat('apron', S({
-      map: apron, alphaTest: 0.5, color: 0xffffff, roughness: 0.80, metalness: 0,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    }));
-    apronMat.map.anisotropy = aniso;
+    // timber: the same plank scan the houses use, so a barrow and a wall weather alike
+    const timber = (r, g, b) => S({ ...planks, color: new THREE.Color().setRGB(r, g, b), roughness: 1, normalScale: new THREE.Vector2(1.4, 1.4) });
+    this.mat('wood', timber(1.75, 1.62, 1.45));
+    this.mat('paint', timber(3.4, 4.4, 6.2));                  // boat strakes: the scan bleached to grey, then tinted per instance
+    this.mat('canvas', S({ color: 0xffffff, roughness: 0.95, side: THREE.DoubleSide }));   // awnings, tinted per stall
+    this.mat('rope', S({ color: 0x8f7a54, roughness: 0.95 }));
+    this.mat('sack', S({ color: 0xa8946c, roughness: 0.98 }));
+    this.mat('cork', S({ color: 0x8a5f3a, roughness: 0.9 }));
+    this.mat('fruit_a', S({ color: 0xc9781f, roughness: 0.6 }));
+    this.mat('fruit_b', S({ color: 0x6f8a2b, roughness: 0.6 }));
+    this.mat('bone', S({ color: 0xcfc4a4, roughness: 0.75 }));
+    this.mat('fish', S({ color: 0x9c9a8c, roughness: 0.42, metalness: 0.15 }));
+    this.mat('iron', S({ color: 0x24211e, roughness: 0.62, metalness: 0.75, envMapIntensity: 1.1 }));
+    this.nightLit(this.mat('net', S({ map: net, alphaTest: 0.35, side: THREE.DoubleSide, color: 0xc9b58a, roughness: 0.95 })));
 
-    // vehicles
-    // MATERIAL_TARGET: body paint 0.30 / metal 0 / clearcoat 1.0 at ccRoughness 0.05 — the second
-    // lacquer lobe is what makes car paint read as car paint instead of coloured clay. Glass 0.06 and
-    // never body-coloured; chrome 0.15 / 1.0; lenses 0.10 with their own coat.
-    this.mat('car_paint', PH({
-      color: 0xffffff, roughness: 0.30, metalness: 0.0, envMapIntensity: 1.35,
-      clearcoat: 1.0, clearcoatRoughness: 0.05,
-    }));
-    this.mat('car_glass', S({ color: 0x131a20, roughness: 0.06, metalness: 0.0, envMapIntensity: 1.8 }));
-    this.mat('car_dark', S({ color: 0x1d2022, roughness: 0.50, metalness: 0.0 }));
-    this.mat('car_tyre', S({ color: 0x121415, roughness: 0.90, metalness: 0 }));
-    this.mat('car_trim', S({ color: 0xb6bbc0, roughness: 0.15, metalness: 1.0, envMapIntensity: 1.5 }));
-    this.mat('car_lamp', PH({
-      color: 0xd7e2ea, roughness: 0.10, metalness: 0.0, envMapIntensity: 1.5,
-      clearcoat: 1.0, clearcoatRoughness: 0.06, emissive: 0x9fb4c4, emissiveIntensity: 0.0,
-    }));
-    this.mat('car_tail', PH({
-      color: 0x8e1a1c, roughness: 0.10, metalness: 0.0, envMapIntensity: 1.5,
-      clearcoat: 1.0, clearcoatRoughness: 0.06, emissive: 0x8e1010, emissiveIntensity: 0,
-    }));
-    // NB: car_lamp is NOT a night material — these are parked, unoccupied cars; glowing headlamps
-    // and number plates on an empty kerbside car were the giveaway the last critic caught.
+    this.mat('jolly_roger', makeFlagMaterial(roger, this.shared.uTime));
 
-    // sign faces: alpha-cut atlas, grey aluminium back, faint retro-reflective glow at night
-    // retroreflective sheeting under a glossy overlaminate: roughness 0.35 plus a clearcoat lobe
-    const faceOpts = {
-      alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.35, metalness: 0.0,
-      clearcoat: 0.9, clearcoatRoughness: 0.08, envMapIntensity: 1.3,
-      emissive: 0xffffff, emissiveIntensity: 0,
-    };
-    const signFace = this.mat('sign_face', PH({ map: signAtlas, emissiveMap: signAtlas, ...faceOpts }));
-    const nameFace = this.mat('name_face', PH({ map: nameAtlas, emissiveMap: nameAtlas, ...faceOpts }));
-    for (const m of [signFace, nameFace]) {
-      m.customProgramCacheKey = () => 'props-signface-v1';
+    // open flame. `fire` always burns; `fire_night` is struck at dusk and shrinks to nothing by day
+    for (const [key, always] of [['fire', 1], ['fire_night', 0]]) {
+      const m = this.mat(key, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      m.customProgramCacheKey = () => `props-${key}-v1`;
       m.onBeforeCompile = (sh) => {
-        // the back of a sign is plain aluminium, not a mirrored face
-        sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>',
-          '#include <emissivemap_fragment>\n  if (!gl_FrontFacing) { diffuseColor.rgb = vec3(0.30); totalEmissiveRadiance = vec3(0.0); }');
+        sh.uniforms.uTime = this.shared.uTime;
+        sh.uniforms.uNight = this.shared.uNight;
+        sh.vertexShader = `uniform float uTime;\nuniform float uNight;\nvarying float vFlame;\n${sh.vertexShader}`
+          .replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
+  vFlame = uv.y;
+  float flamePh = instanceMatrix[3].x * 1.7 + instanceMatrix[3].z * 2.3;
+  float lick = uv.y * uv.y;
+  transformed.x += lick * 0.07 * sin(uTime * 9.0 + flamePh + position.y * 6.0);
+  transformed.z += lick * 0.07 * sin(uTime * 7.3 + flamePh * 1.4 + position.y * 7.0);
+  transformed.y += lick * 0.10 * sin(uTime * 11.0 + flamePh);
+  ${always ? '' : 'transformed *= step(0.12, uNight);'}`);
+        sh.fragmentShader = `varying float vFlame;\n${sh.fragmentShader}`
+          .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
+  diffuseColor.rgb = mix(vec3(2.6, 1.25, 0.32), vec3(1.5, 0.20, 0.02), smoothstep(0.0, 0.85, vFlame));
+  diffuseColor.a = 1.0 - smoothstep(0.55, 1.0, vFlame);`);
       };
-      this.nightMaterials.push({ mat: m, intensity: 0.22 });
     }
-    this.mat('shelter_glass', S({
-      color: 0x9fb6c0, roughness: 0.05, metalness: 0.0, transparent: true, opacity: 0.26,
-      envMapIntensity: 1.8, side: THREE.DoubleSide, depthWrite: false,
-    }));
-    // the ad panel sits behind glass: a sharp coat lobe, not a matte poster
-    this.mat('shelter_ad', PH({
-      map: poster, emissiveMap: poster, emissive: 0xffffff, emissiveIntensity: 0,
-      roughness: 0.12, metalness: 0.0, clearcoat: 1.0, clearcoatRoughness: 0.06,
-      envMapIntensity: 1.4, side: THREE.FrontSide,
-    }));
-    this.nightMaterials.push({ mat: this.materials.get('shelter_ad'), intensity: 1.5 });
-    const chainMat = this.mat('fence_chain', S({
-      map: chain, alphaTest: 0.45, transparent: false,
-      color: 0xb7bcc0, roughness: 0.40, metalness: 0.85, envMapIntensity: 1.2, side: THREE.DoubleSide,
-    }));
-    chainMat.map.repeat.set(2, 2);
-
-    // warm luminaire glow (lamp bulbs, shelter strip, bollard band)
-    const glow = this.mat('lamp_glow', S({ color: 0x14140f, roughness: 0.15, metalness: 0, envMapIntensity: 1.4, emissive: 0xffd7a0, emissiveIntensity: 0 }));
-    this.nightMaterials.push({ mat: glow, intensity: 6.0 });
-
-    // traffic signal lenses: the lit aspect comes from the cycle phase in the shader
-    const lens = this.mat('signal_lens', PH({ color: 0x0b0d0c, roughness: 0.10, metalness: 0.0, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.5 }));
-    lens.customProgramCacheKey = () => 'props-signal-v1';
-    lens.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = this.shared.uTime;
-      sh.uniforms.uNight = this.shared.uNight;
-      sh.vertexShader = `attribute float aLens;\nattribute float aPhase;\nvarying float vLens;\nvarying float vPhase;\n${sh.vertexShader}`
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLens = aLens;\n  vPhase = aPhase;');
-      sh.fragmentShader = `uniform float uTime;\nuniform float uNight;\nvarying float vLens;\nvarying float vPhase;\n${sh.fragmentShader}`
-        .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
-  float cyc = fract(uTime / 26.0 + vPhase * 0.5);
-  float st = cyc < 0.42 ? 2.0 : (cyc < 0.5 ? 1.0 : (cyc < 0.94 ? 0.0 : 1.0));
-  float lit = step(abs(vLens - st), 0.4);
-  vec3 lensCol = vLens < 0.5 ? vec3(1.0, 0.07, 0.04) : (vLens < 1.5 ? vec3(1.0, 0.52, 0.03) : vec3(0.16, 1.0, 0.34));
-  diffuseColor.rgb = mix(lensCol * 0.10, lensCol * 0.55, lit);
-  totalEmissiveRadiance += lensCol * lit * (2.6 + 3.0 * uNight);`);
-    };
+    // candle behind horn panes
+    const glow = this.mat('lamp_glow', S({ color: 0x3a2a14, roughness: 0.4, emissive: 0xffa748, emissiveIntensity: 0 }));
+    this.nightMaterials.push({ mat: glow, intensity: 7.0 });
 
     /* ------------------------------------------- ground cover & lot dressing */
     // four undergrowth species: fine lawn, tall meadow, dry weed, wildflower. A lawn is never one
@@ -382,21 +239,15 @@ export class PropAssets {
       this.nightLit(this.materials.get(k));
     });
     this.mat('stone', S({ color: 0x8a8780, roughness: 0.70, metalness: 0 }));
-    this.mat('mail_body', PH({ color: 0x2c4759, roughness: 0.35, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.10 }));
-    this.mat('bin_plastic', PH({ color: 0x2c3b30, roughness: 0.45, metalness: 0, clearcoat: 0.4, clearcoatRoughness: 0.22 }));
 
-    // lit ground decals: garden paths / patios and planting beds
-    const slabTex = makeGroundDecalTexture(256, 913, 'slab');
-    const bedTex = makeGroundDecalTexture(256, 337, 'bed');
-    for (const t of [slabTex, bedTex]) { t.anisotropy = aniso; this.disposables.push(t); }
-    // the p4 critic measured these blue-violet (sRGB 69,66,90 — blue 21 above red) where CS2 paving
-    // is warm (72,63,53). The tint pulls them back to hue ~44 deg so only the shadows read cool.
-    const groundDecal = (map, colour, rough) => S({
-      map, color: colour, alphaTest: 0.5, roughness: rough, metalness: 0,
+    // dug beds by the cottage wall
+    const bedTex = makeSoilDecalTexture(256, 337);
+    bedTex.anisotropy = aniso;
+    this.disposables.push(bedTex);
+    this.mat('bed', S({
+      map: bedTex, color: 0xd2c4b0, alphaTest: 0.5, roughness: 0.90, metalness: 0,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    });
-    this.mat('slab', groundDecal(slabTex, 0xd7cdbc, 0.80));
-    this.mat('bed', groundDecal(bedTex, 0xd2c4b0, 0.90));
+    }));
 
     // unlit ground decals. `contact` multiplies the ground in linear space, which is the ambient
     // occlusion a 2 k shadow cascade cannot resolve: it is what stops a prop reading as pasted on.
@@ -425,7 +276,7 @@ export class PropAssets {
 
     // halo billboards around lit luminaires (unlit, additive, NO_AO layer)
     this.haloMaterial = new THREE.ShaderMaterial({
-      uniforms: { uMap: { value: halo }, uColor: { value: new THREE.Color(1.0, 0.78, 0.5) }, uIntensity: { value: 0 } },
+      uniforms: { uMap: { value: halo }, uColor: { value: new THREE.Color(1.0, 0.62, 0.28) }, uIntensity: { value: 0 } },
       vertexShader: /* glsl */`
         varying vec2 vUv;
         void main() {
@@ -451,23 +302,17 @@ export class PropAssets {
     });
 
     /* ------------------------------------------------------------ models */
-    const ids = Object.keys(GLTF_SPEC);
-    const loaded = await Promise.all(ids.map((id) => this.ctx.assets.loadGLTF(`${MODELS}${id}/${id}_1k.gltf`).catch(() => null)));
-    const models = {};
-    ids.forEach((id, i) => {
-      if (!loaded[i]) return;
-      const baked = bakeGLTF(loaded[i], GLTF_SPEC[id], DECIMATE);
-      for (const [variant, data] of Object.entries(baked)) {
-        models[variant] = data;
-        this.modelSizes[variant] = [+data.size.x.toFixed(2), +data.size.y.toFixed(2), +data.size.z.toFixed(2), `${data.trisBefore}→${data.tris} tris`];
-        for (const p of data.parts) {
-          p.material.name = p.material.name || 'props/gltf';
-          if (p.material.map) p.material.map.anisotropy = aniso;
-          this.engine.registerMaterial(p.material);
-        }
+    const load = (id) => this.ctx.assets.loadGLTF(`${SHARED}models/${id}/${id}.glb`)
+      .catch((e) => { console.warn('[props] model missing:', id, e && e.message); return null; });
+    const [lantern, ...loaded] = await Promise.all(['wooden_lantern_01', ...Object.values(MODELS).map((m) => m.id)].map(load));
+    const adopt = (gltf, opts) => {
+      const baked = bakeModel(gltf.scene, opts);
+      for (const p of baked.parts) {
+        if (p.material.map) p.material.map.anisotropy = aniso;
+        this.engine.registerMaterial(p.material);
       }
-    });
-    this.models = models;
+      return baked;
+    };
 
     /* ------------------------------------------------------------- kinds */
     const dd = Math.min(1.35, Math.max(0.55, q.density));
@@ -499,72 +344,69 @@ export class PropAssets {
       tint: Array.isArray(o.tintMat) ? o.tintMat.includes(mk) : o.tintMat === mk,
     })).filter((p) => p.material);
 
-    // --- street trees: two broadleaf variants, two uprights, one flowering ornamental
-    const TREES = [
-      ['tree_broad', 0, 17, 'leaves'], ['tree_broad_b', 0, 91, 'leaves_b'],
-      ['tree_upright', 1, 41, 'leaves_b'], ['tree_upright_b', 1, 133, 'leaves'],
-      ['tree_small', 2, 73, 'blossom'], ['tree_conifer', 3, 209, 'leaves_b'],
-    ];
-    for (const [id, style, seed, leafMat] of TREES) {
-      const remap = (geos) => {
-        const o = {};
-        for (const [k, g] of Object.entries(geos)) o[k === 'leaves' ? leafMat : k] = g;
-        return o;
-      };
+    // --- trees: broad shade trees, frangipani, and three coconut palms
+    for (const [id, style, seed, leafMat] of [
+      ['tree_broad', 0, 17, 'leaves'], ['tree_broad_b', 0, 91, 'leaves_b'], ['tree_small', 2, 73, 'blossom'],
+    ]) {
+      const remap = ({ leaves, ...rest }) => ({ ...rest, [leafMat]: leaves });
       K(id, P(remap(makeTree(seed, style)), { tintMat: leafMat }), {
         lodParts: P(remap(makeTree(seed, style, 1)), { tintMat: leafMat }),
         lodDist: 62, maxDist: 430, cap: 380, tint: true,
       });
     }
-    K('tree_pit', P(makeTreePit(), { cast: false }), { maxDist: 140, cap: 800 });
+    ['palm_a', 'palm_b', 'palm_c'].forEach((id, i) => {
+      const grow = (lod) => {
+        const { trunk, foliage: crown } = buildPalm(makeRng(501 + i * 37), { tall: [7.2, 9.0, 5.4][i], lod });
+        crown.computeBoundingSphere(); trunk.computeBoundingSphere();
+        return P({ palm_bark: trunk, frond: crown }, { tintMat: 'frond' });
+      };
+      K(id, grow(0), { lodParts: grow(1), lodDist: 95, maxDist: 460, cap: 320, tint: true });
+    });
+    K('bush_a', P(makeShrub(311, 0), { cast: false, tintMat: 'shrub_leaf' }), { maxDist: 165, cap: 700, tint: true });
+    K('bush_b', P(makeShrub(733, 1), { cast: false, tintMat: 'shrub_leaf' }), { maxDist: 165, cap: 700, tint: true });
 
-    // --- signals, signs, name blades
-    for (const [id, kind] of [['traffic_light', 'post'], ['traffic_light_mast', 'mast']]) {
-      const signal = K(id, P(makeTrafficSignal(kind)), { maxDist: 300, cap: 160 });
-      // the lens part needs a per-instance phase so opposing approaches show opposite aspects
-      if (signal) for (const part of signal.parts) if (part.geometry.getAttribute('aLens')) part.attr = 'aPhase';
+    // --- scanned props
+    Object.entries(MODELS).forEach(([id, spec], i) => {
+      if (!loaded[i]) return;
+      const { parts, size } = adopt(loaded[i], { scale: spec.scale });
+      const list = parts.map((p) => ({ ...p, cast: spec.cast !== false, receive: true, tint: false }));
+      const far = id === 'barrel' ? P(pirate.makeFarBarrel(size)) : id === 'cannon' ? P(pirate.makeFarCannon()) : null;
+      this.modelSizes[id] = [+size.x.toFixed(2), +size.y.toFixed(2), +size.z.toFixed(2)];
+      K(id, list, { maxDist: spec.maxDist, cap: spec.cap, ...(far ? { lodParts: far, lodDist: LOD_NEAR } : {}) });
+    });
+
+    // --- built props. Tinting the timber keeps two barrows side by side from matching board for board.
+    const W = (id, geos, opts = {}) => K(id, P(geos, { tintMat: opts.tintMat || 'wood', cast: opts.cast }), { tint: true, ...opts });
+    const post = W('lantern_post', pirate.makeLanternPost(), { maxDist: 260, cap: 200 });
+    if (lantern) {
+      const at = pirate.LANTERN_AT;
+      for (const p of adopt(lantern, { scale: at.scale }).parts) {
+        p.geometry.translate(at.x, at.y, at.z);
+        p.geometry.computeBoundingSphere();
+        post.parts.push({ ...p, cast: false, receive: true, tint: false });
+      }
     }
-    K('sign_post', P(makeSignPost()), { maxDist: 210, cap: 800 });
-    for (const [id, tile, size] of [
-      ['sign_stop', SIGN_TILES.stop, 0.72], ['sign_yield', SIGN_TILES.yield, 0.74],
-      ['sign_speed50', SIGN_TILES.speed50, 0.66], ['sign_speed30', SIGN_TILES.speed30, 0.66],
-      ['sign_noparking', SIGN_TILES.noParking, 0.6], ['sign_crossing', SIGN_TILES.crossing, 0.62],
-      ['sign_parking', SIGN_TILES.parking, 0.6], ['sign_priority', SIGN_TILES.priority, 0.66],
-      ['sign_oneway', SIGN_TILES.oneWay, 0.7], ['sign_busstop', SIGN_TILES.busStop, 0.62],
-    ]) K(id, P(makeSignPanel(tile, size), { cast: false }), { maxDist: 190, cap: 220 });
-    for (let r = 0; r < 4; r++) K(`name_blade_${r}`, P(makeNameBlade(r), { cast: false }), { maxDist: 160, cap: 120 });
-
-    K('hedge', P(makeHedge(881), { tintMat: ['hedge', 'hedge_leaf'] }), { maxDist: 220, cap: 1500, tint: true });
-    K('fence_picket', P(makePicketFence()), { maxDist: 210, cap: 1000 });
-    K('fence_chain', P(makeChainFence()), { maxDist: 210, cap: 800 });
-    K('bollard', P(makeBollard(), { cast: false }), { maxDist: 120, cap: 300 });
-    K('cycle_stand', P(makeCycleStand(), { cast: false }), { maxDist: 120, cap: 220 });
-    K('news_box', P(makeNewsBox()), { maxDist: 120, cap: 160 });
-    K('driveway', P(makeApron(), { cast: false }), { maxDist: 180, cap: 500 });
-    // shrubs: procedural card domes (the CC0 bush is a photogrammetry card cluster that cannot be
-    // decimated without turning to mush, and undecimated it costs more than a whole street tree)
-    K('bush_a', P(makeShrub(311, 0), { cast: false, tintMat: 'hedge_leaf' }), { maxDist: 165, cap: 700, tint: true });
-    K('bush_b', P(makeShrub(733, 1), { cast: false, tintMat: 'hedge_leaf' }), { maxDist: 165, cap: 700, tint: true });
-
-    // --- glTF props
-    const M = (variant, o = {}) => {
-      const m = models[variant];
-      if (!m) return null;
-      return m.parts.map((p) => {
-        const n = (p.material.name || '').toLowerCase();
-        const thin = n.includes('glass') || n.includes('bulb');
-        return { geometry: p.geometry, material: p.material, cast: o.cast !== false && !thin, receive: true, tint: false };
-      });
-    };
-    // a shadow caster costs one draw call per cascade — only props with a shadow worth seeing cast
-    const gk = (id, variant, opts = {}) => { const p = M(variant, opts); if (p) K(id, p, opts); };
-    gk('bench', 'bench', { maxDist: 190, cap: 340 });
-    gk('bin', 'bin', { cast: false, maxDist: 140, cap: 300 });
-    gk('bin_rust', 'bin_rust', { cast: false, maxDist: 140, cap: 200 });
-    gk('hydrant', 'hydrant', { cast: false, maxDist: 120, cap: 240 });
-    gk('hydrant_aged', 'hydrant_aged', { cast: false, maxDist: 120, cap: 160 });
-    gk('planter', 'planter', { cast: false, maxDist: 175, cap: 300 });
-    gk('lamp_classic', 'lamp_classic', { maxDist: 330, cap: 180 });
+    W('torch', pirate.makeTorch(), { maxDist: 240, cap: 160 });
+    W('plank_bench', pirate.makePlankBench(), { maxDist: 140, cap: 240 });
+    W('fence_drift', pirate.makeDriftFence(5), { maxDist: 180, cap: 900 });
+    W('fence_drift_b', pirate.makeDriftFence(23), { maxDist: 180, cap: 900 });
+    W('palisade', pirate.makeDriftFence(41, true), { maxDist: 220, cap: 700 });
+    W('net_rack', pirate.makeNetRack(), { maxDist: 200, cap: 160 });
+    W('fish_rack', pirate.makeFishRack(), { maxDist: 170, cap: 120 });
+    W('handcart', pirate.makeHandcart(), { maxDist: 180, cap: 160 });
+    W('timber_stack', pirate.makeTimberStack(), { maxDist: 210, cap: 140 });
+    W('coop', pirate.makeCoop(), { maxDist: 170, cap: 160 });
+    W('pillory', pirate.makePillory(), { maxDist: 200, cap: 24 });
+    W('fingerpost', pirate.makeFingerpost(), { maxDist: 150, cap: 60 });
+    W('cookfire', pirate.makeCookfire(), { maxDist: 170, cap: 60 });
+    W('stall', pirate.makeStall(), { maxDist: 220, cap: 160, tintMat: 'canvas' });
+    W('duckboard', pirate.makeDuckboard(), { maxDist: 130, cap: 1100, cast: false });
+    W('rowboat', pirate.makeRowboat(), { maxDist: 260, cap: 160, tintMat: 'paint' });
+    K('anchor', P(pirate.makeAnchor()), { maxDist: 180, cap: 60 });
+    K('sacks', P(pirate.makeSacks()), { maxDist: 140, cap: 260 });
+    K('rope_coil', P(pirate.makeRopeCoil()), { maxDist: 100, cap: 260 });
+    K('shot', P(pirate.makeShot(), { cast: false }), { maxDist: 110, cap: 80 });
+    K('black_flag', P(pirate.makeBlackFlag()), { maxDist: 420, cap: 24 });
 
     // --- ground cover: short-range, hard-capped, per-instance tinted
     TUFTS.forEach((k, i) => {
@@ -572,14 +414,6 @@ export class PropAssets {
         { maxDist: 80, cap: 3000, tint: true, noAo: true });
     });
     K('rock_small', P(makeRock(457), { cast: false }), { maxDist: 95, cap: 260 });
-
-    // --- lot dressing
-    K('mailbox', P(makeMailbox(), { cast: false }), { maxDist: 125, cap: 320 });
-    K('wheelie_bin', P(makeWheelieBin(), { cast: false }), { maxDist: 135, cap: 340 });
-    K('utility_box', P(makeUtilityBox(), { cast: false }), { maxDist: 155, cap: 220 });
-    K('a_board', P(makeAboard(), { cast: false }), { maxDist: 110, cap: 180 });
-    K('garden_shed', P(makeGardenShed()), { maxDist: 175, cap: 160 });
-    K('slab', P(makeGroundQuad('slab'), { cast: false }), { maxDist: 135, cap: 1100, noAo: true });
     K('bed', P(makeGroundQuad('bed'), { cast: false }), { maxDist: 135, cap: 460, noAo: true });
     K('contact', P(makeGroundQuad('contact'), { cast: false, receive: false }),
       { maxDist: 130, cap: 2000, noAo: true });
@@ -602,9 +436,9 @@ export class PropAssets {
       this.shared.uWind.value.set(env.wind.x || 0.7, env.wind.y || 0.7, 0.35 + 0.9 * s);
     }
     for (const { mat, intensity } of this.nightMaterials) mat.emissiveIntensity = intensity * nightFactor;
-    if (this.haloMaterial) this.haloMaterial.uniforms.uIntensity.value = 0.55 * nightFactor;
-    // linear peak radiance of a pool; CS2's lit night asphalt measures Y 0.059, p90 0.149
-    if (this.poolMaterial) this.poolMaterial.color.setRGB(1.0, 0.86, 0.66).multiplyScalar(POOL_PEAK * nightFactor);
+    if (this.haloMaterial) this.haloMaterial.uniforms.uIntensity.value = 0.85 * nightFactor;
+    // linear peak radiance of a lantern's pool: tallow and whale oil, so amber
+    if (this.poolMaterial) this.poolMaterial.color.setRGB(1.0, 0.66, 0.34).multiplyScalar(POOL_PEAK * nightFactor);
   }
 
   dispose() {

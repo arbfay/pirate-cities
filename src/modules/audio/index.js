@@ -1,17 +1,17 @@
 /**
- * audio module — procedural Web Audio soundscape for Fable Cities (no downloaded audio).
+ * audio module — procedural Web Audio soundscape of a pirate haven, c. 1680 (no downloaded audio).
  *
  *  • Ambience layers: wind (baked wind texture, camera altitude × world.env.windStrength, gust fronts,
- *    foliage rustle in forests), city hum + traffic wash (population / vehicle count, rush hours,
- *    10–12 dB under the wind at max altitude), birds by day (9 synthesised species with formant/noise
- *    components and outdoor early reflections), crickets at night, rain hiss/drops driven by FALLING
+ *    foliage rustle in forests), the town at work (distant carts and voices, by population and hour,
+ *    10–12 dB under the wind at max altitude), surf, lapping water and moored ships near the shore, birds
+ *    by day (gulls, parrots and five more synthesised species), crickets and tree frogs at night, rain hiss/drops driven by FALLING
  *    precipitation (env.precipitation) with gutter runoff from surface wetness, thunder in storms,
  *    weather muffling (falling snow + snow cover, fog, heavy rain).
  *  • Positional emitters (camera = listener, PannerNodes, doppler, air absorption, reverb send):
  *    traffic voices attached to vehicles (world.traffic list, or virtual vehicles riding the real lane
- *    graph until the traffic module publishes one), zone/building ambiences by lot type (industrial
- *    machinery, commercial crowd, residential dogs/HVAC, office HVAC, construction hammer/drill/beeper,
- *    park fountain), sirens, horns, clock-tower bell.
+ *    graph until the traffic module publishes one; duller on mud than on cobbles), zone/building ambiences
+ *    by lot type (smithies, markets with tavern music after dark, hens and dogs, flags over the guild
+ *    halls, shipwrights, wells), guns, a bosun's pipe, a conch, and the ship's bell on the half-hours.
  *  • Synthesised UI kit (hover / click / toggle / select / place / road / zone / bulldoze / notification /
  *    warning / error / levelup / cash / open / close) triggered by DOM interaction in #ui-root and game events.
  *  • Starts on the first user gesture (or immediately when autoplay is allowed). Zero errors/warnings when blocked.
@@ -77,6 +77,7 @@ export async function init(ctx) {
         listener: () => S.listenerPos,
         target: () => cameraTarget(),
         groundHeight: (x, z) => world.terrain.getHeight(x, z),
+        surface: (x, z) => { const n = world.roads?.api?.nearest?.(x, z, 14); return n && n.segment && n.segment.type === 'local' ? 'mud' : 'stone'; },
         onEvent: (e) => events.emit('audio:event', { kind: e.kind, variant: e.variant, x: e.x, z: e.z, distance: e.distance, duration: e.end - e.start }),
         vehicles: (dt, state) => vehiclesForAudio(dt, state),
         zoneSources: (state) => zoneSourcesForAudio(state),
@@ -223,6 +224,13 @@ function zoneSourcesForAudio(state) {
 function pickPosition(kind) {
   const { world, rng } = S;
   const target = cameraTarget();
+  if (kind === 'cannon' || kind === 'pipe' || kind === 'conch') {     // from the water, if there is any about
+    const isWater = world.terrain.isWater, near = kind === 'pipe' ? 60 : 150;
+    for (let i = 0; i < 14 && isWater; i++) {
+      const a = rng() * Math.PI * 2, r = near * (0.6 + rng() * 2), x = target.x + Math.cos(a) * r, z = target.z + Math.sin(a) * r;
+      if (isWater(x, z)) return { x, y: world.terrain.waterLevel || 0, z };
+    }
+  }
   if (kind === 'bell') {
     const list = world.buildings?.list || [];
     if (list.length) {
@@ -250,7 +258,7 @@ function pickPosition(kind) {
       return { x: p.x, y: p.y ?? world.terrain.getHeight(p.x, p.z), z: p.z };
     }
   }
-  const r = kind === 'siren' ? 140 + rng() * 320 : 70 + rng() * 260;
+  const r = 70 + rng() * 260;
   const a = rng() * Math.PI * 2;
   const x = target.x + Math.cos(a) * r, z = target.z + Math.sin(a) * r;
   return { x, y: world.terrain.getHeight(x, z), z };
@@ -404,8 +412,9 @@ function playWorld(kind, p = {}) {
   const os = S.mixer.oneShots;
   const pos = sanitizePos(p);
   switch (kind) {
-    case 'siren': return os.siren(pos, p.variant || null);
-    case 'horn': return os.horn(pos);
+    case 'cannon': return os.cannon(pos, p.variant || null);
+    case 'pipe': return os.pipe(pos, p.variant || null);
+    case 'conch': return os.conch(pos);
     case 'thunder': return os.thunder(S.mixState, typeof p.near === 'boolean' ? p.near : null);
     case 'bell': return os.bell(Number.isFinite(+p.hour) ? +p.hour : Math.floor(S.world.time.hour));
     case 'carpass': return os.carPass(S.mixState || { altN: 0 }, p.variant || p.type || null);
@@ -433,8 +442,8 @@ function selfTest() {
   }
   const activeBefore = S.mixer ? S.mixer.oneShots.active.length : 0;
   for (const v of [NaN, 1e9]) {
-    run(`playWorld siren ${String(v)}`, () => playWorld('siren', { x: v, z: v }));
-    run(`playWorld horn ${String(v)}`, () => playWorld('horn', { x: v, y: v, z: v }));
+    run(`playWorld cannon ${String(v)}`, () => playWorld('cannon', { x: v, z: v }));
+    run(`playWorld pipe ${String(v)}`, () => playWorld('pipe', { x: v, y: v, z: v }));
     run(`sfx carpass ${String(v)}`, () => S.events.emit('audio:sfx', { kind: 'carpass', x: v, z: v }));
   }
   run('play alias notify', () => S.events.emit('audio:play', 'notify'));
@@ -470,7 +479,7 @@ function buildApi() {
     /** UI kit: play a named sound. */
     play: (nm, opts) => playUI(nm, opts),
     sounds: UI_SOUND_NAMES.slice(),
-    /** World one-shots: kind = 'siren' | 'horn' | 'thunder' | 'bell' | 'carpass', at {x, z} (optional). */
+    /** World one-shots: kind = 'cannon' | 'pipe' | 'conch' | 'thunder' | 'bell' | 'carpass', at {x, z} (optional). */
     playWorld: (kind, opts) => playWorld(kind, opts),
     /** Debug HUD + emitter markers. */
     setDebug: (on) => setDebug(on),

@@ -1,12 +1,13 @@
-// Spatial hoofbeats follow the nearest moving horses and teams on the lane graph.
+// Hooves and iron tyres follow the nearest moving horses, coaches and carts on the lane graph. Mud swallows
+// most of both: a voice on a lane is duller and quieter than the same team on the cobbles.
 import { loopSource } from './buffers.js';
 import { clamp, clamp01, smoothstep } from '../../shared/math.js';
 import { setT, setV, expRamp, cancelAt, setVal } from './params.js';
 
 export const VEHICLE_TYPES = {
-  horse: { share: 0.45, gain: 0.31 },
-  coach: { share: 0.30, gain: 0.39 },
-  chariot: { share: 0.25, gain: 0.35 },
+  horse: { share: 0.45, gain: 0.31, wheels: 0 },
+  coach: { share: 0.30, gain: 0.36, wheels: 0.24 },
+  chariot: { share: 0.25, gain: 0.31, wheels: 0.36 },     // the cargo cart: no springs, loose load
 };
 
 function pickType(rng) {
@@ -199,7 +200,7 @@ export class VehicleSim {
 // ------------------------------------------------------------------------------------- emitters
 export class TrafficEmitters {
   /**
-   * @param hooks { listener() → {x,y,z}, reverbSend?: AudioNode }
+   * @param hooks { listener() → {x,y,z}, reverbSend?: AudioNode, surface?(x,z) → 'stone'|'mud' }
    */
   constructor(ctx, buffers, rng, dest, hooks, voices = 9) {
     this.ctx = ctx;
@@ -235,8 +236,12 @@ export class TrafficEmitters {
     const hooves = loopSource(ctx, buffers.hooves, this.rng);
     const impact = ctx.createGain();
     setVal(impact.gain, 0);
-    hooves.connect(impact); impact.connect(fade);
-    return { panner, fade, airLP, send, hooves, impact, vehicleId: null, type: 'horse',
+    const ground = ctx.createBiquadFilter(); ground.type = 'lowpass'; setVal(ground.frequency, 8000); setVal(ground.Q, 0.4);
+    hooves.connect(impact); impact.connect(ground);
+    const wheels = loopSource(ctx, buffers.cart, this.rng), roll = ctx.createGain();
+    setVal(roll.gain, 0);
+    wheels.connect(roll); roll.connect(ground); ground.connect(fade);
+    return { panner, fade, airLP, send, hooves, impact, wheels, roll, ground, mud: 0, probe: 0, vehicleId: null, type: 'horse',
       active: false, level: 0, x: 0, y: 0, z: 0, since: 0 };
   }
 
@@ -296,7 +301,7 @@ export class TrafficEmitters {
 
   _bind(voice, veh, t) {
     const type = VEHICLE_TYPES[veh.type] ? veh.type : 'horse';
-    voice.vehicleId = veh.id; voice.type = type; voice.active = true; voice.since = t;
+    voice.vehicleId = veh.id; voice.type = type; voice.active = true; voice.since = t; voice.probe = 0;
     cancelAt(voice.fade.gain, t);
     setV(voice.fade.gain, 0.0001, t);
     expRamp(voice.fade.gain, 1, t + 0.35);
@@ -317,7 +322,14 @@ export class TrafficEmitters {
     const spN = clamp01(veh.speed / 2);
     // Match the animated stride frequency at a trot. Fade when slowing to a halt.
     setT(voice.hooves.playbackRate, clamp(veh.speed * 2.65 / (2 * Math.PI), 0.58, 1.8), t, 0.08);
-    setT(voice.impact.gain, T.gain * spN, t, 0.08);
+    if (t >= voice.probe) {                                   // what is it driving on? twice a second is plenty
+      voice.probe = t + 0.5;
+      voice.mud = this.hooks.surface && this.hooks.surface(veh.x, veh.z) === 'mud' ? 1 : 0;
+    }
+    setT(voice.ground.frequency, voice.mud ? 950 : 8000, t, 0.15);
+    setT(voice.impact.gain, T.gain * spN * (voice.mud ? 0.85 : 1), t, 0.08);
+    setT(voice.wheels.playbackRate, clamp(0.55 + veh.speed * 0.16, 0.55, 1.6), t, 0.15);
+    setT(voice.roll.gain, T.wheels * spN * (voice.mud ? 0.55 : 1), t, 0.1);
     // air absorption
     setT(voice.airLP.frequency, clamp(9000 * Math.pow(30 / Math.max(30, dist), 0.8), 600, 9000), t, 0.15);
     voice.level = clamp01(11 / dist) * (0.4 + 0.6 * spN);
@@ -327,6 +339,6 @@ export class TrafficEmitters {
   liveVoices() { return this.voices.filter((v) => v.active).map((v) => ({ x: v.x, y: v.y, z: v.z, type: v.type, level: v.level })); }
 
   dispose() {
-    for (const v of this.voices) v.hooves.stop();
+    for (const v of this.voices) { v.hooves.stop(); v.wheels.stop(); }
   }
 }

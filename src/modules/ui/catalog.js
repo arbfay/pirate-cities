@@ -42,9 +42,9 @@ export const ZONE_SHORT = {
  * `speed` matches ROAD_TYPES in roads/RoadTypes.js (what traffic drives at).
  */
 export const ROAD_TYPES = {
-  local: { label: 'Cobbled Street', kind: 'Street', icon: 'road', color: '#d3dbe6', cost: ROAD_BUILD_COST.local, upkeep: ROAD_UPKEEP.local, capacity: 1200, width: 12, lanes: 2, speed: 11, desc: 'A stone street with room for passing horses and a footway on each side.' },
-  avenue: { label: 'Market Road', kind: 'Market Road', icon: 'avenue', color: '#8fd0ff', cost: ROAD_BUILD_COST.avenue, upkeep: ROAD_UPKEEP.avenue, capacity: 2800, width: 24, lanes: 4, speed: 15, desc: 'A broad stone road for coaches and chariots. Connect busy markets to the harbour.' },
-  path: { label: 'Pedestrian Path', kind: 'Footpath', icon: 'path', color: '#9fe38f', cost: ROAD_BUILD_COST.path, upkeep: ROAD_UPKEEP.path, capacity: 0, width: 3, lanes: 0, speed: 5, desc: 'Paved walkway for pedestrians. Reserved for people on foot.' },
+  local: { label: 'Muddy Lane', kind: 'Lane', icon: 'road', color: '#d3dbe6', cost: ROAD_BUILD_COST.local, upkeep: ROAD_UPKEEP.local, capacity: 1200, width: 12, lanes: 2, speed: 11, desc: 'Packed earth rutted by carts, with a plank walk on each side to keep boots dry.' },
+  avenue: { label: 'Cobbled Market Street', kind: 'Market Street', icon: 'avenue', color: '#8fd0ff', cost: ROAD_BUILD_COST.avenue, upkeep: ROAD_UPKEEP.avenue, capacity: 2800, width: 24, lanes: 4, speed: 15, desc: 'A broad cobbled street for coaches and cargo carts. Connect busy markets to the harbour.' },
+  path: { label: 'Boardwalk', kind: 'Boardwalk', icon: 'path', color: '#9fe38f', cost: ROAD_BUILD_COST.path, upkeep: ROAD_UPKEEP.path, capacity: 0, width: 3, lanes: 0, speed: 5, desc: 'Planks laid over sand and mud. Reserved for people on foot.' },
 };
 
 export const SERVICES = Object.fromEntries(Object.entries(SERVICE_TYPES).map(([id, s]) => [id, {
@@ -72,7 +72,7 @@ export const INFO_VIEWS = {
 export const CATEGORIES = [
   {
     id: 'roads', label: 'Roads', icon: 'signpost', key: '1', color: '#9fc4e8',
-    desc: 'Cobbled streets, market roads and footpaths.',
+    desc: 'Muddy lanes, cobbled market streets and boardwalks.',
     items: Object.entries(ROAD_TYPES).map(([id, r]) => ({
       id, tool: 'road', label: r.label, icon: r.icon, color: r.color, cost: r.cost, unit: '/m', desc: r.desc,
       stats: [`${r.lanes ? r.lanes + ' lanes' : 'walk only'}`, `${r.speed} km/h`, `${r.width} m wide`],

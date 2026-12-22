@@ -54,7 +54,7 @@ function pathEdge() {
 
 export const ROAD_TYPES = {
   local: {
-    id: 'local', name: 'Cobbled street', width: 12, lanes: 2, speed: 11, laneWidth: 3.8,
+    id: 'local', name: 'Muddy lane', width: 12, lanes: 2, speed: 11, laneWidth: 3.8,
     cwHalf: 3.8, medianHalf: 0, sidewalk: 2.0, hasCurb: true, crosswalks: false, stopLines: false, grime: 1.0,
     asphaltMat: 'asphalt_local', rank: 2,
     asphaltPts: [[-3.8, -0.076], [0, 0], [3.8, -0.076]],
@@ -69,7 +69,7 @@ export const ROAD_TYPES = {
     lamps: null,
   },
   avenue: {
-    id: 'avenue', name: 'Market road', width: 24, lanes: 4, speed: 15, laneWidth: 4.5,
+    id: 'avenue', name: 'Cobbled market street', width: 24, lanes: 4, speed: 15, laneWidth: 4.5,
     cwHalf: 9.0, medianHalf: 0, sidewalk: 2.8, hasCurb: true, crosswalks: false, stopLines: false, grime: 1.0,
     asphaltMat: 'asphalt_avenue', rank: 3,
     asphaltPts: [[-9.0, -0.15], [0, 0], [9.0, -0.15]],
@@ -84,7 +84,7 @@ export const ROAD_TYPES = {
     lamps: null,
   },
   path: {
-    id: 'path', name: 'Pedestrian path', width: 3, lanes: 0, speed: 5, laneWidth: 1.2,
+    id: 'path', name: 'Boardwalk', width: 3, lanes: 0, speed: 5, laneWidth: 1.2,
     cwHalf: 1.2, medianHalf: 0, sidewalk: 0.0, hasCurb: false, crosswalks: false, stopLines: false, grime: 0,
     asphaltMat: 'path', rank: 1,
     asphaltPts: [[-1.2, -0.012], [0, 0.01], [1.2, -0.012]],

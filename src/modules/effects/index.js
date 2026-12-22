@@ -748,10 +748,11 @@ function rebuild() {
       if (recorded || vents) {
         for (const st of recorded || []) {
           if (!st || !Number.isFinite(st.x) || !Number.isFinite(st.z)) continue;
+          if (rng() > 0.5) continue;                       // half the forges are cold on any given day
           const y = Number.isFinite(st.y) ? st.y + 0.3 : by + h + 1.2;
           const scale = clamp((st.r ?? 1.0) / 1.0, 0.6, 2.0) * (0.80 + level * 0.10);
-          industrial.push({ kind: 'industrial', x: st.x, y, z: st.z, scale, density: 1 });
-          hot.push({ x: st.x, y, z: st.z, heat: 0.7 + level * 0.1 });
+          chimney.push({ kind: 'chimney', x: st.x, y, z: st.z, scale: scale * 1.15 });     // charcoal, not coal: grey, and soon gone
+          hot.push({ x: st.x, y, z: st.z, heat: 0.4 + level * 0.06 });
         }
         // rooftop extractor hoods: one flue burns (a small grey plume), the rest breathe white vapour —
         // so a hall without a recorded chimney still lives without a column growing out of a bare roof
@@ -786,6 +787,11 @@ function rebuild() {
         const cy = Math.cos(yaw), sy = Math.sin(yaw);
         steam.push({ kind: 'steam', x: b.x + lx * cy - lz * sy, y: by + h + 0.6, z: b.z + lx * sy + lz * cy, scale: 0.55, density: 0.6 });
       }
+      continue;
+    }
+    // cooking fires: port houses record the chimney they really have
+    if (Array.isArray(b.stacks) && b.stacks.length) {
+      for (const st of b.stacks) if (rng() < (cold ? 0.55 : 0.16)) chimney.push({ kind: 'chimney', x: st.x, y: st.y + 0.2, z: st.z, scale: 0.62 + rng() * 0.25 });
       continue;
     }
     if (type.startsWith('res') && (type.includes('low') || level <= 2) && !type.includes('high')) {

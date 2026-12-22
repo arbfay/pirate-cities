@@ -17,22 +17,25 @@
  * Everything is driven by a per-lot seeded rng, so a given ?seed always produces the same yards.
  */
 
-/** Material families — one merged mesh / draw call each. */
+/**
+ * Material families — one merged mesh / draw call each. The names are the plan's shorthand for how hard a
+ * surface is worn: PAVE = cobbles sunk in sand, ASPH = trodden earth, CONC = churned yard, LAWN = rough grass.
+ */
 export const SURF = { PAVE: 0, ASPH: 1, CONC: 2, LAWN: 3, NONE: -1 };
 export const SURF_COUNT = 4;
 
 /** Procedural decal sets drawn by the ground shader. */
 export const KIND = {
   PLAIN: 0,       // no decal, just the material + macro variation
-  BAYS: 1,        // parking apron: painted bays + aisle, tyre-polished lanes
-  YARD: 2,        // concrete service yard: saw-cut joints, oil stains, patch repairs
-  LAWN_MOWN: 3,   // maintained lawn: mower stripes, wear near the edges
-  DRIVE: 4,       // driveway: two tyre tracks + oil drip
-  BED: 5,         // planting bed / mulch (lawn family, drawn as soil)
-  GRAVEL: 6,      // gravel + dirt storage yard (lawn family)
-  BACKLOT: 7,     // worn back-of-house asphalt: patch repairs, cracks, drain lids
-  BACKYARD: 8,    // suburban back garden: patchy grass, beds, a worn path
-  PLAZA: 9,       // large-format paving: slab grid + a darker kerb course
+  BAYS: 1,        // forecourt where carts turn: ruts and puddles
+  YARD: 2,        // working yard: straw over churned mud
+  LAWN_MOWN: 3,   // goat-cropped grass, bald at the edges
+  DRIVE: 4,       // trodden path to the door
+  BED: 5,         // kitchen plot, dug in drills (lawn family, drawn as soil)
+  GRAVEL: 6,      // stony storage ground (lawn family)
+  BACKLOT: 7,     // back alley: slops and standing water
+  BACKYARD: 8,    // cottage garden: more dirt than grass
+  PLAZA: 9,       // cobbled strip along the frontage, sinking into the ground
 };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

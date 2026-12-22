@@ -1,0 +1,13 @@
+{
+  "id": "dutch_ship_large_01",
+  "name": "Dutch Ship Large 01",
+  "type": "models",
+  "authors": {
+    "James Ray Cock": "model, textures, cleanup",
+    "Rico Cilliers": "sails model, textures",
+    "Nicolò Zubbini": "original model"
+  },
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/dutch_ship_large_01",
+  "note": "hull only (masts, sails and rigging are built in src/demo/rig.js); decimated 68984 -> 16996 triangles for real-time use"
+}

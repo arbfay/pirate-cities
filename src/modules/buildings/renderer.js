@@ -18,14 +18,15 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 
 /** Alpha-tested / negligible materials kept out of the shadow passes (alpha-test shadows are costly). */
-const NO_SHADOW = new Set(['chain', 'sign', 'picket', 'lamp', 'beacon']);
+const NO_SHADOW = new Set(['chain', 'sign', 'picket', 'lamp', 'beacon', 'net']);
 
 class Pool {
-  constructor(renderer, geoKey, matKey, dynamic) {
+  constructor(renderer, geoKey, matKey, dynamic, slight = false) {
     this.r = renderer;
     this.geoKey = geoKey;
     this.matKey = matKey;
     this.dynamic = dynamic;
+    this.slight = slight;
     this.count = 0;
     this.capacity = 0;
     this.mesh = null;
@@ -41,7 +42,7 @@ class Pool {
     mesh.frustumCulled = false;
     // ground plates and alpha-tested panels (chain-link, signs) stay out of the shadow passes:
     // they contribute almost nothing and alpha-test shadows are the most expensive draws we submit
-    mesh.castShadow = !this.ground && !NO_SHADOW.has(this.matKey);
+    mesh.castShadow = !this.ground && !this.slight && !NO_SHADOW.has(this.matKey);
     mesh.receiveShadow = true;
     mesh.layers.enable(this.r.layerReflected);
     mesh.name = `buildings/${this.dynamic ? 'detail' : 'mass'}/${this.geoKey}/${this.matKey}`;
@@ -185,13 +186,13 @@ export class BuildingRenderer {
       scene.add(o);
     }
   }
-  pool(geoKey, matKey, dynamic = false) {
-    const key = (dynamic ? 'D:' : 'S:') + geoKey + '|' + matKey;
+  pool(geoKey, matKey, dynamic = false, slight = false) {
+    const key = (dynamic ? slight ? 'L:' : 'D:' : 'S:') + geoKey + '|' + matKey;
     let p = this.pools.get(key);
     if (!p) {
       if (!this.geometries[geoKey]) throw new Error(`[buildings] unknown geometry "${geoKey}"`);
       if (!this.mats[matKey]) throw new Error(`[buildings] unknown material "${matKey}"`);
-      p = new Pool(this, geoKey, matKey, dynamic);
+      p = new Pool(this, geoKey, matKey, dynamic, slight);
       this.pools.set(key, p);
       if (dynamic) this.dynamicPools.push(p);
     }
@@ -216,7 +217,8 @@ export class BuildingRenderer {
   beginDynamic() { for (const p of this.dynamicPools) p.begin(); }
   pushDynamic(b, part) {
     const m = this.worldMatrix(b, part);
-    this.pool(part.geo, part.mat, true).push(m, part);
+    // joist ends, sills and lines of washing are too thin to throw a shadow anyone would miss
+    this.pool(part.geo, part.mat, true, part.t === 0 && Math.min(part.w, part.h, part.d) < 0.2).push(m, part);
   }
   endDynamic() { for (const p of this.dynamicPools) p.end(); }
   setSelection(b) {

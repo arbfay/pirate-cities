@@ -2,9 +2,7 @@
 
 All third-party assets in this project are CC0 (public domain). Sources are appended below automatically by the fetch tools.
 
-- ambientCG: Concrete034 — CC0 — https://ambientcg.com/view?id=Concrete034
 - ambientCG: Gravel022 — CC0 — https://ambientcg.com/view?id=Gravel022
-- ambientCG: PavingStones131 — CC0 — https://ambientcg.com/view?id=PavingStones131
 - ambientCG: MetalPlates006 — CC0 — https://ambientcg.com/view?id=MetalPlates006
 - ambientCG: Bricks051 — CC0 — https://ambientcg.com/view?id=Bricks051
 - ambientCG: CorrugatedSteel005 — CC0 — https://ambientcg.com/view?id=CorrugatedSteel005
@@ -57,3 +55,23 @@ All third-party assets in this project are CC0 (public domain). Sources are appe
 - Poly Haven: Wild Rooibos Bush (wild_rooibos_bush) — CC0 — https://polyhaven.com/a/wild_rooibos_bush
 - Poly Haven: Modular Street Seating (modular_street_seating) — CC0 — https://polyhaven.com/a/modular_street_seating
 - Poly Haven: Fire Hydrant (fire_hydrant) — CC0 — https://polyhaven.com/a/fire_hydrant
+- Poly Haven: Weathered Brown Planks (weathered_brown_planks) — CC0 — https://polyhaven.com/a/weathered_brown_planks
+- Poly Haven: Damaged Plaster (damaged_plaster) — CC0 — https://polyhaven.com/a/damaged_plaster
+- Poly Haven: Coral Stone Wall (coral_stone_wall) — CC0 — https://polyhaven.com/a/coral_stone_wall
+- Poly Haven: Reed Roof 03 (reed_roof_03) — CC0 — https://polyhaven.com/a/reed_roof_03
+- Poly Haven: Roof Slates 02 (roof_slates_02) — CC0 — https://polyhaven.com/a/roof_slates_02
+- Poly Haven: Roof 09 (roof_09) — CC0 — https://polyhaven.com/a/roof_09
+- Poly Haven: Brown Mud Dry (brown_mud_dry) — CC0 — https://polyhaven.com/a/brown_mud_dry
+- Poly Haven: Cobblestone Floor 04 (cobblestone_floor_04) — CC0 — https://polyhaven.com/a/cobblestone_floor_04
+- Poly Haven: Cobblestone Large 01 (cobblestone_large_01) — CC0 — https://polyhaven.com/a/cobblestone_large_01
+- Poly Haven: Old Planks 02 (old_planks_02) — CC0 — https://polyhaven.com/a/old_planks_02
+- Poly Haven: Dutch Ship Large 01 (dutch_ship_large_01) — CC0 — https://polyhaven.com/a/dutch_ship_large_01
+- Poly Haven: Ship Pinnace (ship_pinnace) — CC0 — https://polyhaven.com/a/ship_pinnace
+- Poly Haven: Cannon 01 (cannon_01) — CC0 — https://polyhaven.com/a/cannon_01
+- Poly Haven: Treasure Chest (treasure_chest) — CC0 — https://polyhaven.com/a/treasure_chest
+- Poly Haven: Wine Barrel 01 (wine_barrel_01) — CC0 — https://polyhaven.com/a/wine_barrel_01
+- Poly Haven: Wooden Crate 01 (wooden_crate_01) — CC0 — https://polyhaven.com/a/wooden_crate_01
+- Poly Haven: Wooden Crate 02 (wooden_crate_02) — CC0 — https://polyhaven.com/a/wooden_crate_02
+- Poly Haven: Wooden Lantern 01 (wooden_lantern_01) — CC0 — https://polyhaven.com/a/wooden_lantern_01
+- Poly Haven: Wicker Basket 02 (wicker_basket_02) — CC0 — https://polyhaven.com/a/wicker_basket_02
+- Poly Haven: Wooden Bucket 02 (wooden_bucket_02) — CC0 — https://polyhaven.com/a/wooden_bucket_02

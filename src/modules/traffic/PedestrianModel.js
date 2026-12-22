@@ -1,24 +1,30 @@
 /**
- * traffic — instanced pedestrian.
+ * traffic — the townsfolk.
  *
  * One humanoid geometry; the walk cycle runs entirely in the vertex shader (limbs rotate about
  * their pivot, the body bobs), so several hundred walkers cost one draw call. Skin and hair tones
  * are derived in the shader from the per-instance seed so a crowd is not clone-like.
  *
  * aLimb: 0 body · 1 left arm · 2 right arm · 3 left leg · 4 right leg
- *        5 shoulder bag · 6 cap — accessories the vertex shader collapses to a point on the
- *        instances that should not carry them, so one mesh yields several silhouettes
+ *        5 tricorn · 6 kerchief · 7 straw hat · 8 frock coat · 9 petticoat · 10 sack on the shoulder —
+ *        clothes the vertex shader collapses to a point on the instances that are not wearing them, so
+ *        one mesh yields several silhouettes (who wears what: pedWears in materials.js)
  * aLight: 8 hair · 9 skin (tint codes, not emission)
  */
 import { MeshBuilder, lin } from './Geometry.js';
 
-const SKIN = { color: lin(0xd8ab8c), metal: 0, rough: 0.72, light: 9 };
+const SKIN = { color: lin(0xb98660), metal: 0, rough: 0.72, light: 9 };
 const HAIR = { color: lin(0x6a4a34), metal: 0, rough: 0.80, light: 8 };
 const SHIRT = { color: [1, 1, 1], paint: 1, metal: 0, rough: 0.78 };
 const PANTS = { color: [1, 1, 1], paint2: 1, metal: 0, rough: 0.82 };
-const SHOE = { color: lin(0x26282c), metal: 0.05, rough: 0.52 };
-const BAG = { color: lin(0x33302c), metal: 0.02, rough: 0.70 };
-const CAP = { color: lin(0x2c3542), metal: 0.02, rough: 0.72 };
+const BOOT = { color: lin(0x2b1d14), metal: 0.02, rough: 0.55 };
+const SASH = { color: lin(0x7a2418), metal: 0, rough: 0.9 };
+const LINEN = { color: lin(0xcdbd98), metal: 0, rough: 0.9 };
+const FELT = { color: lin(0x211a15), metal: 0, rough: 0.92 };
+const BRAID = { color: lin(0xb98a34), metal: 0.4, rough: 0.5 };
+const STRAW = { color: lin(0xb8975a), metal: 0, rough: 0.95 };
+const KERCHIEF = { color: lin(0x8c2a1e), metal: 0, rough: 0.9 };
+const SACKING = { color: lin(0x9c8660), metal: 0, rough: 0.96 };
 
 /** Elliptical tube along +Y. rings: [{ y, rx, rz, st }]. */
 function tubeY(b, rings, sides, opt = {}) {
@@ -62,6 +68,28 @@ function tubeY(b, rings, sides, opt = {}) {
 
 const with_ = (st, limb, pivot) => ({ ...st, limb, pivot });
 
+/** Three-cornered hat, one corner forward: a round crown and a brim cocked up on three sides. */
+export function tricorn(b, x, y, z, r, felt, braid, n = 12) {
+  const crown = [0, 1].map((k) => Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2, rr = r * (k ? 0.42 : 0.52);
+    return b.vert(x + Math.sin(a) * rr, y + (k ? r * 0.56 : 0), z + Math.cos(a) * rr, Math.sin(a), 0.35, Math.cos(a), felt);
+  }));
+  const cap = b.vert(x, y + r * 0.62, z, 0, 1, 0, felt);
+  const rim = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2, fold = 0.5 - 0.5 * Math.cos(a * 3);        // 0 at the corners, 1 mid-side
+    const rr = r * (1.06 - 0.42 * fold), h = r * (0.06 + 0.50 * fold);
+    return [b.vert(x + Math.sin(a) * rr, y + h, z + Math.cos(a) * rr, Math.sin(a), 0.4, Math.cos(a), felt),
+      b.vert(x + Math.sin(a) * rr * 1.02, y + h + r * 0.07, z + Math.cos(a) * rr * 1.02, Math.sin(a), 0.4, Math.cos(a), braid)];
+  });
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    b.quad(crown[0][i], crown[0][j], crown[1][j], crown[1][i]);
+    b.tri(crown[1][i], crown[1][j], cap);
+    b.quad(crown[0][j], crown[0][i], rim[i][0], rim[j][0]); b.quad(crown[0][i], crown[0][j], rim[j][0], rim[i][0]);   // brim, both faces
+    b.quad(rim[i][0], rim[j][0], rim[j][1], rim[i][1]); b.quad(rim[j][0], rim[i][0], rim[i][1], rim[j][1]);
+  }
+}
+
 export function buildPedestrianGeometry(lod = 0) {
   const b = new MeshBuilder();
   const sides = lod === 0 ? 8 : 5;
@@ -74,19 +102,25 @@ export function buildPedestrianGeometry(lod = 0) {
     const pv = [px, hipY, 0];
     const p = (st) => with_(st, limb, pv);
     const rings = lod === 0
-      ? [{ y: 0.075, rx: 0.066, rz: 0.072 }, { y: 0.44, rx: 0.073, rz: 0.082 }, { y: 0.70, rx: 0.092, rz: 0.101 }, { y: hipY, rx: 0.108, rz: 0.116 }]
-      : [{ y: 0.075, rx: 0.070, rz: 0.075 }, { y: hipY, rx: 0.108, rz: 0.116 }];
-    tubeY(b, rings.map((r) => ({ ...r, st: p(PANTS) })), sides, { cx: px, caps: false });
-    b.box(px, 0.034, 0.030, 0.115, 0.068, 0.255, p(SHOE));
+      // sea boots turned down below the knee, breeches full above it
+      ? [{ y: 0.06, rx: 0.062, rz: 0.070, st: BOOT }, { y: 0.40, rx: 0.074, rz: 0.084, st: BOOT }, { y: 0.41, rx: 0.098, rz: 0.108, st: BOOT }, { y: 0.50, rx: 0.100, rz: 0.110, st: BOOT },
+         { y: 0.505, rx: 0.092, rz: 0.102, st: PANTS }, { y: 0.70, rx: 0.110, rz: 0.120, st: PANTS }, { y: hipY, rx: 0.112, rz: 0.120, st: PANTS }]
+      : [{ y: 0.06, rx: 0.070, rz: 0.075, st: BOOT }, { y: 0.50, rx: 0.095, rz: 0.105, st: BOOT }, { y: hipY, rx: 0.110, rz: 0.118, st: PANTS }];
+    tubeY(b, rings.map((r) => ({ ...r, st: p(r.st) })), sides, { cx: px, caps: false });
+    b.box(px, 0.034, 0.030, 0.115, 0.068, 0.255, p(BOOT));
   }
 
   // torso
-  // Shoulders about 0.42 m across and a chest 0.26 m deep — the previous 0.32 m shoulders read as
-  // a totem pole next to a 1.8 m-wide car.
   const torso = lod === 0
     ? [{ y: 0.86, rx: 0.152, rz: 0.112 }, { y: 1.06, rx: 0.172, rz: 0.122 }, { y: 1.28, rx: 0.206, rz: 0.134 }, { y: shoulderY, rx: 0.200, rz: 0.124 }]
     : [{ y: 0.86, rx: 0.154, rz: 0.114 }, { y: 1.28, rx: 0.204, rz: 0.134 }, { y: shoulderY, rx: 0.196, rz: 0.124 }];
   tubeY(b, torso.map((r) => ({ ...r, st: SHIRT })), sides, {});
+  // sash at the waist, and an open waistcoat showing linen down the front
+  tubeY(b, [{ y: 0.93, rx: 0.170, rz: 0.130, st: SASH }, { y: 1.03, rx: 0.178, rz: 0.134, st: SASH }], sides, { caps: false });
+  if (lod === 0) {
+    b.box(0, 1.225, 0.126, 0.110, 0.36, 0.030, LINEN);
+    b.box(0.115, 0.86, 0.105, 0.05, 0.20, 0.03, SASH);
+  }
 
   // neck + head
   tubeY(b, [{ y: shoulderY - 0.02, rx: 0.056, rz: 0.053, st: SKIN }, { y: headY, rx: 0.052, rz: 0.050, st: SKIN }], sides, { caps: false });
@@ -136,15 +170,19 @@ export function buildPedestrianGeometry(lod = 0) {
     tubeY(b, rings, Math.max(5, sides - 1), { cx: px, caps: false });
   }
 
-  // --- accessories. Marked with limb codes the vertex shader can collapse per instance, so the
-  //     same draw call yields bare walkers, walkers with a shoulder bag, and walkers in a cap.
+  // --- clothes some of them wear. The hat is the silhouette, so the far model keeps those.
+  const head = [0, headY + 0.10, 0], hip = [0, 1.0, 0], brow = headY + 0.155;
+  tricorn(b, 0, brow, 0, 0.205, with_(FELT, 5, head), with_(BRAID, 5, head), lod === 0 ? 12 : 6);
+  tubeY(b, [{ y: brow - 0.030, rx: 0.114, rz: 0.110, st: with_(KERCHIEF, 6, head) }, { y: brow + 0.030, rx: 0.112, rz: 0.108, st: with_(KERCHIEF, 6, head) }, { y: brow + 0.072, rx: 0.070, rz: 0.068, st: with_(KERCHIEF, 6, head) }], sides, {});
+  tubeY(b, [{ y: brow, rx: 0.265, rz: 0.265, st: with_(STRAW, 7, head) }, { y: brow + 0.024, rx: 0.120, rz: 0.120, st: with_(STRAW, 7, head) }, { y: brow + 0.095, rx: 0.098, rz: 0.098, st: with_(STRAW, 7, head) }], lod === 0 ? 10 : 6, {});
+  // coat skirts hang open at the front; a petticoat hides the boots
+  tubeY(b, [{ y: 0.46, rx: 0.250, rz: 0.215, st: with_(SHIRT, 8, hip) }, { y: 1.00, rx: 0.186, rz: 0.142, st: with_(SHIRT, 8, hip) }], sides, { caps: false, cz: -0.028 });
+  tubeY(b, [{ y: 0.10, rx: 0.300, rz: 0.290, st: with_(PANTS, 9, hip) }, { y: 0.62, rx: 0.225, rz: 0.205, st: with_(PANTS, 9, hip) }, { y: 1.00, rx: 0.172, rz: 0.132, st: with_(PANTS, 9, hip) }], sides, { caps: false });
   if (lod === 0) {
-    const bagPv = [0.24, 1.30, 0];
-    b.box(0.272, 1.05, -0.040, 0.090, 0.32, 0.22, with_(BAG, 5, bagPv));
-    b.box(0.248, 1.25, 0.005, 0.038, 0.32, 0.038, with_(BAG, 5, bagPv));
-    const capPv = [0, headY + 0.10, 0];
-    b.box(0, headY + 0.222, -0.008, 0.218, 0.058, 0.218, with_(CAP, 6, capPv));
-    b.box(0, headY + 0.184, 0.104, 0.196, 0.030, 0.100, with_(CAP, 6, capPv));
+    b.box(0, brow + 0.005, -0.125, 0.07, 0.10, 0.05, with_(KERCHIEF, 6, head));                       // the knot
+    b.box(0, 0.70, 0.215, 0.24, 0.50, 0.03, with_(LINEN, 9, hip));                                      // apron
+    const load = [0.2, 1.4, -0.1];
+    tubeY(b, [{ y: 1.30, rx: 0.12, rz: 0.13, st: with_(SACKING, 10, load) }, { y: 1.44, rx: 0.185, rz: 0.19, st: with_(SACKING, 10, load) }, { y: 1.62, rx: 0.165, rz: 0.17, st: with_(SACKING, 10, load) }, { y: 1.74, rx: 0.06, rz: 0.06, st: with_(SACKING, 10, load) }], sides, { cx: 0.20, cz: -0.17 });
   }
 
   return b.geometry();

@@ -62,7 +62,7 @@ export async function buildDemoCity(ctx) {
 
   const rng = world.rng.fork(0xde30c1);
   const terrain = world.terrain;
-  // The demo's own PBR sets (paving, concrete, metal, brick, wood) start loading now and are awaited
+  // The demo's own PBR sets and the ships' hulls start loading now and are awaited
   // after the road network is built, so the decode overlaps the ~1.4 s of road meshing.
   const gfx = new Gfx(ctx);
   const gfxReady = gfx.load().catch((err) => { console.error('[demo] gfx load failed', err); return null; });
@@ -115,12 +115,12 @@ export async function buildDemoCity(ctx) {
     { t: 'well', u: GRID_U0 - 316, v: COAST_V + ROWS[6] - 30, r: 30 },
     { t: 'well', u: GRID_U1 + 246, v: COAST_V + ROWS[2] - 20, r: 30 },
   ];
-  const PARKS = new Set(['5,1', '8,2', '2,3', '9,5']);
+  const PARKS = new Set(['8,2', '2,3', '9,5']);
   const SITE_BLOCK = '2,2';   // zoned last -> visible construction
   // Signature silhouettes the buildings module cannot grow out of a 32 m lot.
   const LANDMARK = new Map([
     ['6,1', 'citadel'], ['5,2', 'gate'], ['7,2', 'watchtower'],
-    ['4,2', 'townhall'], ['6,4', 'cathedral'],
+    ['4,2', 'townhall'], ['6,4', 'cathedral'], ['5,1', 'hulk'],
   ]);
   const colOf = (u) => { for (let i = 0; i < COLS.length - 1; i++) if (u >= COLS[i] && u < COLS[i + 1]) return i; return -1; };
   const rowOf = (v) => { const t = v - COAST_V; for (let j = 0; j < ROWS.length - 1; j++) if (t <= ROWS[j] && t > ROWS[j + 1]) return j; return -1; };
@@ -137,14 +137,11 @@ export async function buildDemoCity(ctx) {
   };
   // Yaw of the city frame in world space: demo geometry laid along local +u uses this rotation.
   const cityYaw = Math.atan2(-uz, ux);
-  const hallShore = shore.at(150);
   const gset = {
     L, toLocal, COLS, ROWS, COAST_V, CORE_V, HW_V, GRID_U0, GRID_U1, GRID_V0, DT,
     IND_U0, IND_U1, IND_V0, IND_V1, PARKS, CIVIC, LANDMARK, blockType, yaw: cityYaw, shore, site,
-    RAIL_U: -170,
     ARENA_U: GRID_U0 - 150, ARENA_V: COAST_V + GRID_V0 - 165,
     OBS_U: GRID_U1 + 215, OBS_V: COAST_V + ROWS[5] + 40,
-    HALL_U: 150, HALL_V: Number.isFinite(hallShore) ? hallShore - 96 : COAST_V + 150,
   };
 
   // ------------------------------------------------------------------ 1c. grade the blocks

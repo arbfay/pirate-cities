@@ -19,6 +19,7 @@ import { STYLE, doorCentre, bayLayout, dockLayout } from './facadeShader.js';
 const TEX_SCALE = {
   brick_red: 1.5, brick_yellow: 1.5, brick_white: 1.7, plaster: 3.2, plaster_rough: 3.0,
   plaster_painted: 3.0, concrete_wall: 3.6, concrete: 4.0, corrugated: 2.0, siding: 1.5, glass: 1,
+  planks: 2.3, limewash: 3.4, stone: 2.6,   // port town walls
 };
 /** Residential renders / stucco — pale AND mid-value saturated tones (CS2 suburbs are not all white). */
 const PLASTER_TINTS = [
@@ -65,7 +66,6 @@ const FASCIA_TINTS = [
 const RIDGE_MAT = { tiles_a: 'tiles_ridge', tiles_b: 'tiles_ridge_b', shingle: 'shingle_ridge', corrugated_roof: 'metal_ridge' };
 const WHITE = [0.84, 0.80, 0.75];
 const GREY = [0.48, 0.49, 0.50];
-const CONCRETE_RAW = [0.54, 0.53, 0.51];
 
 /** Per-recipe side outputs (chimney stacks / rooftop vents for the effects module), set by generate(). */
 let CUR = { stacks: [], vents: [] };
@@ -978,20 +978,28 @@ export function generate(b, lot, rng, env) {
 }
 
 /** Construction-site parts: raw frame growing with progress (static) + timber scaffolding (dynamic). */
+/** A house going up: sawn frames and floor joists that climb storey by storey. */
 export function constructionMass(recipe, progress) {
   const out = [];
   const p = Math.max(0.05, Math.min(1, progress));
-  const RAW = { mat: 'concrete', p1: [3, 0, 0, 3], p2: [3, 0.5, 0.5, 4] };
+  const top = Math.max(1.2, recipe.main.h * Math.min(1, p * 1.15));
+  const beam = (part, x, y, z, w, h, d, color = [3.4, 2.7, 1.9]) => {
+    // offsets are in the part's own frame; walls are never turned, only the odd one leans
+    out.push({ geo: 'box', mat: 'timber', x: part.x + x, y, z: part.z + z, w, h, d, color });
+  };
   for (const part of recipe.mass) {
-    if (part.geo === 'plane') { out.push({ ...part, mat: 'dirt', color: [0.9, 0.85, 0.8] }); continue; }
-    if (part.geo !== 'box' || !TEX_SCALE[part.mat]) continue;
-    const h = Math.max(0.35, part.h * Math.min(1, p * 1.15));
-    // slimmer core so the protruding floor plates read as a frame, not a solid block
-    out.push({ ...part, ...RAW, color: CONCRETE_RAW, h, w: part.w * 0.94, d: part.d * 0.94 });
-    const nf = Math.min(16, Math.floor(h / 3.3));
-    for (let k = 1; k <= nf; k++) {
-      out.push({ ...part, ...RAW, color: [0.80, 0.79, 0.76], y: (part.y || 0) + k * 3.3 - 0.13, h: 0.26, w: part.w + 0.5, d: part.d + 0.5 });
+    if (part.geo !== 'box' || !TEX_SCALE[part.mat] || Math.min(part.w, part.d) < 2.5) continue;
+    const y0 = part.y || 0, h = Math.min(part.h, top - y0);
+    if (h < 0.35) continue;
+    const hw = part.w / 2, hd = part.d / 2;
+    const nx = Math.max(1, Math.round(part.w / 3)), nz = Math.max(1, Math.round(part.d / 3.4));
+    for (let i = 0; i <= nx; i++) for (const s of [-1, 1]) beam(part, (i / nx - 0.5) * (part.w - 0.2), y0, s * (hd - 0.1), 0.2, h, 0.2);
+    for (let j = 1; j < nz; j++) for (const s of [-1, 1]) beam(part, s * (hw - 0.1), y0, (j / nz - 0.5) * part.d, 0.2, h, 0.2);
+    for (const s of [-1, 1]) {
+      beam(part, 0, y0, s * (hd - 0.1), part.w, 0.22, 0.26);
+      if (h >= part.h - 0.05) beam(part, 0, y0 + h - 0.2, s * (hd - 0.1), part.w, 0.22, 0.24);
     }
+    beam(part, 0, y0 + 0.02, 0, part.w - 0.3, 0.12, part.d - 0.3, [2.6, 2.2, 1.6]);
   }
   return out;
 }
@@ -1009,11 +1017,11 @@ export function constructionDetail(b, recipe, progress, rng) {
     const ry = Math.atan2(x1 - x0, z1 - z0) + Math.PI / 2;
     for (let i = 0; i <= n; i++) {
       const t = i / n;
-      det.push({ geo: 'cylLow', mat: 'wood', x: x0 + (x1 - x0) * t, y: 0, z: z0 + (z1 - z0) * t, w: 0.09, h: curH + 1.6, d: 0.09, t: 1 });
+      det.push({ geo: 'cylLow', mat: 'timber', x: x0 + (x1 - x0) * t, y: 0, z: z0 + (z1 - z0) * t, w: 0.09, h: curH + 1.6, d: 0.09, t: 1 });
     }
     for (let l = 1; l <= levels; l++) {
-      det.push({ geo: 'box', mat: 'wood', x: (x0 + x1) / 2, y: l * 2.0, z: (z0 + z1) / 2, w: len, h: 0.06, d: 0.06, ry, t: 1 });
-      if (l % 2 === 0) det.push({ geo: 'box', mat: 'wood', x: (x0 + x1) / 2, y: l * 2.0 + 0.04, z: (z0 + z1) / 2, w: len, h: 0.05, d: 0.9, ry, color: [0.8, 0.7, 0.55], t: 1 });
+      det.push({ geo: 'box', mat: 'timber', x: (x0 + x1) / 2, y: l * 2.0, z: (z0 + z1) / 2, w: len, h: 0.06, d: 0.06, ry, t: 1 });
+      if (l % 2 === 0) det.push({ geo: 'box', mat: 'timber', x: (x0 + x1) / 2, y: l * 2.0 + 0.04, z: (z0 + z1) / 2, w: len, h: 0.05, d: 0.9, ry, color: [2.6, 2.3, 1.8], t: 1 });
     }
   };
   along(m.x - sx, m.z - sz, m.x + sx, m.z - sz);

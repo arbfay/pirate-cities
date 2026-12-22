@@ -4,7 +4,7 @@
  * drooping bough cards anchored at the trunk in 17 tiers. Leaf cards use alpha-coverage preservation
  * (alpha scaled by mip level) so needles and leaves do not dissolve into bare trunks at range, a normal
  * map derived from the card, and a cheap wrap transmission term for backlit foliage. 3 shape variants per
- * species (oak: broad / low-round / tall; conifer: spruce / slim fir / open pine), three LODs
+ * species (oak: broad / low-round / tall; coconut palms along the shore; open pines on the high ground), three LODs
  * (full cards / reduced cards / 8-view impostor atlas with albedo + normal and a shaded belly),
  * rendered with InstancedMesh per kind×LOD, deterministic seeded distribution (forest mask × Worley
  * clumps → stands with edges, glades and gaps; in-map + a coarse impostor layer on the horizon ring so
@@ -21,6 +21,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRng, hash2 } from '../../shared/random.js';
 import { clamp, smoothstep, lerp } from '../../shared/math.js';
 import { SimplexNoise } from '../../shared/noise.js';
+import { buildPalm, makeFrondTexture, makePalmBarkTexture } from '../../shared/palm.js';
 import { makeBroadleafCardTexture, makeConiferCardTexture, makeUndergrowthAtlas } from './textures.js';
 
 const _frustum = new THREE.Frustum();
@@ -574,22 +575,22 @@ export class Vegetation {
   build() {
     const rng = makeRng(hash2(this.seed, 777));
     const renderer = this.renderer;
-    // three broadleaf palettes (warm oak, pale birch/ash, deep maple) and two conifer palettes
+    // two broadleaf palettes, coconut palms for the shore and open pines for the high ground
     const leafOak = makeBroadleafCardTexture(512, hash2(this.seed, 1), 96, 0.26, 0.33);
-    const leafBirch = makeBroadleafCardTexture(512, hash2(this.seed, 2), 79, 0.30, 0.30);
     const leafMaple = makeBroadleafCardTexture(512, hash2(this.seed, 5), 112, 0.23, 0.36);
-    const leafSpruce = makeConiferCardTexture(512, hash2(this.seed, 3), 126, 0.19);
+    const frond = { map: makeFrondTexture() }, palmBark = { map: makePalmBarkTexture() };
     const leafPine = makeConiferCardTexture(512, hash2(this.seed, 4), 108, 0.22);
-    // kinds = species × shape variant. `species` 0 oak/maple (mid green), 1 birch/ash (pale), 2 conifer
+    // kinds = species × shape variant. `species` 0 broadleaf (mid green), 1 coconut palm, 2 pine
     const defs = [
       { name: 'oak-a', species: 0, variant: 0, build: buildBroadleaf, leafMap: leafOak, bark: this.bark.oak, tint: [0.66, 0.70, 0.58] },
       { name: 'oak-b', species: 0, variant: 1, build: buildBroadleaf, leafMap: leafMaple, bark: this.bark.oak, tint: [0.60, 0.67, 0.55] },
       { name: 'oak-c', species: 0, variant: 2, build: buildBroadleaf, leafMap: leafOak, bark: this.bark.oak, tint: [0.65, 0.71, 0.57] },
-      { name: 'birch-a', species: 1, variant: 0, build: buildBroadleaf, leafMap: leafBirch, bark: this.bark.oak, tint: [0.74, 0.75, 0.56] },
-      { name: 'birch-b', species: 1, variant: 1, build: buildBroadleaf, leafMap: leafBirch, bark: this.bark.oak, tint: [0.71, 0.74, 0.55] },
-      { name: 'birch-c', species: 1, variant: 2, build: buildBroadleaf, leafMap: leafMaple, bark: this.bark.oak, tint: [0.69, 0.74, 0.57] },
-      { name: 'spruce-a', species: 2, variant: 0, build: buildConifer, leafMap: leafSpruce, bark: this.bark.fir, tint: [0.44, 0.52, 0.43] },
-      { name: 'spruce-b', species: 2, variant: 1, build: buildConifer, leafMap: leafSpruce, bark: this.bark.fir, tint: [0.41, 0.49, 0.42] },
+      ...[7.6, 9.4, 6.2].map((tall, i) => ({
+        name: `palm-${'abc'[i]}`, species: 1, variant: i, leafMap: frond, bark: palmBark, tint: [0.56, 0.64, 0.34],
+        build: (rng, lod) => buildPalm(rng, { tall, lod }),
+      })),
+      { name: 'pine-a', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.55, 0.60, 0.42] },
+      { name: 'pine-b', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.49, 0.56, 0.42] },
       { name: 'pine-c', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.52, 0.57, 0.42] },
     ];
     defs.forEach((def, ki) => {
@@ -644,10 +645,12 @@ export class Vegetation {
     const half = this.half - 6;
     const trees = [];
     const kindsBySpecies = this.kindsBySpecies;
-    const pushTree = (px, pz, h, slope, p, horizon) => {
+    const pushTree = (px, pz, h, slope, p, horizon, fringe = false) => {
       if (rng() > p) return;
       const coniferP = clamp(smoothstep(20, 70, h - wl) * 0.85 + 0.06 + 0.35 * this.clusterNoise.fbm2D(px / 190 + 4, pz / 190 - 9, 2), 0, 1);
-      const species = rng() < coniferP ? 2 : (rng() < 0.62 ? 0 : 1);
+      // palms own the shore and thin out as the ground climbs
+      const palmP = lerp(0.90, 0.10, smoothstep(4, 24, h - wl));
+      const species = fringe ? 1 : rng() < coniferP * smoothstep(8, 30, h - wl) ? 2 : (rng() < palmP ? 1 : 0);
       const ks = kindsBySpecies[species];
       const kind = ks[Math.min(ks.length - 1, Math.floor(rng() * ks.length))];
       const sxz = clamp(1 + rng.gaussian() * 0.13, 0.74, 1.32) * (horizon ? 1.15 : 1);
@@ -655,7 +658,7 @@ export class Vegetation {
       // per-instance colour: ±8° hue (warm ↔ cool), ±15 % value, a few autumn-tinged broadleaves
       const hueS = rng.range(-1, 1), val = rng.range(0.85, 1.15);
       let r = val * (1 + 0.16 * hueS), g = val * (1 + 0.02 * hueS), b = val * (1 - 0.22 * hueS);
-      if (species !== 2 && rng() < 0.07) { r *= 1.18; g *= 0.96; b *= 0.68; }
+      if (species === 0 && rng() < 0.07) { r *= 1.18; g *= 0.96; b *= 0.68; }
       if (species === 2) { r *= 0.95; b *= 1.04; }
       trees.push({ x: px, y: h - 0.12, z: pz, sxz, sy, yaw: rng.range(0, Math.PI * 2), kind, species, horizon, alive: 1, r, g, b });
     };
@@ -664,8 +667,14 @@ export class Vegetation {
       for (let x = -half; x <= half; x += spacing) {
         const px = x + rng.range(-0.48, 0.48) * spacing, pz = z + rng.range(-0.48, 0.48) * spacing;
         const h = hm.getHeight(px, pz);
-        if (h < wl + 1.6) continue;
+        if (h < wl + 0.8) continue;
         const slope = hm.getSlope(px, pz);
+        // beach fringe: loose groups of palms leaning over the sand, whether or not there is forest behind
+        if (h < wl + 4.5 && slope < 0.30) {
+          const near = this._worley(px, pz, 27, 21) - 0.45;
+          if (near > 0) { pushTree(px, pz, h, slope, 0.20 * near * (1 - smoothstep(2.6, 4.5, h - wl)), 0, true); }
+        }
+        if (h < wl + 1.6) continue;
         if (slope > 0.42) continue;
         let p = this.forestMask(px, pz, h, slope);
         if (p < 0.01) continue;

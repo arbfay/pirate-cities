@@ -231,7 +231,7 @@ function flattenLot(lot, y) {
   try { t.api.flattenRect(x0, z0, x1, z1, y, 3); return true; } catch (err) { return false; }
 }
 
-/** Ground level for a lot: road-edge height, footprint spread and (if needed) a concrete plinth part. */
+/** Ground level for a lot: road-edge height, footprint spread and (if needed) a rubble terrace part. */
 function siteLevel(lot) {
   const corners = lotCorners(lot);
   let minY = Infinity, maxY = -Infinity;
@@ -254,7 +254,7 @@ function siteLevel(lot) {
     const flattened = flattenLot(lot, y);
     const depth = Math.max(0.5, y - minY + 0.6);
     if (!flattened || y - minY > 0.9) {
-      plinth = { geo: 'box', mat: 'concrete', x: 0, y: -depth, z: 0, w: lot.w - 0.5, h: depth + 0.02, d: lot.d - 0.5, p1: [3, 0, 0, 3], p2: [3, 0.5, 0.5, 4], color: [0.66, 0.66, 0.64] };
+      plinth = { geo: 'box', mat: 'stone', x: 0, y: -depth, z: 0, w: lot.w - 0.5, h: depth + 0.02, d: lot.d - 0.5, p1: [3, 0, 0, 3], p2: [3, 0, 0, 2.6], color: [1.05, 1.0, 0.92] };
     }
   }
   return { y, plinth };

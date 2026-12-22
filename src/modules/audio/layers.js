@@ -117,7 +117,8 @@ export class WindLayer extends Layer {
   }
 }
 
-// ------------------------------------------------------------------------------------- CITY HUM
+// ----------------------------------------------------------------------------------- THE HAVEN
+/** A town heard as a whole: carts grinding over cobbles somewhere, and a great many people talking. */
 export class CityLayer extends Layer {
   constructor(ctx, buffers, rng, dest) {
     super(ctx, dest);
@@ -125,13 +126,15 @@ export class CityLayer extends Layer {
     const mk = (type, f, q) => { const b = ctx.createBiquadFilter(); b.type = type; setVal(b.frequency, f); setVal(b.Q, q); return b; };
     const g0 = () => { const g = ctx.createGain(); setVal(g.gain, 0); return g; };
 
-    // Deep rumble of a living city (HVAC, distant engines, subways) — scales with population.
-    this.rumbleSrc = loopSource(ctx, buffers.brown, rng, 0.86);
-    this.rumbleLP = mk('lowpass', 150, 0.7);
-    this.rumbleGain = g0();
-    this.rumbleSrc.connect(this.rumbleLP); this.rumbleLP.connect(this.rumbleGain); this.rumbleGain.connect(this.out);
+    // two copies of the cart loop, slowed and far off: a street or two away, never one particular wheel
+    this.bustleLP = mk('lowpass', 520, 0.6);
+    this.bustleGain = g0();
+    this.bustleSrc = loopSource(ctx, buffers.cart, rng, 0.62);
+    this.bustleSrc2 = loopSource(ctx, buffers.cart, rng, 0.81);
+    for (const src of [this.bustleSrc, this.bustleSrc2]) src.connect(this.bustleLP);
+    this.bustleLP.connect(this.bustleGain); this.bustleGain.connect(this.out);
 
-    // Downtown crowd murmur — the baked babble texture, street level by day/evening.
+    // the crowd, from the first stalls of the morning until the taverns shut
     this.crowdSrc = loopSource(ctx, buffers.babble, rng, 1.0);
     this.crowdBP = mk('bandpass', 620, 0.8);
     this.crowdGain = g0();
@@ -140,17 +143,17 @@ export class CityLayer extends Layer {
 
   update(t, s) {
     const altN = s.altN;
-    const altFade = 1 - 0.86 * altN;                // at max zoom the city sits 10–12 dB under the wind
-    const nightDuck = 1 - 0.45 * s.night;
-    const rumble = (0.02 + 0.5 * s.urban) * altFade * nightDuck * 0.5;
-    const evening = smoothstep(9, 12, s.hour) * (1 - smoothstep(21.5, 23.5, s.hour));
-    const crowd = s.urban * s.urban * Math.pow(1 - altN, 2.5) * evening * (1 - 0.7 * s.rain) * 0.09;
+    const altFade = 1 - 0.86 * altN;                // at max zoom the town sits 10–12 dB under the wind
+    const waking = smoothstep(5, 8, s.hour) * (1 - smoothstep(19, 22, s.hour));
+    const bustle = (0.10 + 0.90 * waking) * s.urban * altFade * (1 - 0.5 * s.rain) * 0.22;
+    const talk = smoothstep(7, 10, s.hour) * (1 - smoothstep(22.5, 24, s.hour));
+    const crowd = s.urban * s.urban * Math.pow(1 - altN, 2.2) * talk * (1 - 0.7 * s.rain) * 0.12;
 
-    setT(this.rumbleGain.gain, rumble, t, 0.8);
-    setT(this.rumbleLP.frequency, 95 + 105 * (1 - altN), t, 0.8);
+    setT(this.bustleGain.gain, bustle, t, 0.8);
+    setT(this.bustleLP.frequency, 260 + 420 * (1 - altN), t, 0.8);
     setT(this.crowdGain.gain, crowd, t, 0.8);
-    this.targets = { rumble, crowd };
-    return (this.level = rumble + crowd);
+    this.targets = { bustle, crowd };
+    return (this.level = bustle + crowd);
   }
 }
 
@@ -196,36 +199,43 @@ export class RainLayer extends Layer {
 }
 
 // ---------------------------------------------------------------------------------------- WATER
-/** Shore / open water near the camera: slow lapping waves (LFO-modulated pink noise) + fine spray hiss. */
+/**
+ * The shore near the camera: surf that grows with the wind, small water slapping at piles when it is calm,
+ * and, where the water has a town on it, moored ships working at their cables under slack canvas.
+ */
 export class WaterLayer extends Layer {
   constructor(ctx, buffers, rng, dest) {
     super(ctx, dest);
     setVal(this.out.gain, 1);
-    this.src = loopSource(ctx, buffers.pink, rng, 0.9);
-    this.bp = ctx.createBiquadFilter(); this.bp.type = 'bandpass'; setVal(this.bp.frequency, 420); setVal(this.bp.Q, 0.7);
-    this.gain = ctx.createGain(); setVal(this.gain.gain, 0);
-    this.src.connect(this.bp); this.bp.connect(this.gain); this.gain.connect(this.out);
-    this.lfo = ctx.createOscillator(); this.lfo.type = 'sine'; setVal(this.lfo.frequency, 0.16);
-    this.lfoG = ctx.createGain(); setVal(this.lfoG.gain, 0);
-    this.lfo.connect(this.lfoG); this.lfoG.connect(this.gain.gain);
-    this.lfoF = ctx.createGain(); setVal(this.lfoF.gain, 220);
-    this.lfo.connect(this.lfoF); this.lfoF.connect(this.bp.frequency);
-    this.lfo.start();
-    this.sprSrc = loopSource(ctx, buffers.white, rng, 1);
-    this.sprHP = ctx.createBiquadFilter(); this.sprHP.type = 'highpass'; setVal(this.sprHP.frequency, 2500); setVal(this.sprHP.Q, 0.5);
-    this.sprGain = ctx.createGain(); setVal(this.sprGain.gain, 0);
-    this.sprSrc.connect(this.sprHP); this.sprHP.connect(this.sprGain); this.sprGain.connect(this.out);
+    const chain = (buffer, rate, filter) => {
+      const src = loopSource(ctx, buffer, rng, rate), gain = ctx.createGain();
+      setVal(gain.gain, 0);
+      if (filter) { src.connect(filter); filter.connect(gain); } else src.connect(gain);
+      gain.connect(this.out);
+      return { src, gain };
+    };
+    this.surfLP = ctx.createBiquadFilter(); this.surfLP.type = 'lowpass'; setVal(this.surfLP.frequency, 3000); setVal(this.surfLP.Q, 0.4);
+    const surf = chain(buffers.surf, 1, this.surfLP), lap = chain(buffers.lapping, 0.96), rig = chain(buffers.rigging, 0.93), cloth = chain(buffers.cloth, 0.9);
+    this.surfSrc = surf.src; this.surfGain = surf.gain;
+    this.lapSrc = lap.src; this.lapGain = lap.gain;
+    this.rigSrc = rig.src; this.rigGain = rig.gain;
+    this.clothSrc = cloth.src; this.clothGain = cloth.gain;
   }
   update(t, s) {
     const w = clamp01(s.water);
-    const near = Math.pow(1 - s.altN, 1.5);
-    const level = w * near * (0.5 + 0.5 * s.wind) * 0.42;
-    const spray = w * near * s.wind * s.gust * 0.05;
-    setT(this.gain.gain, level, t, 0.9);
-    setT(this.lfoG.gain, level * 0.55, t, 0.9);
-    setT(this.sprGain.gain, spray, t, 0.6);
-    this.targets = { level, spray };
-    return (this.level = level + spray);
+    const near = Math.pow(1 - s.altN, 1.5), close = Math.pow(1 - s.altN, 4);
+    const surf = Math.sqrt(w) * near * (0.30 + 0.70 * s.wind) * (0.8 + 0.4 * s.gust) * 0.42;
+    const lap = w * close * (1 - 0.6 * s.wind) * 0.44;
+    const moored = w * close * smoothstep(0.03, 0.25, s.urban);
+    const rig = moored * (0.45 + 0.55 * s.gust) * 0.34;
+    const cloth = moored * s.wind * (0.3 + 0.7 * s.gust) * 0.20;
+    setT(this.surfLP.frequency, 900 + 5200 * near, t, 0.9);
+    setT(this.surfGain.gain, surf, t, 0.9);
+    setT(this.lapGain.gain, lap, t, 0.9);
+    setT(this.rigGain.gain, rig, t, 0.7);
+    setT(this.clothGain.gain, cloth, t, 0.5);
+    this.targets = { surf, lap, rig, cloth };
+    return (this.level = surf + lap + rig + cloth);
   }
 }
 
@@ -234,8 +244,8 @@ export class WaterLayer extends Layer {
  * Bird calls synthesised per syllable: a sine carrier following an arbitrary frequency contour
  * (setValueCurveAtTime) with trill FM, amplitude micro-modulation, a quiet second partial and a
  * "breath" noise component through a resonant bandpass that TRACKS the contour — then distance
- * lowpass, stereo pan and a send into a short outdoor early-reflection reverb. Crows/gulls use a
- * pulse-train through two formant filters plus noise instead. Eight species with their own grammar.
+ * lowpass, stereo pan and a send into a short outdoor early-reflection reverb. Gulls and parrots use a
+ * pulse-train through two formant filters plus noise instead. Seven species with their own grammar.
  */
 export class BirdLayer extends Layer {
   constructor(ctx, buffers, rng, dest) {
@@ -268,10 +278,10 @@ export class BirdLayer extends Layer {
     // Birds are a GROUND layer: they fall away with real height (a camera 150 m up hears wind and the
     // city, not sparrows) and thin out over dense city. altN saturates at 900 m, far too slow for this.
     const altFade = 1 / (1 + Math.pow(Math.max(0, s.altitude) / 95, 1.7));
-    const a = day * dawn * dusk * temp * weather * altFade * (1 - 0.45 * s.urban) * (1 - 0.35 * s.wind) * habitat;
+    const a = day * dawn * dusk * temp * weather * altFade * (1 - 0.30 * s.urban) * (1 - 0.25 * s.wind) * habitat;
     this.activity = clamp01(a);
     // explicit group amplitude (not just call rate) so the layer sits under the city hum from the air
-    setT(this.out.gain, 0.55 * Math.pow(altFade, 0.9) * (1 - 0.55 * clamp01(s.urban)), t, 0.7);
+    setT(this.out.gain, 0.55 * Math.pow(altFade, 0.9) * (1 - 0.40 * clamp01(s.urban)), t, 0.7);
     for (let i = this.voices.length - 1; i >= 0; i--) if (this.voices[i].end < t) this.voices.splice(i, 1);
     const rate = this.activity * 2.2; // calls per second
     if (rate < 0.02) { this.nextTime = Math.max(this.nextTime, t + 0.5); return (this.level = 0); }
@@ -287,17 +297,11 @@ export class BirdLayer extends Layer {
   scheduleCall(t0, s) {
     const rng = this.rng, ctx = this.ctx;
     const r = rng();
-    const urbanW = s.urban;
-    let species;
-    if (s.water > 0.15 && r < 0.3 * s.water) species = 'gull';
-    else if (r < 0.10 + 0.16 * urbanW) species = 'pigeon';
-    else if (r < 0.18 + 0.2 * urbanW) species = 'crow';
-    else if (r < 0.36) species = 'sparrow';
-    else if (r < 0.52) species = 'blackbird';
-    else if (r < 0.66) species = 'tit';
-    else if (r < 0.78) species = 'robin';
-    else if (r < 0.9) species = 'chaffinch';
-    else species = 'wren';
+    // gulls own the harbour and its middens; the forest gets the loud ones
+    const shore = 0.16 + 0.50 * clamp01(s.water * 1.6) + 0.10 * s.urban, wood = s.forest;
+    const table = [['gull', shore], ['parrot', 0.05 + 0.20 * wood], ['dove', 0.12 + 0.06 * s.urban], ['kiskadee', 0.13], ['mockingbird', 0.16], ['bananaquit', 0.12 + 0.10 * wood], ['sparrow', 0.10 + 0.10 * s.urban]];
+    let pickAt = r * table.reduce((a, [, w]) => a + w, 0), species = 'gull';
+    for (const [k, w] of table) { species = k; if ((pickAt -= w) < 0) break; }
 
     const dist = Math.pow(rng(), 0.8);                          // 0 near … 1 far
     const level = lerp(0.85, 0.14, dist) * (0.55 + 0.45 * this.activity);
@@ -418,61 +422,74 @@ export class BirdLayer extends Layer {
   _dip(f, down = 0.8, n = 9) { return this._chevron(f, down, n); }
 
   // ---------------------------------------------------------------- species
-  _blackbird(dest, t0) {
+  /** Long call: two or three drawn-out mews, then a run of short ones falling away. */
+  _gull(dest, t0) {
     const rng = this.rng;
-    const n = 3 + Math.floor(rng() * 4);
+    const pitch = 0.88 + rng() * 0.28, long = rng() < 0.4;
     let tt = t0;
-    for (let i = 0; i < n; i++) {
-      const f = 1500 + rng() * 1500;
-      const kind = rng();
-      const dur = 0.11 + rng() * 0.16;
-      const contour = kind < 0.35 ? this._chevron(f, 1.2 + rng() * 0.3) : kind < 0.6 ? this._sweep(f, f * (1.2 + rng() * 0.4)) : kind < 0.85 ? this._sweep(f * 1.3, f) : this._dip(f, 0.8);
-      const last = i === n - 1;
-      this.whistle(dest, tt, dur, last ? this._sweep(f, f * 1.8, 11) : contour, 0.7, { harm2: 0.16, noise: 0.1 + 0.2 * (last ? 1 : 0), trillHz: rng() < 0.4 ? 28 + rng() * 14 : 0, trillDepth: 0.03, attack: 0.015, release: 0.05 });
-      tt += dur + 0.05 + rng() * 0.12;
+    const cry = (dur, a) => {
+      const f = 1500 * pitch * (0.96 + rng() * 0.08);
+      this.rasp(dest, tt, dur, 760 * pitch, 520 * pitch, [[f, f * 0.66, 5, 1.0], [f * 2.05, f * 1.45, 6, 0.42]], a, 0.10);
+      this.whistle(dest, tt, dur, [...this._sweep(760 * pitch, 1020 * pitch, 3), ...this._sweep(1020 * pitch, 640 * pitch, 7)], a * 0.55, { harm2: 0.5, attack: 0.03, release: 0.08 });
+      tt += dur;
+    };
+    const mews = 1 + Math.floor(rng() * 3);
+    for (let i = 0; i < mews; i++) { cry(0.34 + rng() * 0.22, 0.55); tt += 0.12 + rng() * 0.16; }
+    if (long) for (let i = 0, n = 4 + Math.floor(rng() * 5); i < n; i++) { cry(0.15 - i * 0.004, 0.52 - i * 0.035); tt += 0.055 + i * 0.006; }
+    return tt;
+  }
+  /** Squawks in twos and threes, hoarse and a little too loud. */
+  _parrot(dest, t0) {
+    const rng = this.rng;
+    let tt = t0;
+    for (let i = 0, n = 2 + Math.floor(rng() * 3); i < n; i++) {
+      const dur = 0.11 + rng() * 0.12, f = 2100 + rng() * 700, p = 380 + rng() * 170;
+      this.rasp(dest, tt, dur, p * 1.35, p * 0.9, [[f, f * 0.82, 3, 1.0], [f * 1.55, f * 1.35, 4, 0.6], [900, 760, 3, 0.4]], 0.55, 0.45);
+      tt += dur + 0.06 + rng() * 0.18;
     }
     return tt;
   }
-  _robin(dest, t0) {
-    const rng = this.rng;
-    const n = 4 + Math.floor(rng() * 5);
+  /** Ground dove: a soft rising coo, over and over. */
+  _dove(dest, t0) {
+    const rng = this.rng, f = 390 + rng() * 80;
     let tt = t0;
-    for (let i = 0; i < n; i++) {
-      const f = 2600 + rng() * 2400;
-      const dur = 0.05 + rng() * 0.12;
-      const trill = rng() < 0.5;
-      this.whistle(dest, tt, dur, trill ? this._chevron(f, 1.08, 7) : this._sweep(f, f * (0.7 + rng() * 0.7)), 0.55, { trillHz: trill ? 38 + rng() * 22 : 0, trillDepth: 0.06, harm2: 0.08, noise: 0.14, tremHz: 0, attack: 0.006 });
-      tt += dur + 0.02 + rng() * 0.07;
+    for (let i = 0, n = 3 + Math.floor(rng() * 4); i < n; i++) {
+      this.whistle(dest, tt, 0.26, [...this._sweep(f * 0.86, f, 4), ...this._sweep(f, f * 0.93, 5)], 0.85, { harm2: 0.22, noise: 0.05, attack: 0.06, release: 0.12 });
+      tt += 0.62 + rng() * 0.08;
     }
     return tt;
   }
-  _tit(dest, t0) {
+  /** Three loud notes with a buzz on them: kis-ka-dee. */
+  _kiskadee(dest, t0) {
+    const rng = this.rng, f = 2300 + rng() * 350;
+    const o = { harm2: 0.4, noise: 0.22, trillHz: 95, trillDepth: 0.035, attack: 0.008, release: 0.03 };
+    this.whistle(dest, t0, 0.13, this._chevron(f * 1.12, 1.16), 0.65, o);
+    this.whistle(dest, t0 + 0.19, 0.08, this._sweep(f * 0.95, f * 0.9), 0.5, o);
+    this.whistle(dest, t0 + 0.32, 0.27, [...this._sweep(f, f * 1.42, 4), ...this._sweep(f * 1.42, f * 0.82, 7)], 0.7, o);
+    return t0 + 0.62;
+  }
+  /** Phrases tried three times each before moving on. */
+  _mockingbird(dest, t0) {
     const rng = this.rng;
-    const n = 3 + Math.floor(rng() * 4);
-    const fa = 3300 + rng() * 700, fb = fa * (0.74 + rng() * 0.08);
     let tt = t0;
-    for (let i = 0; i < n; i++) {
-      this.whistle(dest, tt, 0.085, this._sweep(fa, fa * 1.06), 0.6, { harm2: 0.1, noise: 0.12, attack: 0.005 });
-      this.whistle(dest, tt + 0.115, 0.1, this._sweep(fb, fb * 0.95), 0.55, { harm2: 0.1, noise: 0.12, attack: 0.006 });
-      tt += 0.27;
+    for (let p = 0, phrases = 2 + Math.floor(rng() * 2); p < phrases; p++) {
+      const f = 1700 + rng() * 1900, dur = 0.08 + rng() * 0.09, kind = rng(), gap = 0.05 + rng() * 0.05;
+      const contour = kind < 0.35 ? this._chevron(f, 1.25 + rng() * 0.3) : kind < 0.65 ? this._sweep(f, f * (1.2 + rng() * 0.4)) : kind < 0.85 ? this._sweep(f * 1.35, f) : this._dip(f, 0.78);
+      for (let i = 0, n = 3 + Math.floor(rng() * 2); i < n; i++) { this.whistle(dest, tt, dur, contour, 0.62, { harm2: 0.14, noise: 0.10, attack: 0.010, release: 0.03 }); tt += dur + gap; }
+      tt += 0.16 + rng() * 0.2;
     }
     return tt;
   }
-  _chaffinch(dest, t0) {
-    const rng = this.rng;
-    // accelerating descending trill then a flourish
-    const n = 7 + Math.floor(rng() * 5);
+  /** Bananaquit: a thin sizzle that speeds up and stops. */
+  _bananaquit(dest, t0) {
+    const rng = this.rng, f = 5600 + rng() * 1200;
     let tt = t0;
-    let f = 4300 + rng() * 500;
-    for (let i = 0; i < n; i++) {
-      const dur = 0.06 - i * 0.002;
-      this.whistle(dest, tt, dur, this._sweep(f, f * 0.9, 5), 0.5, { noise: 0.15, harm2: 0.06, attack: 0.004 });
-      tt += dur + 0.045 - i * 0.002;
-      f *= 0.96;
+    for (let i = 0, n = 6 + Math.floor(rng() * 6); i < n; i++) {
+      const dur = 0.055 - i * 0.002;
+      this.whistle(dest, tt, dur, this._sweep(f * (1 + (i % 2) * 0.12), f * 0.84, 5), 0.42, { noise: 0.3, trillHz: 60, trillDepth: 0.05, attack: 0.004 });
+      tt += dur + 0.05 - i * 0.003;
     }
-    const ff = 2300 + rng() * 400;
-    this.whistle(dest, tt + 0.03, 0.2, [...this._sweep(ff, ff * 1.45, 5), ...this._sweep(ff * 1.45, ff * 0.8, 6)], 0.7, { noise: 0.2, harm2: 0.15, attack: 0.01, release: 0.06 });
-    return tt + 0.26;
+    return tt;
   }
   _sparrow(dest, t0) {
     const rng = this.rng;
@@ -486,61 +503,10 @@ export class BirdLayer extends Layer {
     }
     return tt;
   }
-  _wren(dest, t0) {
-    const rng = this.rng;
-    // machine-gun trill ~ 0.7 s then 2–3 clear notes
-    const f = 4000 + rng() * 900;
-    const dur = 0.55 + rng() * 0.4;
-    this.whistle(dest, t0, dur, this._chevron(f, 1.05, 9), 0.5, { trillHz: 17 + rng() * 6, trillDepth: 0.12, tremHz: 17 + rng() * 6, tremDepth: 0.7, noise: 0.15, attack: 0.02, release: 0.05 });
-    let tt = t0 + dur + 0.04;
-    const n = 2 + Math.floor(rng() * 2);
-    for (let i = 0; i < n; i++) {
-      const fn = 3000 + rng() * 1500;
-      this.whistle(dest, tt, 0.09, this._sweep(fn, fn * 0.8), 0.55, { noise: 0.15, harm2: 0.1 });
-      tt += 0.13;
-    }
-    return tt;
-  }
-  _pigeon(dest, t0) {
-    const rng = this.rng;
-    const n = 2 + Math.floor(rng() * 2);
-    let tt = t0;
-    for (let i = 0; i < n; i++) {
-      const f = 320 + rng() * 70;
-      const dur = 0.3 + rng() * 0.12;
-      this.whistle(dest, tt, dur, [...this._sweep(f * 0.92, f, 4), ...this._sweep(f, f * 0.86, 6)], 0.85, { tremHz: 11 + rng() * 3, tremDepth: 0.55, harm2: 0.45, noise: 0.08, attack: 0.05, release: 0.12 });
-      tt += dur + 0.1;
-    }
-    return tt;
-  }
-  _crow(dest, t0) {
-    const rng = this.rng;
-    const n = 1 + Math.floor(rng() * 3);
-    let tt = t0;
-    for (let i = 0; i < n; i++) {
-      const dur = 0.22 + rng() * 0.12;
-      const f = 1050 + rng() * 300;
-      this.rasp(dest, tt, dur, 185, 140, [[f, f * 0.72, 3, 1.0], [f * 1.9, f * 1.5, 4, 0.5]], 0.75, 0.35);
-      tt += dur + 0.14 + rng() * 0.15;
-    }
-    return tt;
-  }
-  _gull(dest, t0) {
-    const rng = this.rng;
-    const n = 1 + Math.floor(rng() * 3);
-    let tt = t0;
-    for (let i = 0; i < n; i++) {
-      const dur = 0.3 + rng() * 0.2;
-      const f = 1400 + rng() * 400;
-      this.rasp(dest, tt, dur, 520, 340, [[f, f * 0.65, 4, 1.0], [f * 2.1, f * 1.4, 5, 0.4]], 0.6, 0.25);
-      tt += dur + 0.12 + rng() * 0.15;
-    }
-    return tt;
-  }
 }
 
 // ------------------------------------------------------------------------------------- CRICKETS
-/** Night insects: pulsed 4–5 kHz tones grouped into chirps, several individuals in stereo; slower katydid voice. */
+/** Tropical night: crickets as pulsed 4–5 kHz tones in chirps, and tree frogs answering each other, two notes at a time. */
 export class CricketLayer extends Layer {
   constructor(ctx, buffers, rng, dest, voices = 5) {
     super(ctx, dest);
@@ -550,13 +516,12 @@ export class CricketLayer extends Layer {
     this.out.disconnect(); this.out.connect(this.lp); this.lp.connect(this.post);
     this.voices = [];
     for (let i = 0; i < voices; i++) {
-      const katydid = i === voices - 1;
-      const f = katydid ? 2600 + rng() * 400 : 3900 + rng() * 900;
+      const f = 3900 + rng() * 900;
       const osc = ctx.createOscillator(); osc.type = 'sine'; setVal(osc.frequency, f);
       const osc2 = ctx.createOscillator(); osc2.type = 'sine'; setVal(osc2.frequency, f * 2.01);
-      const overtone = ctx.createGain(); setVal(overtone.gain, katydid ? 0.3 : 0.18);
+      const overtone = ctx.createGain(); setVal(overtone.gain, 0.18);
       const amp = ctx.createGain(); setVal(amp.gain, 0.5);
-      const lfo = ctx.createOscillator(); lfo.type = 'square'; setVal(lfo.frequency, katydid ? 9 + rng() * 3 : 24 + rng() * 14);
+      const lfo = ctx.createOscillator(); lfo.type = 'square'; setVal(lfo.frequency, 24 + rng() * 14);
       const lfoG = ctx.createGain(); setVal(lfoG.gain, 0.5);
       lfo.connect(lfoG); lfoG.connect(amp.gain);
       const gate = ctx.createGain(); setVal(gate.gain, 0);
@@ -565,8 +530,16 @@ export class CricketLayer extends Layer {
       amp.connect(gate);
       if (pan) { setVal(pan.pan, -0.85 + (i / Math.max(1, voices - 1)) * 1.7 + (rng() - 0.5) * 0.2); gate.connect(pan); pan.connect(this.out); } else gate.connect(this.out);
       osc.start(); osc2.start(); lfo.start();
-      this.voices.push({ gate, next: 0, level: (0.5 + rng() * 0.5) * (katydid ? 0.6 : 1), onDur: katydid ? 0.12 : 0.35 + rng() * 0.5, offDur: katydid ? 0.5 : 0.4 + rng() * 1.6 });
+      this.voices.push({ gate, next: 0, level: (0.5 + rng() * 0.5) * 0.7, onDur: 0.35 + rng() * 0.5, offDur: 0.4 + rng() * 1.6 });
     }
+    // three frogs, each with its own pitch, place and patience
+    this.frogs = [0, 1, 2].map((i) => {
+      const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null, g = ctx.createGain();
+      setVal(g.gain, 0.55 + rng() * 0.6);
+      if (pan) { setVal(pan.pan, [-0.7, 0.55, 0.1][i] + (rng() - 0.5) * 0.3); g.connect(pan); pan.connect(this.out); } else g.connect(this.out);
+      return { g, pitch: 0.92 + rng() * 0.2, every: 1.6 + rng() * 1.5, next: rng() * 2 };
+    });
+    this.calls = [];
     this.activity = 0;
   }
 
@@ -590,11 +563,32 @@ export class CricketLayer extends Layer {
         v.next += on + off;
       }
     }
+    for (let i = this.calls.length - 1; i >= 0; i--) if (this.calls[i].end < t) this.calls.splice(i, 1);
+    for (const f of this.frogs) {
+      if (f.next < t) f.next = t + 0.05 + this.rng() * 0.4;
+      if (f.next < t + 0.5) { this._frog(f, f.next); f.next += f.every * (0.75 + this.rng() * 0.5) / (0.35 + 0.65 * this.activity); }
+    }
     return (this.level = this.activity * 0.17);
   }
 
-  /** Cut the scheduled chirp train (clock jump to daytime). */
+  /** "Co" on a held note, "kee" swept upwards after it. */
+  _frog(f, t0) {
+    const ctx = this.ctx, env = ctx.createGain(), osc = ctx.createOscillator(), low = 1180 * f.pitch, high = 1900 * f.pitch;
+    osc.type = 'sine';
+    setV(osc.frequency, low, t0); setV(osc.frequency, high, t0 + 0.17); expRamp(osc.frequency, high * 1.24, t0 + 0.34);
+    setV(env.gain, 0.0001, t0); expRamp(env.gain, 0.5, t0 + 0.02); setV(env.gain, 0.5, t0 + 0.085); expRamp(env.gain, 0.0001, t0 + 0.13);
+    setV(env.gain, 0.0001, t0 + 0.17); expRamp(env.gain, 0.9, t0 + 0.20); setV(env.gain, 0.9, t0 + 0.29); expRamp(env.gain, 0.0001, t0 + 0.36);
+    osc.connect(env); env.connect(f.g);
+    osc.start(t0); osc.stop(t0 + 0.38);
+    this.calls.push({ g: env, end: t0 + 0.38 });
+    cleanupAfter(ctx, t0 + 0.6, () => { osc.disconnect(); env.disconnect(); });
+  }
+
+  /** Cut the scheduled chirps and calls (clock jump to daytime). */
   flush(t) {
     for (const v of this.voices) { cancelAt(v.gate.gain, t); linRamp(v.gate.gain, 0, t + 0.1); v.next = t + 0.3; }
+    for (const c of this.calls) { cancelAt(c.g.gain, t); linRamp(c.g.gain, 0, t + 0.08); }
+    this.calls.length = 0;
+    for (const f of this.frogs) f.next = t + 0.5;
   }
 }

@@ -1,8 +1,7 @@
 /**
- * Synthesised UI feedback sounds — no samples. Every sound is a handful of oscillators/noise
- * bursts with tight envelopes, designed to read as a coherent "kit": soft glassy ticks for
- * hover/select, a wooden click, a satisfying thud+chime for placement, a crunchy bulldoze,
- * a two-note notification chime, an error buzz and a rising level-up arpeggio.
+ * Synthesised UI feedback sounds — no samples. Everything is something you could pick up on a quayside:
+ * a rope end, a knuckle on a cask, a chart unrolling, a spade in gravel, a maul on a pile, coins. The
+ * common primitive is `struck`: a few damped resonances with a click on the front.
  */
 import { loopSource } from './buffers.js';
 import { cleanupAfter } from './layers.js';
@@ -52,7 +51,7 @@ export class UISounds {
     this.unknown = {};          // name → count, for getState() (never logged as a warning)
     // gentle high shelf so the kit sits behind the ambience without harshness
     this.shelf = ctx.createBiquadFilter(); this.shelf.type = 'highshelf'; setVal(this.shelf.frequency, 6000); setVal(this.shelf.gain, -3);
-    this.trim = ctx.createGain(); setVal(this.trim.gain, 0.5); // kit level relative to the world mix
+    this.trim = ctx.createGain(); setVal(this.trim.gain, 0.32); // kit level relative to the world mix
     this.shelf.connect(this.trim); this.trim.connect(dest);
   }
 
@@ -108,98 +107,91 @@ export class UISounds {
     src.stop(t0 + dur + 0.02);
   }
 
+  /** Something hit once: resonances [Hz, seconds to die away, level] plus a contact click. */
+  struck(dest, t0, modes, amp, click = 0.25, clickHz = 2400) {
+    for (const [f, d, a] of modes) this.tone(dest, t0, d, f, f, 'sine', a * amp, 0.0015);
+    if (click) this.noise(dest, t0, 0.009, click * amp, 'bandpass', clickHz, clickHz, 0.9, 0.001);
+  }
+  wood(dest, t0, f, amp, click = 0.5) { this.struck(dest, t0, [[f, 0.075, 1], [f * 1.83, 0.05, 0.55], [f * 2.9, 0.03, 0.3]], amp, click); }
+  coin(dest, t0, f, amp) { this.struck(dest, t0, [[f, 0.24, 1], [f * 1.47, 0.17, 0.6], [f * 2.09, 0.11, 0.4], [f * 2.76, 0.07, 0.25]], amp, 0.3, 6500); }
+  brass(dest, t0, f, amp, len = 1.1) { this.struck(dest, t0, [[f * 0.5, len, 0.22], [f, len * 0.9, 1], [f * 1.19, len * 0.6, 0.38], [f * 2.01, len * 0.42, 0.34], [f * 2.66, len * 0.26, 0.16]], amp, 0.25, 4200); }
+  /** Concertina: two reeds a hair apart. */
+  reed(dest, t0, dur, f, amp) { for (const k of [1, 1.0055]) { this.tone(dest, t0, dur, f * k, f * k, 'triangle', amp, 0.02, 'lin'); this.tone(dest, t0, dur, f * 2 * k, f * 2 * k, 'triangle', amp * 0.35, 0.02, 'lin'); } }
+
   // ---- kit ----------------------------------------------------------------------
-  _hover(t, out) {
-    this.tone(out, t, 0.035, 2600, 2300, 'sine', 0.07, 0.002);
-    this.noise(out, t, 0.012, 0.03, 'highpass', 5000, 5000);
+  _hover(t, out) {                                            // rope end on canvas
+    this.noise(out, t, 0.022, 0.07, 'bandpass', 1500, 900, 1.1, 0.003);
+    this.tone(out, t, 0.03, 330, 260, 'sine', 0.035, 0.003);
     return t + 0.05;
   }
-  _select(t, out) {
-    this.tone(out, t, 0.06, 1500, 1800, 'sine', 0.11, 0.003);
-    this.tone(out, t + 0.03, 0.05, 2250, 2250, 'sine', 0.05, 0.003);
+  _select(t, out) {                                           // a coin turned over
+    this.coin(out, t, 2300, 0.085);
+    this.wood(out, t + 0.045, 760, 0.06);
+    return t + 0.3;
+  }
+  _click(t, out) {                                            // knuckle on a chest
+    this.wood(out, t, 430 * (0.97 + this.rng() * 0.06), 0.30);
     return t + 0.1;
   }
-  _click(t, out) {
-    this.noise(out, t, 0.01, 0.35, 'bandpass', 2200, 1200, 1.5);   // wooden transient
-    this.tone(out, t, 0.07, 880, 520, 'triangle', 0.22, 0.002);
-    return t + 0.09;
+  _toggle(t, out) {                                           // latch: lift, drop
+    this.wood(out, t, 640, 0.15, 0.7);
+    this.struck(out, t + 0.05, [[1480, 0.05, 0.6], [2350, 0.035, 0.4]], 0.13, 0.5);
+    return t + 0.13;
   }
-  _toggle(t, out) {
-    this.tone(out, t, 0.05, 1200, 1500, 'sine', 0.14, 0.002);
-    this.noise(out, t, 0.008, 0.2, 'highpass', 3000, 3000);
-    return t + 0.07;
+  _paper(t, out, up) {
+    for (let i = 0; i < 7; i++) { const u = i / 6, f = up ? 1400 + 2600 * u : 4000 - 2600 * u; this.noise(out, t + i * 0.022 + this.rng() * 0.008, 0.035, 0.05 + 0.07 * this.rng(), 'bandpass', f, f * 1.2, 1.3, 0.004); }
+    return t + 0.2;
   }
-  _open(t, out) {
-    this.tone(out, t, 0.12, 620, 980, 'sine', 0.13, 0.01);
-    this.noise(out, t, 0.06, 0.05, 'bandpass', 1800, 3200, 0.8);
-    return t + 0.14;
+  _open(t, out) { const e = this._paper(t, out, true); this.wood(out, t + 0.15, 520, 0.07); return e + 0.1; }      // chart unrolled, weighted down
+  _close(t, out) { this._paper(t, out, false); this.wood(out, t + 0.14, 360, 0.09); return t + 0.3; }
+  _place(t, out) {                                            // two blows of a maul and it is home
+    this.tone(out, t, 0.18, 128, 58, 'sine', 0.45, 0.003);
+    this.wood(out, t, 210, 0.34, 0.6);
+    this.tone(out, t + 0.15, 0.2, 142, 62, 'sine', 0.5, 0.003);
+    this.wood(out, t + 0.15, 248, 0.38, 0.6);
+    this.brass(out, t + 0.30, 1318, 0.05, 0.6);
+    return t + 1;
   }
-  _close(t, out) {
-    this.tone(out, t, 0.12, 980, 560, 'sine', 0.13, 0.01);
-    this.noise(out, t, 0.06, 0.05, 'bandpass', 3200, 1400, 0.8);
-    return t + 0.14;
+  _road(t, out) {                                             // spade into gravel, tipped, tamped
+    this.noise(out, t, 0.13, 0.26, 'bandpass', 1300, 2600, 0.8, 0.012);
+    for (let i = 0; i < 6; i++) this.noise(out, t + 0.10 + i * 0.018 + this.rng() * 0.012, 0.02, 0.10 + 0.12 * this.rng(), 'bandpass', 1800 + this.rng() * 1800, 1500, 2, 0.001);
+    this.tone(out, t + 0.20, 0.14, 105, 52, 'sine', 0.45, 0.004);
+    this.noise(out, t + 0.20, 0.07, 0.20, 'lowpass', 900, 260, 0.8);
+    return t + 0.4;
   }
-  _place(t, out) {
-    // thud (weight) + settle + confirm chime
-    this.tone(out, t, 0.16, 150, 55, 'sine', 0.5, 0.004);
-    this.noise(out, t, 0.05, 0.25, 'lowpass', 1500, 300, 0.7);
-    this.tone(out, t + 0.05, 0.26, 1046, 1046, 'triangle', 0.13, 0.008);
-    this.tone(out, t + 0.11, 0.3, 1568, 1568, 'triangle', 0.1, 0.008);
-    return t + 0.45;
+  _zone(t, out) {                                             // quill on parchment
+    for (const [d, a, f] of [[0, 0.13, 2900], [0.075, 0.10, 3500]]) this.noise(out, t + d, 0.06, a, 'bandpass', f, f * 1.35, 1.6, 0.012);
+    return t + 0.16;
   }
-  _road(t, out) {
-    // asphalt slap: low thud + gravelly mid noise
-    this.tone(out, t, 0.14, 120, 48, 'sine', 0.45, 0.004);
-    this.noise(out, t, 0.18, 0.28, 'bandpass', 900, 400, 1.2, 0.004);
-    this.noise(out, t + 0.02, 0.08, 0.12, 'highpass', 2500, 2500);
-    return t + 0.25;
-  }
-  _zone(t, out) {
-    // soft paint-brush swish
-    this.noise(out, t, 0.11, 0.16, 'bandpass', 1200, 2600, 0.9, 0.02);
-    this.tone(out, t, 0.08, 700, 900, 'sine', 0.05, 0.01);
-    return t + 0.14;
-  }
-  _bulldoze(t, out) {
-    // crunch: falling lowpass rumble + debris crackle + thud
-    this.noise(out, t, 0.42, 0.5, 'lowpass', 900, 120, 0.8, 0.006);
-    this.noise(out, t + 0.03, 0.25, 0.3, 'bandpass', 2600, 800, 2.5, 0.004);
-    this.noise(out, t + 0.12, 0.18, 0.18, 'bandpass', 3200, 1500, 3, 0.004);
-    this.tone(out, t, 0.2, 95, 40, 'sine', 0.55, 0.004);
-    return t + 0.5;
-  }
-  _notification(t, out) {
-    // two-note glassy chime E5 → A5 with soft tails
-    this.tone(out, t, 0.5, 659.3, 659.3, 'sine', 0.16, 0.006);
-    this.tone(out, t, 0.3, 1318.5, 1318.5, 'sine', 0.05, 0.006);
-    this.tone(out, t + 0.16, 0.7, 880, 880, 'sine', 0.16, 0.006);
-    this.tone(out, t + 0.16, 0.4, 1760, 1760, 'sine', 0.045, 0.006);
+  _bulldoze(t, out) {                                         // timbers go, then everything they were holding up
+    for (let i = 0; i < 4; i++) { const t0 = t + i * (0.035 + this.rng() * 0.03); this.noise(out, t0, 0.028, 0.42 - i * 0.06, 'bandpass', 1500 + this.rng() * 1600, 900, 1.3, 0.001); this.wood(out, t0, 280 + this.rng() * 260, 0.22, 0.6); }
+    this.noise(out, t + 0.10, 0.55, 0.42, 'lowpass', 1100, 130, 0.8, 0.02);
+    this.tone(out, t + 0.12, 0.3, 82, 38, 'sine', 0.5, 0.006);
+    for (let i = 0; i < 5; i++) this.wood(out, t + 0.28 + i * 0.07 + this.rng() * 0.05, 340 + this.rng() * 420, 0.10 - i * 0.013, 0.5);
     return t + 0.9;
   }
-  _warning(t, out) {
-    this.tone(out, t, 0.32, 740, 740, 'triangle', 0.14, 0.006);
-    this.tone(out, t + 0.2, 0.5, 622, 622, 'triangle', 0.14, 0.006);
-    return t + 0.75;
+  _notification(t, out) {                                     // one pair on the ship's bell
+    this.brass(out, t, 1085, 0.13, 1.2);
+    this.brass(out, t + 0.27, 1085, 0.15, 1.6);
+    return t + 2;
   }
-  _error(t, out) {
-    this.tone(out, t, 0.11, 220, 200, 'square', 0.08, 0.004, 'lin');
-    this.tone(out, t + 0.14, 0.16, 196, 170, 'square', 0.08, 0.004, 'lin');
-    return t + 0.35;
+  _warning(t, out) {                                          // the bell run hard, three quick strokes
+    for (let i = 0; i < 3; i++) this.brass(out, t + i * 0.15, 815, 0.14, i === 2 ? 1.2 : 0.35);
+    return t + 1.6;
   }
-  _levelup(t, out) {
-    const notes = [523.3, 659.3, 784, 1046.5];
-    notes.forEach((f, i) => {
-      this.tone(out, t + i * 0.085, 0.42, f, f, 'triangle', 0.13, 0.006);
-      this.tone(out, t + i * 0.085, 0.25, f * 2, f * 2, 'sine', 0.04, 0.006);
-    });
-    this.noise(out, t + 0.3, 0.35, 0.05, 'highpass', 5000, 8000, 0.5, 0.05);
-    return t + 0.9;
-  }
-  _cash(t, out) {
-    // coin: two bright metallic partials
-    this.tone(out, t, 0.28, 2093, 2093, 'sine', 0.12, 0.002);
-    this.tone(out, t, 0.22, 3136, 3136, 'sine', 0.06, 0.002);
-    this.tone(out, t + 0.07, 0.35, 2637, 2637, 'sine', 0.11, 0.002);
+  _error(t, out) {                                            // an empty cask, twice
+    for (const [d, f] of [[0, 118], [0.16, 98]]) { this.struck(out, t + d, [[f, 0.19, 1], [f * 2.3, 0.10, 0.5], [f * 3.9, 0.05, 0.2]], 0.34, 0.25, 700); }
     return t + 0.45;
+  }
+  _levelup(t, out) {                                          // a flourish on the concertina and a heel to finish it
+    [587.3, 698.5, 880].forEach((f, i) => this.reed(out, t + i * 0.105, 0.12, f, 0.095));
+    for (const f of [587.3, 880, 1174.7]) this.reed(out, t + 0.33, 0.46, f, 0.085);
+    this.tone(out, t + 0.33, 0.16, 92, 48, 'sine', 0.40, 0.003);
+    return t + 1;
+  }
+  _cash(t, out) {                                             // a handful into the chest
+    for (let i = 0; i < 6; i++) this.coin(out, t + i * 0.042 + this.rng() * 0.022, 1900 + this.rng() * 1300, 0.10 - i * 0.008);
+    this.wood(out, t + 0.05, 300, 0.10, 0.3);
+    return t + 0.7;
   }
 }

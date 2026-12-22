@@ -1,0 +1,18 @@
+{
+  "id": "weathered_brown_planks",
+  "name": "Weathered Brown Planks",
+  "type": "textures",
+  "authors": {
+    "Dimitrios Savva": "Photography",
+    "Rico Cilliers": "Processing"
+  },
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/weathered_brown_planks",
+  "res": "1k",
+  "fmt": "jpg",
+  "maps": {
+    "color": "albedo (sRGB)",
+    "normal": "OpenGL normal",
+    "arm": "R=ao G=roughness B=metalness, 512 px"
+  }
+}

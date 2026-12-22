@@ -32,6 +32,10 @@ const TEX_SETS = {
   cobble: { dir: '/assets/shared/paving_cobble', maps: ['albedo', 'normal', 'roughness', 'ao'], rmean: 0.53 },
   concrete: { dir: '/assets/shared/concrete', maps: ['albedo', 'normal', 'roughness'], rmean: 0.52 },
   grass: { dir: '/assets/shared/grass', maps: ['albedo', 'normal', 'roughness', 'ao'], rmean: 0.26 },
+  // port streets (Poly Haven): one ARM map carries occlusion and roughness
+  earth: { dir: '/assets/shared/brown_mud_dry', maps: ['arm'], rmean: 0.53 },
+  cobbles: { dir: '/assets/shared/cobblestone_floor_04', maps: ['arm'], rmean: 0.63 },
+  boards: { dir: '/assets/shared/old_planks_02', maps: ['arm'], rmean: 0.67 },
 };
 
 /**
@@ -51,22 +55,23 @@ const MATERIAL_DEFS = {
   // a thin smooth dielectric over a rough aggregate base, which is exactly what a coat layer models, and
   // it is what puts a highlight on the road at a low sun. `wetCoat`/`wetRough`/`wetAlb` are where the
   // surface goes at uWetness = 1: a 0.20-rough, 55 %-albedo mirror with a full water film on top.
-  asphalt_local: { set: 'cobble', tile: 3.4, color: 0xdbc5a3, roughness: 0.65, normalScale: 1.35, asphalt: 'local', detail: 0.75, grain: 0.40, pivot: 0.128, aggTile: 3.0, coat: 0.14, coatR: 0.34, wetRough: 0.16, wetAlb: 0.76 },
-  asphalt_avenue: { set: 'cobble', tile: 3.4, color: 0xd0b998, roughness: 0.65, normalScale: 1.35, asphalt: 'avenue', detail: 0.75, grain: 0.40, pivot: 0.120, aggTile: 3.1, coat: 0.14, coatR: 0.34, wetRough: 0.16, wetAlb: 0.76 },
-  // pedestrian setts: PavingStones128 at 2.4 m gives ~15 cm stones (0.85 m gave 5 cm = black/white static)
-  path: { set: 'cobble', tile: 2.4, color: 0xa39c90, roughness: 0.70, normalScale: 1.0, coat: 0.10, coatR: 0.40, wetRough: 0.26, wetAlb: 0.78 },
-  sidewalk: { set: 'slabs', tile: 2.6, color: 0xd2cfc7, roughness: 0.80, normalScale: 0.8, paved: true, coat: 0.07, coatR: 0.42, wetRough: 0.24, wetAlb: 0.78 },
-  // kerb: light concrete top, the face and gutter darken through the baked aDark attribute
-  curb: { set: 'concrete', tile: 1.3, color: 0xa9a69f, roughness: 0.80, normalScale: 0.5, paved: true, coat: 0.07, coatR: 0.42, wetRough: 0.24, wetAlb: 0.78 },
-  // dark grey granite kerb edging the pedestrian paths — a real stone, not a pale synthetic line
-  granite: { set: 'concrete', tile: 0.75, color: 0x6a6862, roughness: 0.70, normalScale: 0.9, paved: true, coat: 0.12, coatR: 0.35, wetRough: 0.20, wetAlb: 0.78 },
+  // `earth` is how much of the surface is bare ground: 1 gives cart ruts, puddles and a weedy crown, a small
+  // value gives cobbles with stones missing and mud trodden between them.
+  asphalt_local: { set: 'earth', tile: 3.1, linear: [1.16, 1.31, 1.66], roughness: 0.92, normalScale: 1.5, asphalt: 'local', earth: 1.0, detail: 0.45, grain: 0.10, pivot: 0.17, aggTile: 4.2, coat: 0.02, coatR: 0.5, wetRough: 0.20, wetAlb: 0.62 },
+  asphalt_avenue: { set: 'cobbles', tile: 2.9, linear: [0.80, 0.80, 0.80], roughness: 0.80, normalScale: 1.7, asphalt: 'avenue', earth: 0.22, detail: 0.18, grain: 0.06, pivot: 0.17, aggTile: 4.2, coat: 0.05, coatR: 0.42, wetRough: 0.18, wetAlb: 0.70 },
+  // boardwalks: planks laid across the way you walk, so the scan is turned a quarter
+  path: { set: 'boards', tile: 2.3, turn: true, linear: [1.75, 1.72, 1.66], roughness: 0.84, normalScale: 1.4, coat: 0.03, coatR: 0.5, wetRough: 0.34, wetAlb: 0.70 },
+  sidewalk: { set: 'boards', tile: 2.3, turn: true, linear: [1.95, 1.86, 1.74], roughness: 0.84, normalScale: 1.5, paved: true, planks: true, coat: 0.03, coatR: 0.5, wetRough: 0.34, wetAlb: 0.70 },
+  // the kerb is a squared log; the darkened face still comes from the baked aDark attribute
+  curb: { set: 'boards', tile: 1.5, linear: [1.15, 1.02, 0.90], roughness: 0.86, normalScale: 1.2, paved: true, coat: 0.03, coatR: 0.5, wetRough: 0.34, wetAlb: 0.70 },
+  granite: { set: 'boards', tile: 1.2, linear: [0.95, 0.86, 0.76], roughness: 0.86, normalScale: 1.2, paved: true, coat: 0.03, coatR: 0.5, wetRough: 0.34, wetAlb: 0.70 },
   // planted avenue median: real turf, darker and greener than any sidewalk, lit by the street lamps at night
   median: { set: 'grass', tile: 1.9, linear: [0.30, 0.40, 0.155], roughness: 0.85, normalScale: 1.5, paved: true, wet: 0.45, wetRough: 0.55, wetAlb: 0.80 },
   // planting soil in the tree pits of the median
   soil: { set: 'concrete', tile: 0.55, color: 0x4a4038, roughness: 0.95, normalScale: 1.2, paved: true, wet: 0.6, wetRough: 0.42, wetAlb: 0.72 },
   // The verge is NOT a lawn: it is the graded roadside slope. Kept dark and dirt-tinted (the mesher bakes a
   // gravel/dirt band and kerb-contact AO into its vertex colour) so no bright smooth band hugs the kerb.
-  skirt: { set: 'grass', tile: 3.1, linear: [0.34, 0.42, 0.205], roughness: 0.85, normalScale: 1.25, skirt: true, plain: true, wet: 0.45, wetRough: 0.55, wetAlb: 0.82 },
+  skirt: { set: 'earth', tile: 3.1, linear: [0.66, 0.92, 0.98], roughness: 0.85, normalScale: 1.25, skirt: true, plain: true, wet: 0.45, wetRough: 0.55, wetAlb: 0.82 },
   // motorway median: kerb-height concrete apron, Jersey barrier body and its AO-darkened base
   apron: { set: 'concrete', tile: 2.0, color: 0x8f8d87, roughness: 0.80, normalScale: 0.5, plain: true, coat: 0.06, coatR: 0.42, wetRough: 0.24, wetAlb: 0.78 },
   // Jersey barrier: the one genuinely flat vertical face left in a road frame (measured luminance std
@@ -201,6 +206,7 @@ uniform vec3 uPaintColor;
 uniform vec3 uPaintYellow;
 uniform float uDetail;
 uniform float uGrain;
+uniform float uEarth;
 uniform float uPivot;
 uniform sampler2D uAgg;
 uniform vec2 uAggScale;
@@ -209,6 +215,11 @@ float rd_box1(float x, float a, float b, float aa) {
   return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x));
 }
 float rd_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float rd_vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(rd_hash(i), rd_hash(i + vec2(1.0, 0.0)), f.x), mix(rd_hash(i + vec2(0.0, 1.0)), rd_hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 float rd_sdBox(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 // isosceles triangle, base on y = 0 spanning [-w, w], apex at (0, h)
 float rd_sdTri(vec2 p, float w, float h) {
@@ -277,6 +288,7 @@ float rdShoulder = 0.0;
 float rdTrack = 0.0;
 float rdPatch = 0.0;
 float midLane = 0.0;
+float rdWet0 = 0.0;      // standing water in the ruts and hollows, whatever the weather
 vec3 rdAgg = vec3(0.5);
 vec4 rdInfo = texture2D(uInfoTex, vec2((vSeg + 0.5) / ${INFO_SLOTS.toFixed(1)}, 0.5));
 {
@@ -352,7 +364,7 @@ vec4 rdInfo = texture2D(uInfoTex, vec2((vSeg + 0.5) / ${INFO_SLOTS.toFixed(1)}, 
     // repair patches: a resurfaced rectangle with a bitumen-sealed edge painted round it
     vec2 pc = vec2(lat / 3.3 + 0.5, along / 11.0);
     vec2 cell = floor(pc);
-    if (rd_hash(cell) < 0.13) {
+    if (uEarth < 0.0 && rd_hash(cell) < 0.13) {   // resurfaced rectangles: paved roads only
       vec2 f = fract(pc);
       float outer = rd_box1(f.x, 0.03, 0.97, 0.03) * rd_box1(f.y, 0.05, 0.95, 0.02);
       float bx = rd_box1(f.x, 0.08, 0.92, 0.03) * rd_box1(f.y, 0.10, 0.90, 0.02);
@@ -365,7 +377,7 @@ vec4 rdInfo = texture2D(uInfoTex, vec2((vSeg + 0.5) / ${INFO_SLOTS.toFixed(1)}, 
     {
       float cr = texture2D(map, vec2(along * 0.0125, lat * 0.42) + vec2(0.19, 0.67)).b;
       float crack = smoothstep(0.600, 0.645, cr) * (1.0 - smoothstep(0.665, 0.720, cr));
-      diffuseColor.rgb *= 1.0 - 0.32 * crack * uGrime;
+      diffuseColor.rgb *= 1.0 - 0.32 * crack * uGrime * (1.0 - step(0.0, uEarth));
     }
     #endif
     // lane lines (cut before crosswalks / stop bars, solid near marked junctions). Sub-pixel lines fade by
@@ -477,7 +489,7 @@ vec4 rdInfo = texture2D(uInfoTex, vec2((vSeg + 0.5) / ${INFO_SLOTS.toFixed(1)}, 
     // pad/segment boundary carries no tonal step
     vec2 pc = vec2(rlat / 3.3 + 0.5, vRoadUv.y / 11.0);
     vec2 cell = floor(pc);
-    if (rd_hash(cell) < 0.13) {
+    if (uEarth < 0.0 && rd_hash(cell) < 0.13) {   // resurfaced rectangles: paved roads only
       vec2 f = fract(pc);
       float outer = rd_box1(f.x, 0.03, 0.97, 0.03) * rd_box1(f.y, 0.05, 0.95, 0.02);
       float bx = rd_box1(f.x, 0.08, 0.92, 0.03) * rd_box1(f.y, 0.10, 0.90, 0.02);
@@ -489,9 +501,34 @@ vec4 rdInfo = texture2D(uInfoTex, vec2((vSeg + 0.5) / ${INFO_SLOTS.toFixed(1)}, 
     {
       float cr = texture2D(map, vec2(vRoadUv.y * 0.0125, rlat * 0.42) + vec2(0.19, 0.67)).b;
       float crack = smoothstep(0.600, 0.645, cr) * (1.0 - smoothstep(0.665, 0.720, cr));
-      diffuseColor.rgb *= 1.0 - 0.32 * crack * uGrime;
+      diffuseColor.rgb *= 1.0 - 0.32 * crack * uGrime * (1.0 - step(0.0, uEarth));
     }
     #endif
+  }
+  // ---------------------------------------------------------------------------------------------
+  // THE GROUND ITSELF. Lanes are packed earth that carts have cut into; market streets are cobbles that
+  // have lost stones to it. Both share one field of hollows, so mud and puddles run on across junctions.
+  if (uEarth > 0.0) {
+    vec2 w = vWPos.xz;
+    float n1 = rd_vnoise(w * 0.22), n2 = rd_vnoise(w * 0.71 + 11.0), n3 = rd_vnoise(w * 2.9 + 5.0);
+    float hollow = n1 * 0.62 + n2 * 0.30 + n3 * 0.08;
+    // two ruts per lane, wandering a hand's breadth so they never look ruled
+    float rut = isFan ? rdTrack * 0.45 : rdTrack * (0.55 + 0.45 * n2);
+    float bare = clamp(uEarth + (1.0 - uEarth) * smoothstep(0.60, 0.78, hollow + 0.10 * rut), 0.0, 1.0);
+    vec3 dust = vec3(0.225, 0.170, 0.115), loam = vec3(0.092, 0.068, 0.047);
+    vec3 soil = mix(dust, loam, clamp(0.25 + 0.65 * rut + 0.5 * (n2 - 0.5), 0.0, 1.0)) * (0.78 + 0.44 * n3);
+    diffuseColor.rgb = uEarth > 0.9 ? diffuseColor.rgb * clamp(dot(soil, vec3(0.3, 0.59, 0.11)) / 0.150, 0.42, 1.5) : mix(diffuseColor.rgb, soil, bare * 0.86);
+    // weeds hold on where no wheel runs: the crown of the lane and the foot of the boardwalk
+    float edge = isFan ? smoothstep(0.80, 1.0, clamp(vDark, 0.0, 1.0)) : 1.0 - smoothstep(0.1, 1.15, uCwHalf - abs(lat));
+    float crown = isFan ? 0.0 : (1.0 - smoothstep(0.15, 0.62, abs(lat))) * step(0.9, uEarth);
+    float weed = clamp((edge * 1.1 + crown * 0.85) * smoothstep(0.42, 0.70, n2 * 0.6 + n3 * 0.5), 0.0, 1.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.110, 0.030) * (0.7 + 0.9 * n3), weed * 0.72);
+    // rainwater that never quite drains
+    float pool = smoothstep(0.655, 0.705, hollow + 0.085 * rut - 0.10 * weed - (uEarth > 0.9 ? 0.0 : 0.055)) * (uEarth > 0.9 ? 1.0 : 0.55);
+    float damp = smoothstep(0.56, 0.66, hollow + 0.085 * rut) * bare;
+    diffuseColor.rgb *= 1.0 - 0.42 * damp;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.050, 0.038, 0.026), pool * 0.80);
+    rdWet0 = pool;
   }
   // info-view / selection tint
   diffuseColor.rgb = mix(diffuseColor.rgb, rdInfo.rgb, rdInfo.a);
@@ -538,6 +575,16 @@ totalEmissiveRadiance += rdInfo.rgb * (rdInfo.a * 0.22);
 `;
 
 /** Sidewalk / kerb: baked AO, night light pools spilling from the road lamps (diffuse only) + info tint. */
+const GLSL_PLANKS = /* glsl */ `
+{
+  // no two boards alike: one greyer, one newer, one gone soft. Boards lie across the walk, 23 cm wide.
+  float board = floor(vRoadUv.y / 0.2305);
+  float h = fract(sin(board * 12.9898 + floor(vSeg + 0.5) * 3.17) * 43758.5453);
+  diffuseColor.rgb *= 0.74 + 0.50 * h;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.35, 1.12, 0.84), step(0.90, h));
+  diffuseColor.rgb *= 1.0 - 0.45 * step(h, 0.055);
+}
+`;
 const GLSL_PAVED = /* glsl */ `
 vec4 rdInfo = texture2D(uInfoTex, vec2((vSeg + 0.5) / ${INFO_SLOTS.toFixed(1)}, 0.5));
 diffuseColor.rgb *= 1.0 - vDark;
@@ -569,7 +616,7 @@ const GLSL_DETAIL_NORMAL = /* glsl */ `
   vec3 dw = vec3(rdAgg.g * 2.0 - 1.0, 0.0, rdAgg.b * 2.0 - 1.0) * (uDetail * (1.0 - 0.75 * roadPaint) * (1.0 - 0.30 * rdTrack));
   normal = normalize(normal + (viewMatrix * vec4(dw, 0.0)).xyz);
 }
-normal = normalize(mix(normal, nonPerturbedNormal, roadPaint * 0.7));
+normal = normalize(mix(normal, nonPerturbedNormal, max(roadPaint * 0.7, rdWet0 * 0.96)));
 `;
 
 function asphaltUniforms(type, shared, def) {
@@ -606,6 +653,7 @@ function asphaltUniforms(type, shared, def) {
     uPaintYellow: { value: new THREE.Color(0.69, 0.40, 0.035) },
     uDetail: { value: def.detail || 0.5 },
     uGrain: { value: def.grain || 0.0 },
+    uEarth: { value: def.earth == null ? -1 : def.earth },
     uPivot: { value: def.pivot || 0.13 },
     uAgg: shared.uAgg,
     // x = aggregate repeats per metre (1/3.2 m → 6-14 cm stones), y = the macro cluster octave (1/11 m)
@@ -638,12 +686,13 @@ function patchAsphalt(material, uniforms) {
       .replace('#include <roughnessmap_fragment>', GLSL_ROUGH
         + '\nroughnessFactor = mix(roughnessFactor, 0.55, roadPaint * 0.9);'
         + '\nroughnessFactor = min(1.4, roughnessFactor + 0.05 * rdShoulder - 0.13 * rdTrack - 0.05 * rdPatch);'
-        + '\nroughnessFactor = mix(roughnessFactor, 0.42, uNight * 0.30 * (1.0 - rdWet));'
+        + '\nroughnessFactor = mix(roughnessFactor, 0.42, uNight * 0.30 * (1.0 - rdWet) * (1.0 - uEarth));'
+        + '\nroughnessFactor = mix(roughnessFactor, 0.07, rdWet0);'
         + GLSL_WET_ROUGH + '\nroughnessFactor = clamp(roughnessFactor, 0.045, 1.0);')
       .replace('#include <normal_fragment_maps>', GLSL_DETAIL_NORMAL)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + GLSL_NIGHT_ASPHALT);
   };
-  material.customProgramCacheKey = () => 'roads-asphalt-v7';
+  material.customProgramCacheKey = () => 'roads-street-v1';
   material.userData.roadUniforms = uniforms;
   return material;
 }
@@ -667,11 +716,11 @@ function patchPaved(material, shared, def) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', VERT_ATTRS).replace('#include <begin_vertex>', VERT_BODY);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + GLSL_WET_DECL + GLSL_COMMON_FRAG)
-      .replace('#include <map_fragment>', '#include <map_fragment>\n' + GLSL_WET_ALBEDO + GLSL_PAVED)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n' + GLSL_WET_ALBEDO + (def.planks ? GLSL_PLANKS : '') + GLSL_PAVED)
       .replace('#include <roughnessmap_fragment>', GLSL_ROUGH + GLSL_WET_ROUGH + '\nroughnessFactor = clamp(roughnessFactor, 0.045, 1.0);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + GLSL_NIGHT_PAVED);
   };
-  material.customProgramCacheKey = () => 'roads-paved-v4';
+  material.customProgramCacheKey = () => 'roads-paved-v5' + (def.planks ? '-planks' : '');
   material.userData.roadUniforms = uniforms;
   return material;
 }
@@ -1020,12 +1069,17 @@ export class RoadMaterials {
   async load(assets) {
     const aniso = this.engine.maxAnisotropy;
     const sets = {};
-    await Promise.all(Object.entries(TEX_SETS).map(async ([name, s]) => {
+    const used = new Set(Object.values(MATERIAL_DEFS).map((d) => d.set));
+    await Promise.all(Object.entries(TEX_SETS).filter(([name]) => used.has(name)).map(async ([name, s]) => {
       const files = {};
       if (s.maps.includes('albedo')) files.map = `${s.dir}/albedo.jpg`;
       if (s.maps.includes('normal')) files.normalMap = `${s.dir}/normal.jpg`;
       if (s.maps.includes('roughness')) files.roughnessMap = `${s.dir}/roughness.jpg`;
       if (s.maps.includes('ao')) files.aoMap = `${s.dir}/ao.jpg`;
+      if (s.maps.includes('arm')) {
+        files.map = `${s.dir}/color.jpg`; files.normalMap = `${s.dir}/normal.jpg`;
+        files.roughnessMap = files.aoMap = `${s.dir}/arm.jpg`;
+      }
       sets[name] = await assets.loadPBR(files, { anisotropy: aniso });
     }));
     for (const [key, def] of Object.entries(MATERIAL_DEFS)) {
@@ -1037,6 +1091,7 @@ export class RoadMaterials {
         if (!t[slot]) continue;
         const tex = t[slot].clone();
         tex.repeat.set(rep, rep);
+        if (def.turn) tex.rotation = Math.PI / 2;
         tex.needsUpdate = true;
         m[slot] = tex;
       }

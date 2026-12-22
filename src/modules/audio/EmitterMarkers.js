@@ -3,9 +3,9 @@
  *
  * Two elements, both designed to read like an info-view overlay rather than debug scribble:
  *   • a "sound glyph" sprite (dot + two radiating arcs, drawn procedurally into a canvas) over every
- *     live emitter — cyan over each vehicle whose engine you can hear, category-coloured over each
+ *     live emitter — cyan over each horse or cart you can hear, category-coloured over each
  *     zone-ambience cluster (industry orange, commerce magenta, residential green, office blue,
- *     construction yellow, park teal), red/amber over sirens and horns. Sprites have
+ *     construction yellow, park teal), red/amber over guns, pipes and conches. Sprites have
  *     sizeAttenuation off, so a marker is ~30 px whether the camera is at the kerb or 300 m up, and
  *     depthTest on, so a building in front hides the marker behind it.
  *   • a ground ripple expanding from every one-shot event at 34 m/s and fading out — a thin ring
@@ -15,14 +15,15 @@
 import * as THREE from 'three';
 
 const COLORS = {
-  siren: [new THREE.Color(0xff4d4d), new THREE.Color(0x4d9bff)],
-  horn: [new THREE.Color(0xffc04a)],
-  bell: [new THREE.Color(0xffe9b0)],
-  thunder: [new THREE.Color(0xd8e6ff)],
-  carpass: [new THREE.Color(0x8fe3ff)],
+  cannon: new THREE.Color(0xff6a3d),
+  pipe: new THREE.Color(0xffc04a),
+  conch: new THREE.Color(0x7fd6c8),
+  bell: new THREE.Color(0xffe9b0),
+  thunder: new THREE.Color(0xd8e6ff),
+  carpass: new THREE.Color(0x8fe3ff),
 };
 /** Ripple reach in metres per event kind (0 = no ripple). */
-const REACH = { siren: 58, horn: 24, bell: 85, thunder: 0, carpass: 0 };
+const REACH = { cannon: 110, pipe: 34, conch: 58, bell: 85, thunder: 0, carpass: 0 };
 const ZONE_COLORS = {
   ind: new THREE.Color(0xff9433), com: new THREE.Color(0xff63c8), res: new THREE.Color(0x74e896),
   office: new THREE.Color(0x6cb0ff), construction: new THREE.Color(0xffd94f), park: new THREE.Color(0x4bdcc6),
@@ -181,12 +182,11 @@ export class EmitterMarkers {
     for (const ev of active) {
       if (now < ev.start || now > ev.end) continue;
       if (!Number.isFinite(ev.x) || !Number.isFinite(ev.z)) continue;
-      const palette = COLORS[ev.kind] || COLORS.horn;
-      ev._col = ev.kind === 'siren' ? palette[Math.floor(now * 2.4) % 2] : palette[0];
+      ev._col = COLORS[ev.kind] || COLORS.pipe;
       evs.push(ev);
       if (!REACH[ev.kind]) continue;
       const acc = (ev._ripAcc || 0) + dt;
-      const period = ev.kind === 'siren' ? 0.75 : 1.0;
+      const period = 1.0;
       if (acc >= period) {
         ev._ripAcc = acc - period;
         this.ripples.push({ ring: null, x: ev.x, z: ev.z, age: 0, life: REACH[ev.kind] / RIPPLE_SPEED, reach: REACH[ev.kind], color: ev._col.clone() });

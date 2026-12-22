@@ -1,0 +1,11 @@
+{
+  "id": "wine_barrel_01",
+  "name": "Wine Barrel 01",
+  "type": "models",
+  "authors": {
+    "James Ray Cock": "All"
+  },
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/wine_barrel_01",
+  "note": "decimated 10820 -> 1935 triangles for real-time use"
+}

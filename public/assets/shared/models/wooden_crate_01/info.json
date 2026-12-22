@@ -1,0 +1,11 @@
+{
+  "id": "wooden_crate_01",
+  "name": "Wooden Crate 01",
+  "type": "models",
+  "authors": {
+    "James Ray Cock": "All"
+  },
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/wooden_crate_01",
+  "note": "decimated 6576 -> 412 triangles for real-time use"
+}

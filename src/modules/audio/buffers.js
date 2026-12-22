@@ -4,15 +4,20 @@
  *
  * Besides raw noise colours there are BAKED TEXTURES with real temporal structure, rendered once
  * at init with the sample-level DSP in dsp.js and then looped:
- *   windTexture  – pink noise through a wandering resonance with slow gust swells (16 kHz)
- *   babble       – a dozen formant-filtered pulse-train "voices" = distant crowd murmur (16 kHz)
- *   machinery    – industrial: mains hum + harmonics, compressor chuffs, clanks, steam (24 kHz)
- *   hvac         – rooftop fan: broadband + blade tone + hiss (16 kHz)
- *   hammer[4]    – construction impact grains, drill – pneumatic burst (24 kHz)
+ *   windTexture  – pink noise through a wandering resonance with slow gust swells
+ *   surf         – separate waves that rise, break and drag back down the shingle, travelling across the stereo field
+ *   lapping      – slaps and gurgles of small water round piles and hulls
+ *   rigging      – timber groans (stick-slip), halyards knocking on masts, a block that wants greasing
+ *   cloth        – flags and slack canvas
+ *   cart         – iron tyres on cobbles, a loose load, one dry axle
+ *   hooves       – two pairs of strikes per stride
+ *   babble       – a dozen formant-filtered pulse-train "voices" = tavern and market murmur
+ *   forge        – hammer on anvil in smiths' rhythm, bellows, quenching
+ *   tunes[2]     – concertina, fiddle and boot heels: a jig and a slow haul, both written for this game
+ *   hammer[4]    – shipwrights' grains: mallet on oak, maul on iron; saw – one pull and push of a pit saw
  *   outdoorIR    – short bright early-reflection response for birds / street sounds
- *   impulse      – city-scale reverb tail for sirens/horns
- * Textures are baked at reduced sample rates where their content allows (the source node
- * resamples), keeping the whole set well under 100 ms on Apple Silicon.
+ *   impulse      – valley-scale reverb tail for bells and guns
+ * Textures are baked at reduced sample rates where their content allows (the source node resamples).
  */
 import { Biquad, Pink, Wander, hann, normalize, seamlessLoop, toBuffer } from './dsp.js';
 import { setVal } from './params.js';
@@ -87,7 +92,7 @@ export function makeRainDrops(ctx, rng, seconds = 8, dropsPerSecond = 28) {
   return normalize(buf, 0.8);
 }
 
-/** City-scale reverb impulse: decaying noise whose brightness fades (air absorption) + sparse early reflections. */
+/** Open-air reverb impulse for a bay with hills behind it: decaying noise whose brightness fades (air absorption) + sparse early reflections. */
 export function makeImpulseResponse(ctx, rng, seconds = 2.6, decay = 3.2) {
   const sr = ctx.sampleRate;
   const n = Math.floor(sr * seconds);
@@ -226,92 +231,227 @@ export function makeBabble(ctx, rng, seconds = 9, voices = 12) {
   return toBuffer(ctx, seamlessLoop(chans, sr, 0.4), sr, 0.9);
 }
 
-/** Industrial machinery loop: 50 Hz hum + harmonics with slow AM, compressor chuffs, metallic clanks, steam hiss. 24 kHz. */
-export function makeMachinery(ctx, rng, seconds = 9) {
-  const sr = 24000;
-  const n = Math.floor(sr * seconds);
-  const chans = [new Float32Array(n), new Float32Array(n)];
-  const pink = new Pink(rng);
-  const humF = 49.5 + rng();
-  // hum: one period of the harmonic series in a wavetable (6 partials), read with a phase accumulator
-  const TABLE = 2048;
-  const table = new Float32Array(TABLE);
-  for (let i = 0; i < TABLE; i++) { const ph = (i / TABLE) * 2 * Math.PI; let h = 0; for (let k = 1; k <= 6; k++) h += Math.sin(ph * k + k * 0.7) / (k * k * 0.9); table[i] = h; }
-  let phase = 0;
-  for (let i = 0; i < n; i++) {
-    const t = i / sr;
-    const am = 0.75 + 0.25 * Math.sin(2 * Math.PI * 0.37 * t) * Math.sin(2 * Math.PI * 0.11 * t + 1);
-    const idx = phase * TABLE, i0 = idx | 0, fr = idx - i0;
-    const h = table[i0 % TABLE] * (1 - fr) + table[(i0 + 1) % TABLE] * fr;
-    phase += humF / sr; if (phase >= 1) phase -= 1;
-    const s = h * 0.22 * am;
-    chans[0][i] += s; chans[1][i] += s * 0.9;
+// ------------------------------------------------------------------------------------ the harbour
+
+const panLaw = (pan) => [Math.cos(pan * Math.PI / 2), Math.sin(pan * Math.PI / 2)];
+
+/** Add `gen(i, t)` for `seconds` at `t0` into a stereo loop, wrapping round the end. */
+function strike(chans, sr, t0, seconds, pan, gen) {
+  const n = chans[0].length, start = Math.floor(t0 * sr), len = Math.floor(seconds * sr);
+  const [gl, gr] = panLaw(pan);
+  for (let i = 0; i < len; i++) {
+    const v = gen(i, i / sr), k = (start + i) % n;
+    chans[0][k] += v * gl;
+    chans[1][k] += v * gr;
   }
-  // compressor / press chuffs every ~0.62 s
-  const chuffLP = new Biquad('lowpass', sr).set(420, 0.9);
-  const period = 0.55 + rng() * 0.2;
-  for (let t0 = rng() * period; t0 < seconds; t0 += period) {
-    const start = Math.floor(t0 * sr), len = Math.floor(0.14 * sr);
-    const pan = 0.3 + rng() * 0.4, gl = Math.cos(pan * Math.PI / 2), gr = Math.sin(pan * Math.PI / 2);
-    for (let i = 0; i < len && start + i < n; i++) {
-      const env = Math.exp(-i / (len * 0.25)) * Math.min(1, i / 60);
-      const s = chuffLP.process(pink.next()) * env * 0.9;
-      chans[0][start + i] += s * gl; chans[1][start + i] += s * gr;
-    }
-  }
-  // clanks: inharmonic partials, sparse
-  const clanks = Math.floor(seconds * 0.7);
-  for (let k = 0; k < clanks; k++) {
-    const start = Math.floor(rng() * n);
-    const base = 380 + rng() * 900;
-    const ratios = [1, 1.47, 2.09, 2.56, 3.31, 4.2];
-    const dur = 0.25 + rng() * 0.45, len = Math.floor(dur * sr);
-    const amp = 0.25 + rng() * 0.45;
-    const pan = rng(), gl = Math.cos(pan * Math.PI / 2), gr = Math.sin(pan * Math.PI / 2);
-    for (let i = 0; i < len && start + i < n; i++) {
+}
+
+/**
+ * Damped sines struck together, one sample per call. `modes`: [frequency, decay per second, level]. Each is a
+ * two-pole recursion, y[n] = 2r cos(w) y[n-1] - r^2 y[n-2]: the same samples as sin * exp for a tenth of the work.
+ */
+const ring = (sr, modes) => {
+  const m = modes.map(([f, k, a]) => {
+    const w = 2 * Math.PI * f / sr, r = Math.exp(-k / sr);
+    return { c: 2 * r * Math.cos(w), d: r * r, y0: 0, y1: -a * Math.sin(w) / r };           // y(0) = 0, y(-1) = -a sin(w) / r
+  });
+  return () => { let v = 0; for (const q of m) { v += q.y0; const y = q.c * q.y0 - q.d * q.y1; q.y1 = q.y0; q.y0 = y; } return v; };
+};
+
+/** Waves on a beach. Each one swells, breaks across the stereo field and hisses back down the shingle. */
+export function makeSurf(ctx, rng, seconds = 19) {
+  const sr = 16000, n = Math.floor(sr * seconds), chans = [new Float32Array(n), new Float32Array(n)];
+  const bed = [new Pink(rng), new Pink(rng)], bedLP = chans.map(() => new Biquad('lowpass', sr).set(420, 0.6));
+  for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) chans[c][i] = bedLP[c].process(bed[c].next()) * 0.16;
+  for (let t0 = 0.4; t0 < seconds - 1; t0 += 3.6 + rng() * 2.4) {
+    const size = 0.55 + rng() * 0.45, rise = 1.3 + rng() * 0.7, crash = 0.9 + rng() * 0.5, drag = 2.4 + rng() * 1.2;
+    const dir = rng() < 0.5 ? -1 : 1, body = new Pink(rng), lp = new Biquad('lowpass', sr), hiss = new Biquad('bandpass', sr).set(3300, 0.6);
+    const total = rise + crash + drag, len = Math.floor(total * sr), start = Math.floor(t0 * sr);
+    for (let i = 0; i < len; i++) {
       const t = i / sr;
-      let s = 0;
-      for (let r = 0; r < ratios.length; r++) s += Math.sin(2 * Math.PI * base * ratios[r] * t) * Math.exp(-t * (6 + r * 4)) / (1 + r * 0.6);
-      s *= amp * Math.min(1, i / 30);
-      if (i < 200) s += (rng() * 2 - 1) * amp * 0.6 * (1 - i / 200); // strike transient
-      chans[0][start + i] += s * gl; chans[1][start + i] += s * gr;
+      const swell = t < rise ? Math.pow(t / rise, 2.6) : Math.exp(-(t - rise) / (crash * 0.62));
+      const wash = t < rise ? 0 : Math.min(1, (t - rise) / 0.35) * Math.exp(-(t - rise) / (drag * 0.42)) * Math.min(1, (total - t) / 0.8);
+      if ((i & 31) === 0) lp.set(260 + 2600 * swell * size, 0.8);
+      const v = lp.process(body.next()) * swell * 1.15 * size + hiss.process(rng() * 2 - 1) * wash * 0.30 * size;
+      const [gl, gr] = panLaw(0.5 + dir * 0.36 * Math.sin((t / total - 0.35) * 2.4));
+      const k = (start + i) % n;
+      chans[0][k] += v * gl; chans[1][k] += v * gr;
     }
   }
-  // steam hiss bursts
-  const hissBP = new Biquad('bandpass', sr).set(3800, 0.8);
-  for (let k = 0; k < Math.floor(seconds * 0.35); k++) {
-    const start = Math.floor(rng() * n), len = Math.floor((0.5 + rng() * 1.2) * sr);
-    const pan = rng(), gl = Math.cos(pan * Math.PI / 2), gr = Math.sin(pan * Math.PI / 2);
-    for (let i = 0; i < len && start + i < n; i++) {
-      const s = hissBP.process(rng() * 2 - 1) * hann(i, len) * 0.35;
-      chans[0][start + i] += s * gl; chans[1][start + i] += s * gr;
+  return toBuffer(ctx, chans, sr, 0.9);
+}
+
+/** Small water against timber: a soft slap, then air escaping in a rising gurgle. */
+export function makeLapping(ctx, rng, seconds = 11) {
+  const sr = 16000, n = Math.floor(sr * seconds), chans = [new Float32Array(n), new Float32Array(n)];
+  for (let t0 = rng() * 0.4; t0 < seconds; t0 += 0.35 + rng() * 0.95) {
+    const pan = 0.12 + rng() * 0.76, a = 0.35 + rng() * 0.65, bp = new Biquad('bandpass', sr).set(420 + rng() * 520, 1.1), d = 0.10 + rng() * 0.14;
+    strike(chans, sr, t0, d * 5, pan, (i, t) => bp.process(rng() * 2 - 1) * Math.min(1, t / 0.018) * Math.exp(-t / d) * a * 1.5);
+    const bubbles = 1 + Math.floor(rng() * 5);
+    for (let b = 0, t1 = t0 + 0.04; b < bubbles; b++, t1 += 0.03 + rng() * 0.09) {
+      const f = 320 + rng() * 760, amp = a * (0.10 + rng() * 0.20);
+      let ph = 0;
+      strike(chans, sr, t1, 0.09, pan, (i, t) => { ph += f * (1 + 4.5 * t) / sr; return Math.sin(2 * Math.PI * ph) * Math.min(1, t / 0.004) * Math.exp(-t * 46) * amp; });
+    }
+  }
+  return toBuffer(ctx, chans, sr, 0.9);
+}
+
+/**
+ * A ship talking to herself. Creaks are stick-slip: a train of tiny releases whose rate glides as the hull
+ * works, heard through the resonances of a plank. Halyards knock on the masts in the gaps.
+ */
+export function makeRigging(ctx, rng, seconds = 17) {
+  const sr = 16000, n = Math.floor(sr * seconds), chans = [new Float32Array(n), new Float32Array(n)];
+  for (let t0 = 0.5; t0 < seconds; t0 += 1.7 + rng() * 2.6) {
+    const pan = 0.15 + rng() * 0.7, dur = 0.55 + rng() * 1.1, f0 = 22 + rng() * 26, f1 = f0 * (0.7 + rng() * 1.5), a = 0.4 + rng() * 0.6;
+    const plank = [310 + rng() * 190, 690 + rng() * 260, 1280 + rng() * 420].map((f, i) => [new Biquad('bandpass', sr).set(f, 9 + i * 4), [1, 0.7, 0.42][i]]);
+    let ph = rng();
+    strike(chans, sr, t0, dur + 0.12, pan, (i, t) => {
+      const u = Math.min(1, t / dur), rate = f0 + (f1 - f0) * u + 5 * Math.sin(t * 9 + f0);
+      ph += rate / sr;
+      let kick = 0;
+      if (ph >= 1) { ph -= 1; kick = u < 1 ? (0.55 + 0.45 * rng()) * Math.sin(Math.PI * u) : 0; }
+      let v = 0;
+      for (const [bq, g] of plank) v += bq.process(kick * 9) * g;
+      return v * a;
+    });
+  }
+  for (let t0 = 0.3; t0 < seconds; t0 += 0.6 + rng() * 2.2) {                       // halyards, two or three taps at a time
+    const pan = rng(), f = 520 + rng() * 420, taps = 1 + Math.floor(rng() * 3), a = 0.10 + rng() * 0.16;
+    for (let k = 0; k < taps; k++) {
+      const knock = ring(sr, [[f, 42, 1], [f * 2.31, 70, 0.5], [f * 3.9, 110, 0.25]]);
+      strike(chans, sr, t0 + k * (0.13 + rng() * 0.08), 0.12, pan, (i, t) => (knock() + (rng() - 0.5) * Math.exp(-t * 500)) * a);
+    }
+  }
+  for (let k = 0; k < 2; k++) {                                                       // the dry block
+    const t0 = seconds * (0.25 + 0.5 * k) + rng() * 2, f = 1500 + rng() * 500;
+    let ph = 0;
+    strike(chans, sr, t0, 0.42, rng(), (i, t) => { ph += f * (1 + 0.22 * Math.sin(Math.PI * t / 0.42)) * (1 + 0.012 * Math.sin(t * 260)) / sr; return (Math.sin(2 * Math.PI * ph) + 0.35 * Math.sin(4 * Math.PI * ph)) * hann(i, 0.42 * sr) * 0.055; });
+  }
+  return toBuffer(ctx, chans, sr, 0.9);
+}
+
+/** Flag and slack canvas: broadband snaps at a wandering flap rate. */
+export function makeCloth(ctx, rng, seconds = 9) {
+  const sr = 16000, n = Math.floor(sr * seconds), chans = [new Float32Array(n), new Float32Array(n)];
+  for (let c = 0; c < 2; c++) {
+    const lp = new Biquad('lowpass', sr).set(1500, 0.7), body = new Biquad('bandpass', sr).set(230, 0.9), rate = new Wander(rng, 3.2, 8.5, 1.1, sr, 0.4), force = new Wander(rng, 0.12, 1, 1.3, sr, 0.5), pk = new Pink(rng);
+    let ph = rng();
+    for (let i = 0; i < n; i++) {
+      ph += rate.next() / sr; if (ph >= 1) ph -= 1;
+      const f = force.next(), snap = Math.exp(-ph * 11) * f * f, x = pk.next();
+      chans[c][i] = lp.process(rng() * 2 - 1) * snap * 0.4 + body.process(x) * (0.25 + snap * 2.2) * f;
     }
   }
   return toBuffer(ctx, seamlessLoop(chans, sr, 0.3), sr, 0.9);
 }
 
-/** Rooftop HVAC: broadband fan (pink through a broad bandpass) + blade-pass tone with wobble + faint hiss. 16 kHz. */
-export function makeHvac(ctx, rng, seconds = 8) {
-  const sr = 16000;
-  const n = Math.floor(sr * seconds);
-  const chans = [new Float32Array(n), new Float32Array(n)];
-  const pink = [new Pink(rng), new Pink(rng)];
-  const bp = [new Biquad('bandpass', sr).set(260, 0.7), new Biquad('bandpass', sr).set(260, 0.7)];
-  const hiss = [new Biquad('highpass', sr).set(2200, 0.6), new Biquad('highpass', sr).set(2200, 0.6)];
-  const blade = 170 + rng() * 60;
-  for (let i = 0; i < n; i++) {
-    const t = i / sr;
-    const wob = 1 + 0.004 * Math.sin(2 * Math.PI * 0.8 * t);
-    const tone = (Math.sin(2 * Math.PI * blade * wob * t) + 0.4 * Math.sin(2 * Math.PI * blade * 2 * wob * t)) * 0.12;
-    for (let c = 0; c < 2; c++) {
-      const p = pink[c].next();
-      chans[c][i] = bp[c].process(p) * 0.9 + hiss[c].process(p) * 0.08 + tone * (c ? 0.9 : 1);
-    }
+/** Iron-shod wheels over cobbles: a hail of small knocks in a hollow wooden box, and one dry axle. */
+export function makeCart(ctx, rng, seconds = 4.8) {
+  const sr = 16000, n = Math.floor(sr * seconds), chans = [new Float32Array(n), new Float32Array(n)];
+  for (let t0 = 0; t0 < seconds; t0 += 0.022 + rng() * 0.062) {
+    const a = 0.15 + 0.85 * Math.pow(rng(), 2.2), f = 105 + rng() * 150, knock = ring(sr, [[f, 38, 1], [f * 2.7, 60, 0.42], [f * 5.3, 95, 0.20]]);
+    strike(chans, sr, t0, 0.11, 0.35 + rng() * 0.3, (i, t) => (knock() + (rng() - 0.5) * 1.1 * Math.exp(-t * 210)) * a * Math.min(1, t * 1400));
   }
-  return toBuffer(ctx, seamlessLoop(chans, sr, 0.3), sr, 0.9);
+  for (let t0 = 0.4; t0 < seconds; t0 += 0.96) {
+    const f = 1180 + rng() * 120;
+    let ph = 0;
+    strike(chans, sr, t0, 0.24, 0.5, (i, t) => { ph += f * (1 + 0.5 * t) / sr; return (Math.sin(2 * Math.PI * ph) + 0.4 * Math.sin(6 * Math.PI * ph)) * hann(i, 0.24 * sr) * 0.07; });
+  }
+  return toBuffer(ctx, chans, sr, 0.9);
 }
 
-/** Hammer impact grain: noise transient + wood/metal resonances. Several variants. 24 kHz, 0.35 s. */
+/** Smithy: strike, bounce, bounce on the anvil, a pause to turn the work; bellows under it; a quench now and then. */
+export function makeForge(ctx, rng, seconds = 15) {
+  const sr = 24000, n = Math.floor(sr * seconds), chans = [new Float32Array(n), new Float32Array(n)];
+  const anvil = 1480 + rng() * 240;
+  const hit = (t0, a) => {
+    const f = anvil * (1 + (rng() - 0.5) * 0.012), iron = ring(sr, [[f, 5.5, 0.42], [f * 1.67, 8, 0.30], [f * 2.41, 11, 0.24], [f * 3.62, 17, 0.14], [f * 0.31, 30, 0.6]]);
+    let spark = 1.5;
+    const fade = Math.exp(-320 / sr);
+    strike(chans, sr, t0, 0.95, 0.42, (i) => { const v = (iron() + (rng() - 0.5) * spark) * a; spark *= fade; return i < 4 ? v * i / 4 : v; });
+  };
+  for (let t0 = 0.5; t0 < seconds - 2;) {
+    const blows = 4 + Math.floor(rng() * 5), beat = 0.62 + rng() * 0.08;
+    for (let k = 0; k < blows; k++, t0 += beat) { hit(t0, 0.75 + rng() * 0.25); hit(t0 + 0.17, 0.20 + rng() * 0.08); if (rng() < 0.4) hit(t0 + 0.28, 0.09); }
+    t0 += 1.3 + rng() * 1.8;
+  }
+  const air = [new Biquad('bandpass', sr), new Biquad('bandpass', sr)];
+  for (let i = 0; i < n; i++) {                                                       // bellows: a long push, a shorter draw
+    const p = ((i / sr) / 2.5) % 1, push = p < 0.6, u = push ? p / 0.6 : (p - 0.6) / 0.4, e = Math.sin(Math.PI * u) * (push ? 0.20 : 0.07);
+    if ((i & 63) === 0) for (const b of air) b.set(push ? 380 + 260 * u : 900, 0.7);
+    chans[0][i] += air[0].process(rng() * 2 - 1) * e; chans[1][i] += air[1].process(rng() * 2 - 1) * e;
+  }
+  const q = new Biquad('highpass', sr).set(2600, 0.6);
+  strike(chans, sr, seconds * 0.62, 1.7, 0.6, (i, t) => q.process(rng() * 2 - 1) * Math.min(1, t / 0.05) * Math.exp(-t * 2.4) * (0.7 + 0.3 * Math.sin(t * 90)) * 0.30);
+  return toBuffer(ctx, chans, sr, 0.9);
+}
+
+// ------------------------------------------------------------------------------------ tavern music
+
+/**
+ * Two tunes in the manner of the period, written for this game. Notes are MIDI numbers, one per eighth;
+ * 0 holds the note before, -1 rests. `bass` is one root per bar.
+ */
+const TUNES = [
+  { // a jig in D dorian
+    beat: 0.176, group: 3, bars: `62 65 69 67 65 64|65 69 72 71 69 67|69 74 72 71 67 69|67 64 60 62 0 0|62 65 69 67 65 64|65 69 72 74 72 71|69 67 65 64 67 64|62 62 64 62 0 -1
+      |74 0 72 74 76 77|76 72 69 72 0 71|69 71 72 71 69 67|69 65 62 64 0 60|74 0 72 74 76 77|76 74 72 71 69 67|69 67 65 64 60 64|62 0 69 62 0 -1`,
+    bass: [38, 41, 43, 38, 38, 41, 45, 38, 38, 45, 43, 41, 38, 48, 45, 38],
+  },
+  { // a slow haul in G mixolydian, a line and its answer
+    beat: 0.33, group: 4, bars: `55 0 59 62 64 0 62 59|62 0 65 64 62 0 0 -1|64 0 67 65 64 62 60 62|59 0 57 0 55 0 0 -1|67 0 67 65 64 0 62 64|65 0 62 60 62 0 0 -1|64 62 60 59 57 0 60 59|55 0 57 53 55 0 0 -1`,
+    bass: [43, 41, 48, 43, 43, 41, 45, 43],
+  },
+];
+
+/** Concertina with a fiddle a beat behind it, bass reeds on the pulse, heels on the boards. Mono, 16 kHz. */
+export function makeTune(ctx, rng, which = 0) {
+  const sr = 16000, { beat, group, bars, bass } = TUNES[which];
+  const steps = bars.split('|').map((b) => b.trim().split(/\s+/).map(Number));
+  const per = steps[0].length, n = Math.floor(steps.length * per * beat * sr), out = new Float32Array(n);
+  const TABLE = 1024;
+  const table = (partials) => { const w = new Float32Array(TABLE); for (let i = 0; i < TABLE; i++) for (const [k, a] of partials) w[i] += a * Math.sin(2 * Math.PI * k * i / TABLE); return w; };
+  const reed = table([[1, 1], [2, 0.62], [3, 0.55], [4, 0.30], [5, 0.26], [6, 0.14], [7, 0.12], [9, 0.06]]);
+  const gut = table([[1, 1], [2, 0.72], [3, 0.42], [4, 0.40], [5, 0.24], [6, 0.18], [7, 0.10], [8, 0.08]]);
+  const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  /** One note of a wavetable voice; `cents` detunes a second reed against the first, which is what makes a concertina. */
+  const note = (w, t0, dur, f, amp, { attack = 0.02, release = 0.05, cents = 0, vib = 0 } = {}) => {
+    const start = Math.floor(t0 * sr), len = Math.floor((dur + release) * sr), f2 = f * Math.pow(2, cents / 1200);
+    let p = rng(), q = rng();
+    for (let i = 0; i < len; i++) {
+      const t = i / sr, k = vib ? 1 + vib * Math.min(1, t * 4) * Math.sin(2 * Math.PI * 5.6 * t) : 1;
+      p += f * k / sr; q += f2 / sr; p -= p | 0; q -= q | 0;
+      const e = Math.min(1, t / attack) * (t > dur ? Math.max(0, 1 - (t - dur) / release) : 1);
+      const idx = start + i < n ? start + i : start + i - n;
+      out[idx] += (w[(p * TABLE) | 0] + (cents ? w[(q * TABLE) | 0] : 0)) * e * amp;
+    }
+  };
+  steps.forEach((bar, b) => {
+    const at = b * per * beat;
+    for (let i = 0; i < per; i++) {
+      if (bar[i] < 1) continue;
+      let hold = 1;
+      while (i + hold < per && bar[i + hold] === 0) hold++;
+      const lilt = group === 3 && i % 3 === 1 ? 0.018 : 0, t = at + i * beat + lilt + (rng() - 0.5) * 0.008, d = hold * beat * 0.86, on = i % group === 0 ? 1 : 0.8;
+      note(reed, t, d, hz(bar[i]), 0.105 * on, { cents: 9, attack: 0.018 });
+      if (which === 0 ? b >= 4 : b % 2 === 1) note(gut, t + 0.012, d, hz(bar[i] + (which ? 12 : 0)), 0.075 * on, { attack: 0.045, vib: hold > 1 ? 0.006 : 0.002, release: 0.07 });
+    }
+    for (let i = 0; i < per; i += group) {                                             // bass reed, then the chord above it
+      const r = bass[b], t = at + i * beat;
+      note(reed, t, beat * 0.8, hz(r), 0.10, { cents: 5 });
+      for (const k of [12, 19]) note(reed, t + beat * 2, beat * 0.6, hz(r + k), 0.035, { cents: 7 });
+      const s = Math.floor(t * sr);                                                    // heel
+      for (let j = 0; j < sr * 0.13; j++) { const u = j / sr; out[(s + j) % n] += (Math.sin(2 * Math.PI * 74 * u * (1 - u)) * Math.exp(-u * 34) * 0.42 + (rng() - 0.5) * Math.exp(-u * 160) * 0.22) * (i ? 0.7 : 1); }
+    }
+  });
+  const room = new Biquad('lowpass', sr).set(3400, 0.6);
+  for (let i = 0; i < n; i++) out[i] = room.process(out[i]);
+  return toBuffer(ctx, [out], sr, 0.9);
+}
+
+/** Shipwright's blow: mallet on oak (even variants) or maul on an iron spike (odd). 24 kHz, 0.35 s. */
 export function makeHammer(ctx, rng, variant = 0) {
   const sr = 24000;
   const n = Math.floor(sr * 0.35);
@@ -329,24 +469,19 @@ export function makeHammer(ctx, rng, variant = 0) {
   return normalize(buf, 0.9);
 }
 
-/** Pneumatic drill / jackhammer burst: ~13 Hz pulse train of bandpassed noise bursts. 24 kHz, 1.6 s. */
-export function makeDrill(ctx, rng) {
-  const sr = 24000;
-  const n = Math.floor(sr * 1.6);
-  const buf = ctx.createBuffer(1, n, sr);
-  const d = buf.getChannelData(0);
-  const bp = new Biquad('bandpass', sr).set(1500, 1.2);
-  const lp = new Biquad('lowpass', sr).set(5000, 0.7);
-  const rate = 12 + rng() * 3;
+/** One stroke of a pit saw each way: teeth through a wandering resonance, coarser on the pull. 16 kHz. */
+export function makeSaw(ctx, rng) {
+  const sr = 16000, n = Math.floor(sr * 1.5), d = new Float32Array(n);
+  const bp = new Biquad('bandpass', sr), wood = new Biquad('bandpass', sr).set(340, 2.2);
+  let ph = 0;
   for (let i = 0; i < n; i++) {
-    const t = i / sr;
-    const ph = (t * rate) % 1;
-    const pulse = Math.exp(-ph * 14);
-    const env = hann(i, n) * 1.4 > 1 ? 1 : hann(i, n) * 1.4;
-    const s = lp.process(bp.process(rng() * 2 - 1) * pulse * 1.3 + (rng() * 2 - 1) * pulse * 0.25);
-    d[i] = s * env + Math.sin(2 * Math.PI * 95 * t) * pulse * 0.25 * env;
+    const t = i / sr, pull = t < 0.72, u = pull ? t / 0.72 : (t - 0.78) / 0.62, e = u > 0 && u < 1 ? Math.sin(Math.PI * Math.pow(u, 0.8)) : 0;
+    if ((i & 31) === 0) bp.set((pull ? 1350 : 1850) * (0.8 + 0.45 * Math.sin(Math.PI * Math.max(0, Math.min(1, u)))), 1.4);
+    ph += (pull ? 62 : 78) * (0.4 + e) / sr; if (ph >= 1) ph -= 1;
+    const teeth = 0.35 + 0.65 * Math.exp(-ph * 5), x = (rng() * 2 - 1) * teeth * e * (pull ? 1 : 0.6);
+    d[i] = bp.process(x) + wood.process(x) * 0.7;
   }
-  return normalize(buf, 0.9);
+  return toBuffer(ctx, [d], sr, 0.9);
 }
 
 /** Looping buffer source started at a seeded offset (decorrelates identical buffers). */
@@ -372,10 +507,15 @@ export function makeBufferSet(ctx, rng) {
     windTexture: makeWindTexture(ctx, rng.fork(21)),
     hooves: makeHoofbeats(ctx, rng.fork(22)),
     babble: makeBabble(ctx, rng.fork(23)),
-    machinery: makeMachinery(ctx, rng.fork(24)),
-    hvac: makeHvac(ctx, rng.fork(25)),
+    forge: makeForge(ctx, rng.fork(24)),
+    surf: makeSurf(ctx, rng.fork(25)),
+    lapping: makeLapping(ctx, rng.fork(26)),
+    rigging: makeRigging(ctx, rng.fork(27)),
+    cloth: makeCloth(ctx, rng.fork(28)),
+    cart: makeCart(ctx, rng.fork(29)),
+    tunes: [0, 1].map((k) => makeTune(ctx, rng.fork(40 + k), k)),
     hammer: [0, 1, 2, 3].map((v) => makeHammer(ctx, rng.fork(30 + v), v)),
-    drill: makeDrill(ctx, rng.fork(35)),
+    saw: makeSaw(ctx, rng.fork(35)),
   };
   set.buildMs = performance.now() - t0;
   return set;
