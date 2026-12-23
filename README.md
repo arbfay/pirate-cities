@@ -24,7 +24,7 @@ With the development server running, these links skip the menu.
 
 ## Choose where to land
 
-The land decides what your town can live on, and no two maps are alike. A quarter to two fifths of every map is wooded, rich soil follows the river, and the hills are rock.
+The land decides what your town can live on, and no two maps are alike. From a quarter to nearly half of every map is wooded, rich soil follows the river, and the hills are rock.
 
 **Found a city** opens a chart of the map with a flag on each place worth landing at: river meadows, a timber shore, a stony point, an open strand, a landing far upriver. Pick a flag to see how much rich soil, wood, rock and level ground lies within 300 m, or click any other spot on the chart. Your settlers pitch camp there, and the Home key brings you back to it.
 
@@ -72,8 +72,8 @@ Fields have two uses, like the zones.
 | **Tobacco** | Earns money. It fetches a third of its price raw, and all of it once curing sheds have dried it and warehouses can ship it. |
 
 - **Soil** decides the harvest. The best of it lies flat along the river, which is also the easiest place to build houses.
-- **Tobacco wears the soil out** in about eleven weeks, down to less than half the harvest. Six weeks of food crops rest it. Select a field and use **Change to**.
-- **A street has to reach the field**, or nobody can work it. A new crop takes five days to grow.
+- **Tobacco wears the soil out** in about eleven weeks, down to a quarter of the harvest. Six weeks of food crops rest it, and so does leaving the ground empty. The wear stays in the ground, so pulling a field down and sowing it again does not freshen it. Changing the crop costs little: select a field, use **Change to**, and swap your fields round every six to eight weeks.
+- **A street has to reach the field**, or nobody can work it. A new crop takes five days to grow with a full crew, longer with fewer hands.
 - Grain from abroad gets dearer the more of it a town buys, so a large town without fields or fishermen pays for it.
 
 A new street trims a field or cuts it in two, and more of the same crop next door makes it larger. **Charts** (press **7**) has a map of the land with its soil, woods and rock.

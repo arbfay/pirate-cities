@@ -5,10 +5,11 @@
  *
  * Field: { …area, kind: 'farm', use, soil 0..1 (average under it), worn 0..1, ripe 0..1, reached, hands, upkeep, yaw }
  *   ripe     how far the crop has come since it was sown; a new field or a new crop starts at 0
- *   worn     tobacco wears the soil out, food crops rest it. It stays with the field when its use changes
+ *   worn     tobacco wears the soil out, food crops rest it. It belongs to the ground: it stays when the crop changes,
+ *            and whoever sows where a worn field was given up finds it as it was left, less what it rested since
  *   reached  a street comes near enough for people to work there
  */
-import { FARM_USES, FARM_IDS, FARM_MIN, FARM_MAX, FARM_REFUND, FARM_REACH, GROWING_DAYS, WORN_YIELD } from '../../shared/farmCatalog.js';
+import { FARM_USES, FARM_IDS, FARM_MIN, FARM_MAX, FARM_REFUND, FARM_CHANGE, FARM_REACH, GROWING_DAYS, WORN_YIELD } from '../../shared/farmCatalog.js';
 import { Areas } from '../../shared/areas.js';
 import { clamp01 } from '../../shared/math.js';
 
@@ -16,7 +17,7 @@ const NAMES = [
   'Long Acre', 'Widow’s Field', 'The Bottoms', 'Heron Field', 'Deadwood Clearing', 'Crow Acre', 'Marsh End', 'Old Diego’s Field', 'The Ferryman’s Piece', 'Turtle Bend',
   'Nine Rows', 'Governor’s Folly', 'Saint Lucy’s Glebe', 'The Stumps', 'Barefoot Field', 'Lizard Acre', 'Quarter Mile', 'The Overflow', 'Half Share', 'Rooster Hill',
 ];
-const FARM = { kind: 'farm', key: 'use', noun: 'field', types: FARM_USES, refund: FARM_REFUND, min: FARM_MIN, max: FARM_MAX };
+const FARM = { kind: 'farm', key: 'use', noun: 'field', types: FARM_USES, refund: FARM_REFUND, change: FARM_CHANGE, min: FARM_MIN, max: FARM_MAX };
 const POOR = 0.12;               // terrain/Land.js POOR_SOIL: not worth the plough
 const STEP = 4;                  // the soil is looked up on a grid this fine
 const HOURS = 24 * 7;
@@ -26,6 +27,8 @@ export class FarmsModel extends Areas {
     super(world, events, { ...FARM, suits: (x, z) => this.soilAt(x, z) >= POOR });
     this.names = Object.fromEntries(FARM_IDS.map((id) => [id, NAMES]));
     this._soil = null;
+    this._left = new Map();      // soil grid index → { worn, at }: ground given up before it had rested
+    this._hours = 0;
   }
 
   /** The soil at a spot, 0..1. Remembered: a field asks for thousands of spots while it is being drawn. */
@@ -40,7 +43,20 @@ export class FarmsModel extends Areas {
     return this._soil[k];
   }
 
-  /** What a field on this ground would be like → { soil, reached, hands, upkeep } */
+  /** Every fifth sample of a region, as its square of the soil grid. */
+  _each(region, fn) {
+    const { cells, window: win } = region, half = this.world.half, n = Math.ceil(2 * half / STEP) + 1;
+    for (let q = 0; q < cells.length; q += 5) { const i = cells[q] % win.N, j = (cells[q] - i) / win.N; fn(Math.round(j / STEP) * n + Math.round(i / STEP)); }
+  }
+  /** How worn this ground still is from fields that stood here before, on average, 0..1. */
+  _tired(region) {
+    if (!this._left.size) return 0;
+    let sum = 0, n = 0;
+    this._each(region, (k) => { const w = this._left.get(k); n++; if (w) sum += Math.max(0, w.worn + FARM_USES.crops.wear * (this._hours - w.at) / HOURS); });
+    return n ? sum / n : 0;
+  }
+
+  /** What a field on this ground would be like → { soil, worn, reached, hands, upkeep } */
   measure(region, use) {
     const { cells, window: win } = region, def = FARM_USES[use];
     let soil = 0, n = 0;
@@ -55,8 +71,8 @@ export class FarmsModel extends Areas {
   survey(shape, use, opts) {
     const s = super.survey(shape, use, opts);
     if (!s.region || !s.region.cells || !s.region.cells.length) return s;
-    const m = this.measure(s.region, use);
-    return { ...s, ...m, gives: this.harvest(use, s.area, m.soil) };
+    const m = this.measure(s.region, use), worn = this._tired(s.region);
+    return { ...s, ...m, worn, gives: this.harvest(use, s.area, m.soil, worn) };
   }
   /** People fed, or florins a week for cured leaf, from `area` m² with a full crew. */
   harvest(use, area, soil, worn = 0) { const d = FARM_USES[use]; return (d.feeds || d.earns) * area / 1000 * soil * (1 - (1 - WORN_YIELD) * worn); }
@@ -65,25 +81,40 @@ export class FarmsModel extends Areas {
     this.world.farms.version = ++this.version;
     this.events.emit('farms:changed', { type, entity, version: this.version });
   }
-  _new({ from = null }) { return { worn: from ? from.worn : 0, ripe: from ? from.ripe : 0, yaw: from ? from.yaw : null }; }
+  _new({ from = null }) { return { worn: from ? from.worn : null, ripe: from ? from.ripe : 0, yaw: from ? from.yaw : null }; }
   _laid(farm, change) {
     const roads = this.world.roads.api, hit = roads && roads.nearest ? roads.nearest(farm.x, farm.z, 140) : null;
     if (farm.yaw == null) farm.yaw = hit && hit.tangent ? Math.atan2(hit.tangent.x, hit.tangent.z) : 0;    // furrows run along the street
-    Object.assign(farm, this.measure(farm.region, farm.use));
+    const now = this.measure(farm.region, farm.use);
+    this._cutOff(farm, now.reached);
+    Object.assign(farm, now);
     this.onArea(farm, 'laid');
+    const { api } = this.world.parks;
+    if (api && api.tidy) api.tidy();                                  // what stood here for show makes way
     this._bump(change, farm);
   }
   _settle(farm, region, change) {
-    if (change === 'grown') farm.ripe *= farm.area / region.area;      // the new ground has yet to be sown
+    if (change === 'grown') {                                          // the new ground has yet to be sown, and may be fresher
+      const share = farm.area / region.area;
+      farm.ripe *= share;
+      farm.worn = clamp01(farm.worn * share + this._tired(region));
+    } else if (farm.worn == null) farm.worn = this._tired(region);
+    if (this._left.size) this._each(region, (k) => this._left.delete(k));
     super._settle(farm, region, change);
   }
-  _gone(farm) { this.onArea(farm, 'gone'); }
+  _gone(farm) {
+    if (farm.worn > 0.01) this._each(farm.region, (k) => this._left.set(k, { worn: farm.worn, at: this._hours }));
+    this.onArea(farm, 'gone');
+  }
   _spared(farm) {
     const reached = this._reached(farm.region);
-    if (reached !== farm.reached) { farm.reached = reached; this._bump('changed', farm); }
+    if (reached !== farm.reached) { this._cutOff(farm, reached); farm.reached = reached; this._bump('changed', farm); }
+  }
+  _cutOff(farm, reached) {
+    if (farm.reached && !reached) this.events.emit('notification', { kind: 'warning', title: `No way to ${farm.name}`, text: 'Its street is gone, so nobody can work there. Lay another one beside it.' });
   }
 
-  /** Sow the other crop: paid like a new field, less half of the old one. It has to grow first. */
+  /** Sow the other crop. The ground is cleared, so that costs little, but the crop has to grow first. */
   sow(id, use, opts = {}) {
     const farm = this.get(id);
     if (!farm || !FARM_USES[use] || farm.use === use || !this._retype(farm, use, opts)) return false;
@@ -109,6 +140,7 @@ export class FarmsModel extends Areas {
 
   /** An hour goes by. `worked` is the share of the hands who turned up: nothing grows and no soil wears without them. */
   hour(worked) {
+    this._hours++;
     for (const f of this.list) {
       const def = FARM_USES[f.use], busy = f.reached ? worked : 0, before = f.worn;
       f.ripe = clamp01(f.ripe + busy / (GROWING_DAYS * 24));
@@ -118,8 +150,17 @@ export class FarmsModel extends Areas {
   }
 
   // ------------------------------------------------------------------ undo (see core/History)
-  _facts(f) { return { ripe: f.ripe, yaw: f.yaw }; }
-  /** Another crop stands as high as it did; the same one has only grown since. */
-  _restore(f, { ripe, yaw }, same) { f.ripe = same ? Math.max(ripe, f.ripe) : ripe; f.yaw = yaw; }
+  _facts(f) { return { ripe: f.ripe, yaw: f.yaw, worn: f.worn, size: f.area, at: this._hours }; }
+  /**
+   * Nothing is freshened or ripened by going back and forth. The soil is as worn as it was then, or as it is now if that
+   * is worse; food crops that stood all the while have rested it. A crop that is still the same one has only grown,
+   * and ground that comes back to it has to be sown again. `share`: how much of what it gets back it holds already.
+   */
+  _restore(f, { ripe, yaw, worn, size, at }, same) {
+    const share = Math.min(1, f.area / size), rest = same ? Math.min(0, FARM_USES[f.use].wear) * (this._hours - at) / HOURS : 0;
+    f.ripe = same ? Math.max(ripe, f.ripe * share) : ripe;
+    f.worn = Math.max(clamp01(worn + rest), f.worn * share);
+    f.yaw = yaw;
+  }
   keeper() { return { look: () => this._look(), diff: (before) => this._diffAreas(before), put: (diff) => this._putAreas(diff) }; }
 }

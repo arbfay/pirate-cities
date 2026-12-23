@@ -87,7 +87,8 @@ export function makeLand(hm, ground, heightAt = (x, z) => hm.getHeight(x, z)) {
   }
 
   const land = { seed: hm.seed, soil, woods, stone, quay, survey, half, waterLevel: wl, height, slope: slopeAt, dry: (x, z) => height(x, z) - wl > 0.9 };
-  land.landings = () => findLandings(land);
+  let flags = null;
+  land.landings = () => (flags = flags || findLandings(land));
   return land;
 }
 
@@ -100,9 +101,11 @@ const CHARACTER = [
   { id: 'river', name: 'Upriver Landing', says: 'A long way from the open sea, with the river for a road.', of: (s) => (s.sea - 300) / 600, least: 0.8 },
 ];
 const QUIET = { id: 'quiet', name: 'Quiet Ground', says: 'A little of everything and not much of anything.' };
-const MOST = 5, APART = 380, ROOM = 0.36;
-/** How good an example of its kind a spot is; room to build and a place near the middle of the map count as well. */
-const merit = (land, c, p) => (c.of(p.survey) < c.least ? 0 : Math.min(1.5, c.of(p.survey)) * (0.55 + 0.45 * Math.min(1, p.survey.room / 0.62)) - 0.12 * (Math.hypot(p.x, p.z) / land.half));
+const MOST = 5, APART = 380, ROOM = 0.36, BESIDE = 90;
+/** 0, or how good an example of its kind a spot is: `least`..1.5. */
+const example = (c, survey) => { const v = c.of(survey); return v < c.least ? 0 : Math.min(1.5, v); };
+/** Room to build and a place near the middle of the map count as well. */
+const merit = (land, c, p) => (!example(c, p.survey) ? 0 : example(c, p.survey) * (0.55 + 0.45 * Math.min(1, p.survey.room / 0.62)) - 0.12 * (Math.hypot(p.x, p.z) / land.half));
 
 /**
  * Places a ship's boat can reach with room for a town, each the best of its kind and well away from the others.
@@ -136,7 +139,8 @@ export function describeLanding(land, x, z) {
   if (Math.abs(x) > land.half * 0.94 || Math.abs(z) > land.half * 0.94) return no('That is off the edge of the map.');
   if (!land.dry(x, z)) return no('That is open water.');
   if (survey.room < 0.18) return no('Too steep to start a town.');
-  let c = QUIET, top = 0;
-  for (const k of CHARACTER) { const v = k.of(survey) / k.least; if (v >= 1 && v > top) { top = v; c = k; } }
+  // beside a flag it is the place the flag says it is; most places are good for more than one thing
+  let c = land.landings().find((p) => Math.hypot(p.x - x, p.z - z) < BESIDE) || QUIET, top = c === QUIET ? 0 : Infinity;
+  for (const k of CHARACTER) { const v = example(k, survey); if (v > top) { top = v; c = k; } }
   return { ok: true, id: c.id, name: c.name, says: c.says, x, z, survey };
 }

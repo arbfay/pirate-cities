@@ -74,7 +74,7 @@ export function createParkTool(env) {
     if (env.pressed('BracketLeft')) S.brush = Math.max(3, S.brush - 2);
     if (env.pressed('BracketRight')) S.brush = Math.min(21, S.brush + 2);
     const g = env.ground(), { drag, shift, alt } = env.input;
-    if (!g) return;
+    if (!g) { if (!drag) S.drag = null; return; }                    // let go over the sky
     if (drag && drag.button === 0 && !alt && !env.overUI) {
       if (!S.drag) S.drag = { a: { x: g.x, z: g.z }, points: shift ? [{ x: g.x, z: g.z }] : null, moved: false };
       const d = S.drag;
@@ -129,7 +129,7 @@ export function createDecorTool(env) {
   function hideGhost() { if (S.ghost && props()) props().removeSet('ghost'); S.ghost = ''; }
   function enter(options = {}) { if (DECOR[options.type]) S.type = options.type; S.turn = 0; S.drag = null; hideGhost(); }
   function exit() { S.drag = null; hideGhost(); }
-  function cancel() { if (S.turn) { S.turn = 0; return true; } return false; }
+  function cancel() { if (S.drag) { S.drag = null; return true; } if (S.turn) { S.turn = 0; return true; } return false; }
 
   const yawAt = (x, z) => api().facing(S.type, x, z) + S.turn;
   function put(x, z, yaw, quiet) {

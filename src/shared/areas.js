@@ -6,7 +6,7 @@
  * Area: { id, kind, [key], name, seed, x, z, area, bounds, outline, region }
  *
  * A subclass says what it is through `is` and fills in the hooks:
- *   is = { kind, key, types, refund, min, max, noun, suits? }   `key` names the field that holds an area's type; `types`
+ *   is = { kind, key, types, refund, min, max, noun, suits?, change? }   `key` names the field that holds an area's type; `types`
  *                                                               is the catalogue: { name, cost (per m²), … } by type
  *   _laid(area, change)   its ground is new or has changed: lay it out, draw it. change = 'added' | 'grown' | 'trimmed' | 'changed'
  *   _gone(area)           it is no more
@@ -15,7 +15,7 @@
  *   _facts(area)          what else undo has to put back; _differs(facts), whether any of it has changed; and
  *                         _restore(area, facts, same) to put it back, `same` if the type stays what it is
  */
-import { fillBlock, regionOf, sweepBrush, sweepRect } from './region.js';
+import { fillBlock, joinRegions, regionOf, sweepBrush, sweepRect } from './region.js';
 import { hash2, hashString } from './random.js';
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -57,14 +57,17 @@ export class Areas {
   }
 
   /**
-   * What would come of a gesture → { ok, reason, region, cost, area, joins }. `joins` is an area of the same type
-   * next door, which would simply grow.
+   * What would come of a gesture → { ok, reason, region, cost, area, joins, whole }. `joins` is an area of the same type
+   * next door, which would simply grow, as far as one may, and `whole` what it would then hold. `area` is what is added.
    */
   survey(shape, type, { free = false } = {}) {
-    const { min, max, types } = this.is, region = this.region(shape), joins = region.cells ? this._neighbour(region, type) : null;
-    const area = region.area || 0, cost = Math.round(area * types[type].cost / 10) * 10, out = { ok: false, region, area, cost, joins };
-    if (region.reason && !(joins && area >= Math.min(12, min) && area <= max)) return { ...out, reason: region.reason };
-    if (joins && joins.area + area > max) return { ...out, reason: `${joins.name} is as large as a ${this.is.noun} can be` };
+    const { min, max, types } = this.is, region = this.region(shape), big = region.area > max;
+    let joins = region.cells && !big ? this._neighbour(region, type) : null, whole = joins && joinRegions(this.world, joins.region, region, { ...this.is, ignore: joins.id });
+    if (!whole || (whole.area > max && !region.reason)) joins = whole = null;      // not really touching, or the neighbour is as large as it gets: a new one beside it
+    const area = whole ? whole.area - joins.area : region.area || 0;
+    const cost = Math.round(area * types[type].cost / 10) * 10, out = { ok: false, region, area, cost, joins, whole };
+    if (region.reason && !(joins && area >= Math.min(12, min))) return { ...out, reason: region.reason };
+    if (whole && whole.area > max) return { ...out, reason: `${joins.name} is as large as a ${this.is.noun} can be` };
     if (!free && this.world.economy.money < cost) return { ...out, reason: 'not enough money' };
     return { ...out, ok: true };
   }
@@ -86,7 +89,7 @@ export class Areas {
     if (!s.ok) return this._refuse(s.reason, opts);
     if (!opts.free) this.world.economy.money -= s.cost;
     let area = s.joins;
-    if (area) this._settle(area, regionOf(this.world, [...area.region.cells, ...s.region.cells], { ...this.is, ignore: area.id }), 'grown');
+    if (area) this._settle(area, s.whole, 'grown');
     else {
       const id = `${this.is.kind}-${this._next++}`, seed = opts.seed != null ? opts.seed : hash2(this.world.seed, hashString(id));
       const all = this.names[type], fresh = all.filter((n) => !this.list.some((p) => p.name === n)), pool = fresh.length ? fresh : all;
@@ -108,8 +111,11 @@ export class Areas {
   }
 
   // ------------------------------------------------------------------ changing it
-  /** What another type would cost: a new area of it, less what comes back for the old one. */
-  changeCost(area, type) { return type === area[this.is.key] ? 0 : Math.max(0, Math.round(area.area * (this.is.types[type].cost - this.typeOf(area).cost * this.is.refund) / 10) * 10); }
+  /** What another type would cost: `change` per m² if the ground can be used as it is, else a new area less what comes back for the old one. */
+  changeCost(area, type) {
+    const { key, types, refund, change } = this.is;
+    return type === area[key] ? 0 : Math.max(0, Math.round(area.area * (change ?? types[type].cost - this.typeOf(area).cost * refund) / 10) * 10);
+  }
   _retype(area, type, opts) {
     const cost = this.changeCost(area, type), names = this.names[area[this.is.key]];
     if (!opts.free && this.world.economy.money < cost) { this._refuse('not enough money', opts); return false; }

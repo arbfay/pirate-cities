@@ -172,6 +172,7 @@ export async function init(ctx) {
   timing.vegetation = Math.round(performance.now() - tD);
 
   let charted = false;
+  const charts = { tool: null, view: null };
   const land = makeLand(hm, ground);           // before anybody levels a plot
 
   // --- state ---
@@ -297,8 +298,13 @@ export async function init(ctx) {
     toggleGrid() { this.setGrid(!this.gridVisible); },
     /** Tint the ground for info-view overlays (0 off … 1 full). */
     setInfoTint: (v) => { material.userData.uniforms.uInfoTint.value = v; horizonMaterial.userData.uniforms.uInfoTint.value = v; },
-    /** Ink the land chart into the ground: 'land' (soil, woods, rock), 'soil' (while drawing fields) or null. */
-    setLandChart: (kind) => {
+    /**
+     * Ink the land chart into the ground: 'land' (soil, woods, rock), 'soil' (while drawing fields) or null. Whoever asks
+     * for it takes away only their own: the tool in hand goes before the chart that is open.
+     */
+    setLandChart: (kind, by = 'tool') => {
+      charts[by] = kind;
+      kind = charts.tool || charts.view;
       if (kind && !charted) {                                       // the soil is entered the first time somebody asks
         charted = true;
         for (let j = 0; j < CONTROL_RES; j += 2) for (let i = 0; i < CONTROL_RES; i += 2) {
@@ -356,7 +362,7 @@ export async function init(ctx) {
   events.on('infoview:changed', (p) => {
     const on = p && p.view && p.terrain !== false ? 1 : 0;
     terrain.api.setInfoTint(on);
-    terrain.api.setLandChart(p && p.view === 'land' ? 'land' : null);
+    terrain.api.setLandChart(p && p.view === 'land' ? 'land' : null, 'view');
   });
 
   // first LOD pass so the very first frame is correct, then pre-compile the programs (avoids a

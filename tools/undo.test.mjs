@@ -138,6 +138,56 @@ test('a field gives back its street, its crop and its other half', () => {
   assert.equal(farms.list.length, 0, 'redone, it is pulled down again');
 });
 
+test('undoing cannot freshen a field, and brings back what stood where it was sown', () => {
+  const t = village(), { h, farms, parks } = t;
+  t.roads.build([{ x: -110, z: -164 }, { x: 60, z: -164 }], 'local');
+  parks.decorate('stall', -50, -120, { free: true, silent: true });
+  const before = t.state(), field = h.run('field', () => farms.create({ a: { x: -100, z: -90 }, b: { x: -30, z: -152 } }, 'tobacco'));
+  assert.equal(parks.decor.length, 0);
+  h.undo();
+  assert.deepEqual(t.state(), before);
+  h.redo();
+  farms.list[0].worn = 0.9;
+  for (let n = 0; n < 3; n++) { assert.equal(h.run('more', () => farms.create({ a: { x: -31, z: -90 }, b: { x: 30, z: -152 } }, 'tobacco')), field); assert.ok(field.worn < 0.6); h.undo(); }
+  assert.equal(field.worn, 0.9);
+});
+
+test('undoing a change of crop after weeks gives neither rested soil nor a free harvest', () => {
+  const t = village(), { h, farms } = t, weeks = (n) => { for (let q = 0; q < 168 * n; q++) farms.hour(1); };
+  t.roads.build([{ x: -110, z: -164 }, { x: 60, z: -164 }], 'local');
+  const at = (x0, x1) => ({ a: { x: x0, z: -90 }, b: { x: x1, z: -152 } }), field = farms.create(at(-100, -30), 'tobacco', { free: true, silent: true });
+  field.reached = true;
+  weeks(13);
+  assert.equal(field.worn, 1);
+  h.run('rest', () => farms.sow(field.id, 'crops'));
+  weeks(7);
+  assert.equal(field.worn, 0);
+  h.undo();
+  assert.deepEqual([field.use, field.worn], ['tobacco', 1], 'as if it had never been changed');
+  h.redo();
+  assert.deepEqual([field.use, field.worn], ['crops', 1]);
+  // what food crops rested while they stood stays rested, whatever is undone
+  field.worn = 0.8;
+  h.run('more', () => farms.create(at(-31, 30), 'crops'));
+  weeks(2);
+  h.undo();
+  assert.ok(Math.abs(field.worn - 0.48) < 0.01, `${field.worn}`);
+});
+
+test('redoing an extension does not ripen the new ground', () => {
+  const t = village(), { h, farms } = t;
+  t.roads.build([{ x: -110, z: -164 }, { x: 60, z: -164 }], 'local');
+  const at = (x0, x1) => ({ a: { x: x0, z: -90 }, b: { x: x1, z: -152 } }), field = farms.create(at(-100, -30), 'crops', { free: true, silent: true });
+  field.ripe = 1;
+  h.run('more', () => farms.create(at(-31, 30), 'crops'));
+  const { ripe } = field;
+  assert.ok(ripe < 0.6);
+  h.undo();
+  assert.equal(field.ripe, 1, 'what stood there still stands');
+  h.redo();
+  assert.ok(Math.abs(field.ripe - ripe) < 1e-9, `${field.ripe} against ${ripe}`);
+});
+
 test('houses that went up since go only with the ground they stand on', () => {
   const t = village(), settled = t.state();
   t.h.run('street', () => t.roads.build([{ x: 120, z: 0 }, { x: 220, z: 0 }], 'avenue'));

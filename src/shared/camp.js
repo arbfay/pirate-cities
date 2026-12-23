@@ -9,8 +9,11 @@ const CAMP = [
   { type: 'torch', u: 7.5, v: -4 }, { type: 'torch', u: -8.8, v: 6.4 },
 ];
 
+/** Metres from which the camp can be seen, whatever the graphics setting: it is all there is on the map at first. */
+const SEEN = 700;
+
 export function pitchCamp(world, { x, z }) {
-  const parks = world.parks.api, { terrain } = world, free = { free: true, silent: true };
+  const parks = world.parks.api, { terrain } = world, free = { free: true, silent: true, far: SEEN };
   if (!parks) return 0;
   // the open side faces the nearest water, where the boat lies
   let shore = null;
@@ -29,10 +32,12 @@ export function pitchCamp(world, { x, z }) {
 /** After a look at the camp the camera draws back from `near` to `far`, unless the player has taken it in hand. */
 export function drawBack(controller, near, far, { wait = 2600, over = 3200 } = {}) {
   const t0 = performance.now(), { desired } = controller;
-  let last = near.distance;
+  let last = near.distance, taken = false;
+  const take = () => { taken = true; };
+  for (const e of ['pointerdown', 'wheel', 'keydown']) window.addEventListener(e, take, { once: true, capture: true });
   const step = () => {
     const t = (performance.now() - t0 - wait) / over;
-    if (Math.abs(desired.distance - last) > 0.5 || Math.hypot(desired.target.x - near.target.x, desired.target.z - near.target.z) > 2 || Math.abs(desired.yaw - near.yaw) > 0.02) return;
+    if (taken || Math.abs(desired.distance - last) > 0.5 || Math.hypot(desired.target.x - near.target.x, desired.target.z - near.target.z) > 2 || Math.abs(desired.yaw - near.yaw) > 0.02) return;
     if (t > 0) {
       const k = Math.min(1, t), e = k * k * (3 - 2 * k);
       last = near.distance + (far.distance - near.distance) * e;

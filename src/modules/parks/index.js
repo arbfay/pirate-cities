@@ -49,7 +49,7 @@ export async function init(c) {
     }
     dress(park.id, model.itemsOf(park));
   };
-  model.onDecor = () => dress('decor', model.decor.map((d) => ({ kind: d.prop, x: d.x, z: d.z, yaw: d.yaw, s: d.s })));
+  model.onDecor = () => dress('decor', model.decor.map((d) => ({ kind: d.prop, x: d.x, z: d.z, yaw: d.yaw, s: d.s, far: d.far })));
 
   Object.assign(world.parks, { version: 0, list: model.list, decor: model.decor });
   world.parks.api = {
@@ -74,6 +74,7 @@ export async function init(c) {
     thingAt: (x, z, reach) => model.thingAt(x, z, reach),
     itemsOf: (park) => model.itemsOf(park),
     clearItem: (park, item) => model.clearItem(park, item),
+    tidy: () => { if (model.decor.length) model.tidy(); },
     amenityAt: (x, z) => model.amenityAt(x, z),
     weeklyUpkeep: () => model.weeklyUpkeep(),
   };

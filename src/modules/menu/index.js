@@ -413,7 +413,7 @@ function markup(seed, suggested, cityName, quality) {
         <dt>W A S D</dt><dd>Pan the map</dd>
         <dt>Right-drag</dt><dd>Rotate and tilt</dd>
         <dt>Wheel</dt><dd>Zoom</dd>
-        <dt>1 – 5</dt><dd>Choose a tool</dd>
+        <dt>1 – 7</dt><dd>Choose a tool</dd>
         <dt>Esc</dt><dd>Cancel the tool</dd>
       </dl>
       <p>Lay your first road, then zone the land beside it to give settlers a place to build.</p>

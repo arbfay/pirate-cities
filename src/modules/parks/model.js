@@ -18,7 +18,7 @@ const NAMES = {
   garden: ['Surgeon’s Garden', 'Physic Garden', 'The Apothecary’s Beds', 'Feverfew Garden', 'Aloe Court', 'Madame’s Garden', 'The Lime Walk'],
   battery: ['King’s Teeth', 'The Half Moon', 'Black Battery', 'Gunner’s Rest', 'Old Thunder', 'The Watchdogs', 'Powder Point'],
 };
-const HOLDS = { service: 'a public building stands here', landmark: 'this ground is taken' };
+const HOLDS = { landmark: 'this ground is taken', farm: 'a field grows here' };
 
 const PARK = { kind: 'park', key: 'style', noun: 'park', types: PARK_STYLES, refund: PARK_REFUND, min: PARK_MIN, max: PARK_MAX };
 
@@ -93,7 +93,7 @@ export class ParksModel extends Areas {
     if (w.land.isRoad(x, z) || (def.r > 0.8 && w.land.isRoad(x + def.r * 0.6, z) && w.land.isRoad(x, z + def.r * 0.6))) return no('keep the street clear');
     if (this._walls(x, z, def.r * 0.5)) return no('a building is in the way');
     const c = w.land.at(x, z);
-    if (c && c.kind === 'landmark') return no(HOLDS.landmark);
+    if (c && HOLDS[c.kind]) return no(HOLDS[c.kind]);
     if (this.decor.some((d) => Math.hypot(d.x - x, d.z - z) < Math.min((d.r + def.r) * 0.62, Math.max(d.r, def.r)))) return no('something stands here already');
     if (!free && w.economy.money < def.cost) return no('not enough money');
     return { ok: true };
@@ -122,12 +122,12 @@ export class ParksModel extends Areas {
     return Math.atan2(to.x - x, to.z - z) + (def.away ? Math.PI : 0);
   }
 
-  decorate(type, x, z, { yaw = null, free = false, silent = false, s = null } = {}) {
+  decorate(type, x, z, { yaw = null, free = false, silent = false, s = null, far = 0 } = {}) {
     const ok = this.canDecorate(type, x, z, { free });
     if (!ok.ok) { this.lastError = ok.reason; if (!silent) this._refuse(ok.reason, {}); return null; }
     const def = DECOR[type], n = hash2(Math.round(x * 16), Math.round(z * 16) ^ this._next);
     const park = this.at(x, z);
-    const d = { id: 'decor-' + this._next++, kind: 'decor', type, prop: def.kinds[n % def.kinds.length], name: def.name, x, z, yaw: yaw == null ? this.facing(type, x, z) : yaw, s: s || (def.free ? 0.88 + (n >>> 8) % 100 / 400 : 1), r: def.r, park: park ? park.id : null };
+    const d = { id: 'decor-' + this._next++, kind: 'decor', type, prop: def.kinds[n % def.kinds.length], name: def.name, x, z, yaw: yaw == null ? this.facing(type, x, z) : yaw, s: s || (def.free ? 0.88 + (n >>> 8) % 100 / 400 : 1), r: def.r, park: park ? park.id : null, far };
     this.decor.push(d);
     this._byId.set(d.id, d);
     if (!free) { this.world.economy.money -= def.cost; this.events.emit('economy:changed', this.world.economy); }
@@ -169,12 +169,13 @@ export class ParksModel extends Areas {
   tidy(where = null) {
     const { land } = this.world;
     const lost = this.decor.filter((d) => (!where || (Math.abs(d.x - where.x) < 60 && Math.abs(d.z - where.z) < 60))
-      && (land.isRoad(d.x, d.z) || this._walls(d.x, d.z, 0) || (!d.park && this._plotted(d))));
+      && (land.isRoad(d.x, d.z) || this._walls(d.x, d.z, 0) || (!d.park && (this._plotted(d) || this._sown(d)))));
     if (!lost.length) return;
     for (const d of lost) this._dropDecor(d);
     this.onDecor();
     this._bump('decor', null);
   }
+  _sown(d) { const c = this.world.land.at(d.x, d.z); return !!c && c.kind === 'farm'; }
   _plotted(d) { return ((this.world.services && this.world.services.list) || []).some((s) => s.plot && inPoly(s.plot.poly, d.x, d.z) && inRect(s, d.x, d.z, 0.5)); }
 
   // ------------------------------------------------------------------ undo (see core/History)

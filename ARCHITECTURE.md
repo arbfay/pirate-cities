@@ -165,12 +165,12 @@ Styles, decorations and prices are in `src/shared/parkCatalog.js`. Layouts are s
 **farms.api** (`src/modules/farms`: `model.js` holds the rules, `layout.js` plants the rows, `look.js` draws them)
 
 ```js
-survey(shape, use) → { ok, reason, region, area, cost, joins, soil, gives, hands, reached }     // shape: { a, b } | { points, r }
+survey(shape, use) → { ok, reason, region, area, cost, joins, soil, worn, gives, hands, reached }     // shape: { a, b } | { points, r }
 create(shape, use, { free, silent })   sow(id, use)   remove(id, { refund })   get(id)   at(x, z)   soilAt(x, z)
 yieldOf(field) → 0..1   harvest(use, m², soil, worn)   totals() → per use { fields, area, hands, good }   hour(worked)
 ```
 
-`use` is `'crops'` or `'tobacco'`; everything that tells them apart is in `src/shared/farmCatalog.js`. The economy asks for `totals()` once a game hour, and tells the fields with `hour(worked)` what share of the hands turned up, which is what makes crops grow and soil wear. How far each field has grown reaches the shaders through one small texture, so growing rebuilds nothing. `tools/land.test.mjs` covers the land, the landing places and the fields.
+`use` is `'crops'` or `'tobacco'`; everything that tells them apart is in `src/shared/farmCatalog.js`. The economy asks for `totals()` once a game hour, and tells the fields with `hour(worked)` what share of the hands turned up, which is what makes crops grow and soil wear. How far each field has grown reaches the shaders through one small texture, so growing rebuilds nothing. Wear belongs to the ground, not to the field: a field that is pulled down leaves it there, it rests while the ground lies empty, and the next field sown over it takes it on. `tools/land.test.mjs` covers the land, the landing places and the fields, and `tools/mouse.test.mjs` the drawing itself: clicks, drags, Escape.
 
 ## 5b. Start screen and world modes
 

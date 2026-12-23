@@ -5,6 +5,7 @@
  *
  *   openGround(world, bounds, opts)   the samples an area may use, as a window
  *   sweepRect / sweepBrush / fillBlock → Region | { reason }
+ *   regionOf(world, cells, opts), joinRegions(world, a, b, opts)   what is left of one after a street, two made into one
  *
  * opts (all optional): min, max  square metres; noun, for the reasons given; suits(x, z), is this ground any good for
  * it; ignore, the id of the area itself; keepZoned, leave plots alone that are zoned but empty
@@ -16,6 +17,7 @@ import { inPoly, polyBounds, rectPoly } from './plots.js';
 
 const MIN = 100, MAX = 16000;
 const FILL_REACH = 96;      // how far from the click a block may stretch
+const BRIDGE = 3;           // metres: what two regions side by side may leave between them and still become one
 const NECK = 2.5;           // metres: gaps narrower than twice this do not let a fill leak through
 
 /** Window of register samples covering `bounds`; `open[i]` is 1 where the area may lie. */
@@ -166,7 +168,9 @@ const sweep = (world, bounds, wanted, opts) => {
 
 /** A rectangle dragged from `a` to `b`, square to the nearest street. */
 export function sweepRect(world, a, b, opts = {}) {
-  const poly = dragRect(world, a, b);
+  const poly = dragRect(world, a, b), { max = MAX, noun = 'park' } = opts, across = Math.hypot(poly[1].x - poly[0].x, poly[1].z - poly[0].z), along = Math.hypot(poly[2].x - poly[1].x, poly[2].z - poly[1].z);
+  // no need to survey half the map to know that it is too much; whatever is in the way takes up less than this
+  if (across * along > max * 5) return { reason: `too large for one ${noun}` };
   return sweep(world, polyBounds(poly), (x, z) => inPoly(poly, x, z), { near: a, ...opts });
 }
 /** The rectangle itself, for drawing while the mouse is down. */
@@ -179,8 +183,15 @@ export function dragRect(world, a, b) {
 
 /** Everything within `r` metres of a freehand stroke. */
 export function sweepBrush(world, points, r, opts = {}) {
-  const b = polyBounds(points, r), r2 = r * r;
-  return sweep(world, b, (x, z) => points.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 <= r2), { near: points[0], ...opts });
+  const win = openGround(world, pad(polyBounds(points, r)), opts), mask = new Uint8Array(win.W * win.H), R = Math.ceil(r), r2 = r * r;
+  for (const p of points) {
+    const pi = Math.round(p.x + win.h) - win.i0, pj = Math.round(p.z + win.h) - win.j0;
+    for (let j = Math.max(0, pj - R); j <= Math.min(win.H - 1, pj + R); j++) for (let i = Math.max(0, pi - R); i <= Math.min(win.W - 1, pi + R); i++) {
+      const k = j * win.W + i;
+      if (win.open[k] && !mask[k] && (p.x - win.x(i)) ** 2 + (p.z - win.z(j)) ** 2 <= r2) mask[k] = 1;
+    }
+  }
+  return toRegion(win, mask, { near: points[0], ...opts });
 }
 
 /** The open ground round a point, up to the streets, houses and water that close it in. */
@@ -215,4 +226,27 @@ export function regionOf(world, cells, opts = {}) {
   const want = new Set(cells), win = openGround(world, pad(b), opts), mask = new Uint8Array(win.W * win.H);
   for (let j = 0; j < win.H; j++) for (let i = 0; i < win.W; i++) { const k = j * win.W + i; if (win.open[k] && want.has((win.j0 + j) * N + win.i0 + i)) mask[k] = 1; }
   return toRegion(win, mask, opts);
+}
+
+/**
+ * One region of two that lie side by side: `a`, which the area holds, and `b`, the ground added to it. A gap too narrow
+ * to see between them (BRIDGE metres) is closed. → null if they still come out in pieces, so nothing is ever left behind
+ */
+export function joinRegions(world, a, b, opts = {}) {
+  const N = world.land.N, box = (k) => Math.min(a.bounds[k], b.bounds[k]), top = (k) => Math.max(a.bounds[k], b.bounds[k]);
+  const win = openGround(world, pad({ x0: box('x0'), x1: top('x1'), z0: box('z0'), z1: top('z1') }), opts), { W, H } = win;
+  const far = [a, b].map((r) => {
+    const off = new Uint8Array(W * H).fill(1);
+    for (const c of r.cells) { const i = c % N; off[((c - i) / N - win.j0) * W + i - win.i0] = 0; }
+    return clearance(off, W, H);
+  });
+  const mask = new Uint8Array(W * H);
+  let whole = 0;
+  for (let k = 0; k < mask.length; k++) if (win.open[k]) {
+    const own = !far[0][k] || !far[1][k];
+    if (own || (far[0][k] <= BRIDGE && far[1][k] <= BRIDGE)) mask[k] = 1;
+    if (own) whole++;
+  }
+  const region = toRegion(win, mask, opts);
+  return region.cells && region.area >= whole * 0.99 ? region : null;
 }

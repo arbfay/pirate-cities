@@ -50,7 +50,7 @@ export function createFarmTool(env) {
     if (env.pressed('BracketLeft')) S.brush = Math.max(6, S.brush - 4);
     if (env.pressed('BracketRight')) S.brush = Math.min(34, S.brush + 4);
     const g = env.ground(), { drag, shift, alt } = env.input;
-    if (!g) return;
+    if (!g) { if (!drag) S.drag = null; return; }                    // let go over the sky
     if (drag && drag.button === 0 && !alt && !env.overUI) {
       if (!S.drag) S.drag = { a: { x: g.x, z: g.z }, points: shift ? [{ x: g.x, z: g.z }] : null, moved: false };
       const d = S.drag;
@@ -75,8 +75,8 @@ export function createFarmTool(env) {
 
     const chip = env.nextChip();
     if (p.ok) {
-      const what = `${soilWord(p.soil)} ${Math.round(p.soil * 100)} % · ${givesText(S.use, p.gives)}`;
-      chip.set({ value: money(p.cost), title: p.joins ? `Extend ${p.joins.name}` : def.name, sub: p.reached || p.joins ? `${what} · ${p.hands} hands` : `${what} · no street reaches it yet`, tone: p.reached || p.joins ? 'good' : 'accent' });
+      const what = `${soilWord(p.soil)} ${Math.round(p.soil * 100)} %${p.worn > 0.2 ? `, ${Math.round(p.worn * 100)} % worn out` : ''} · ${givesText(S.use, p.gives)}`;
+      chip.set({ value: money(p.cost), title: p.joins ? `Extend ${p.joins.name}` : def.name, sub: p.reached || p.joins ? `${what} · ${p.hands} hand${p.hands === 1 ? '' : 's'}` : `${what} · no street reaches it yet`, tone: p.reached || p.joins ? 'good' : 'accent' });
     } else chip.set({ value: 'Blocked', title: def.name, sub: p.reason === 'there is no room here' && api().soilAt(g.x, g.z) < 0.12 ? 'nothing would grow here' : p.reason || 'nothing would grow here', tone: 'bad' });
     const at = p.ok && !busy ? p.region : g;
     chip.place(at.x, groundY(at.x, at.z) + 7, at.z);

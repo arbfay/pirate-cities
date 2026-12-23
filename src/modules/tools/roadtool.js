@@ -19,6 +19,7 @@ const SNAP_SEG_R = 9;
 const ANGLE_SNAP = Math.PI / 4;
 const ANGLE_TOL = 4.0 * Math.PI / 180;
 const MAX_SLOPE = 0.25;   // sustained gradient over ~10 m; conformPath grades everything gentler
+const DRAG = 6;            // metres the pointer goes over the ground before a press counts as a drag
 const GHOST_LIFT = 0.22;   // float the ghost above kerbs and sidewalks of existing roads
 
 export function createRoadTool(env) {
@@ -31,6 +32,7 @@ export function createRoadTool(env) {
     lastBuiltEnd: null,
     flash: 0,
     staged: null,
+    drag: null,       // { of, from:{x,z}, laid } while the button is held
   };
 
   const roadsApi = () => (world.roads && world.roads.api) || null;
@@ -178,8 +180,9 @@ export function createRoadTool(env) {
     S.nodes.length = 0;
     S.cursor = null;
   }
-  function exit() { S.nodes.length = 0; S.cursor = null; }
+  function exit() { S.nodes.length = 0; S.cursor = null; S.drag = null; }
   function cancel() {
+    if (S.drag) { if (S.drag.laid) S.nodes.length = 0; S.drag = null; return true; }
     if (S.nodes.length) { S.nodes.pop(); return true; }
     return false;
   }
@@ -236,24 +239,40 @@ export function createRoadTool(env) {
     }
   }
 
-  /** A drag is two clicks: one where it starts, one where it is let go. */
-  function dragged() {
-    const { drag, endedDrag, alt } = env.input;
-    if (drag && drag.button === 0 && drag.active && !S.drag && !alt && !env.overUI && drag.startGroundValid) {
-      S.drag = drag;
-      const from = S.nodes[S.nodes.length - 1];
-      if (from && from.chained) S.nodes.length = 0;               // not carrying on from the last street after all
-      S.cursor = solveCursor(drag.startGround.x, drag.startGround.z, env.input.shift);
-      if (!S.nodes.length) S.nodes.push({ x: S.cursor.x, z: S.cursor.z, snap: S.cursor.snap });
-    } else if (S.drag && !drag) { S.dropped = S.drag === endedDrag && !env.overUI; S.drag = null; }
+  /**
+   * A drag is two clicks, one where it starts and one where it is let go. A click made with an unsteady hand is still a
+   * click, so nothing counts as a drag until it has gone DRAG metres over the ground. → true when the tool should click
+   */
+  function dragged(g) {
+    const { drag, endedDrag, alt } = env.input, ours = drag && drag.button === 0 && !alt ? drag : null;
+    if (ours && !S.drag && ours.active && !env.overUI && ours.startGroundValid) S.drag = { of: ours, from: { x: ours.startGround.x, z: ours.startGround.z }, laid: false };
+    const d = S.drag;
+    if (!d) return false;
+    const long = Math.hypot(g.x - d.from.x, g.z - d.from.z) > DRAG;
+    if (d.of === drag) {
+      const last = S.nodes[S.nodes.length - 1];
+      if (long && !d.laid && (!last || last.chained)) {   // not carrying on from the last street after all
+        const at = solveCursor(d.from.x, d.from.z, env.input.shift);
+        S.nodes = [{ x: at.x, z: at.z, snap: at.snap }];
+        d.laid = true;
+      }
+      return false;
+    }
+    S.drag = null;
+    if (d.of !== endedDrag || env.overUI) { if (d.laid) S.nodes.length = 0; return false; }     // let go over a panel
+    return true;
   }
 
   function update() {
     const g = env.ground();
-    if (!g) { S.cursor = null; return; }
-    dragged();
+    if (!g) {
+      S.cursor = null;
+      if (S.drag && S.drag.of !== env.input.drag) { if (S.drag.laid) S.nodes.length = 0; S.drag = null; }    // let go over the sky
+      return;
+    }
+    const held = S.drag && S.drag.laid, drop = dragged(g);
     S.cursor = solveCursor(g.x, g.z, env.input.shift);
-    if (S.dropped) { S.dropped = false; const n = S.nodes.length; click(); if (S.nodes.length === n && n === 1 && !S.nodes[0].chained) S.nodes.length = 0; }
+    if (drop) { const n = S.nodes.length; click(); if (held && n === 1 && S.nodes.length === 1 && !S.nodes[0].chained) S.nodes.length = 0; }    // refused: start afresh
     if (env.pressed('c')) S.curve = S.curve === 'bezier' ? 'straight' : 'bezier';
     if (env.click) click();
     if (env.rightClick) { if (S.nodes.length) { S.nodes.pop(); env.audio('click'); } }

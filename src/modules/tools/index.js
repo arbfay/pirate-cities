@@ -39,6 +39,14 @@ export const name = 'tools';
 const LIFT = 0.16;
 const KEY_TOOLS = { 1: { tool: 'road', options: { type: 'local', cost: roadBuildCost('local') } }, 2: { tool: 'zone', options: { type: 'cottage' } }, 3: { tool: 'farm', options: { type: 'crops' } }, 4: { tool: 'service', options: { type: 'well', cost: SERVICE_TYPES.well.cost } }, 5: { tool: 'park', options: { type: 'grove', cost: PARK_STYLES.grove.cost } }, 6: { tool: 'bulldoze', options: { refund: 0.5 } } };
 
+/** Cancel what a tool is in the middle of. A drag it called off is over, though the button is still down. → true if there was something */
+export function callOff(tool, input) {
+  const held = tool.state && tool.state.drag;
+  if (!tool.cancel || !tool.cancel()) return false;
+  if (held) input.drag = null;
+  return true;
+}
+
 let ctxRef = null;
 let group = null;
 let vec = null, fill = null;
@@ -146,8 +154,7 @@ export async function init(ctx) {
     if (e.key !== 'Escape' || e.repeat) return;
     // Only swallow Escape while a placement is actually in progress; deselect / panel closing
     // stays with the HUD so one Escape never does two things.
-    const t = active && active.name !== 'select' ? active : null;
-    if (t && typeof t.cancel === 'function' && t.cancel()) {
+    if (active && active.name !== 'select' && callOff(active, ctxRef.input)) {
       e.stopPropagation();
       e.preventDefault();
       env.audio('click');
@@ -384,7 +391,7 @@ export const api = {
   get active() { return ctxRef ? ctxRef.world.tool.active : null; },
   get options() { return ctxRef ? ctxRef.world.tool.options : null; },
   select: (tool, options = {}) => applyTool(tool, options),
-  cancel: () => (active && active.cancel ? active.cancel() : false),
+  cancel: () => (active ? callOff(active, ctxRef.input) : false),
   /** Undo the last thing built, painted or pulled down; first drops a street that is only half drawn. */
   undo: () => {
     if (!ctxRef || !ctxRef.world.history || ctxRef.input.drag) return null;

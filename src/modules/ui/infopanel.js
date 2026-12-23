@@ -324,7 +324,7 @@ export function createInfoPanel(hud) {
     if (v.kind === 'farm') {
       const f = v.entity, next = FARM_USES[otherCrop(f.use)], cost = world.farms.api.changeCost(f, next.id), sow = () => world.farms.api.sow(f.id, next.id);
       const b = h('button.fc-btn', { 'aria-label': `Change to ${next.name}`, onClick: () => { if (world.history) world.history.run(`${f.name}: ${next.name.toLowerCase()}`, sow); else sow(); refresh(); } }, svg(icon(next.icon)), next.name);
-      hud.tooltip.attach(b, () => ({ icon: next.icon, title: `Change to ${next.name}`, desc: `${next.description} The new crop takes five days to grow. ${cost ? `Costs ${fmtMoney(cost)}.` : 'Free.'}`, rows: farmRows(next.id, world.economy) }));
+      hud.tooltip.attach(b, () => ({ icon: next.icon, title: `Change to ${next.name}`, desc: `${next.description} The new crop takes five days to grow, longer if hands are short. ${cost ? `Costs ${fmtMoney(cost)}.` : 'Free.'}`, rows: farmRows(next.id, world.economy) }));
       foot.appendChild(h('div.fc-info-change', h('span', 'Change to'), b));
     }
     if (v.lot && otherUse(v.lot.type)) {

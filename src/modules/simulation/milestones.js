@@ -98,7 +98,7 @@ export class Milestones {
     check('hide', e.port?.theft > 300, 'info', 'Gold going missing', 'A treasure hide protects up to ƒ200,000 from theft. You can still spend the gold.');
     check('unemployment', pop >= 80 && e.unemployment > 0.15, 'warning', 'High unemployment', `${Math.round(e.unemployment * 100)} % of the workforce is out of work, pays little and starts to leave. Zone workshops, a market or the waterfront.`);
     // structural shortage: more jobs than a fully occupied housing stock could ever staff
-    check('jobs', pop >= 80 && e.jobs > 30 && e.unemployment < 0.05 && e.jobs > e.residentialCapacity * 0.62 * 1.25, 'info', 'Not enough hands', 'Workshops and warehouses stand half empty. Lodging houses bring workers quickest.');
+    check('jobs', pop >= 80 && e.jobs > 30 && e.unemployment < 0.05 && e.jobs > e.residentialCapacity * 0.62 * 1.25, 'info', 'Not enough hands', 'Workshops, warehouses and fields are short of people. Lodging houses bring workers quickest.');
     check('shops', pop >= 120 && e.needs.supplied < 0.4, 'info', 'Nothing in the shops', 'People walk miles for bread and candles. Zone shops and taverns to lift their mood.');
     check('cargo', e.uses.trade.jobs + e.uses.curing.jobs > 40 && e.needs.cargo < 0.4, 'info', 'Casks pile up', 'Trading houses and curing sheds earn half their worth until warehouses can ship their goods.');
     check('leaf', e.farms.leaf > 2 && e.farms.cured * e.needs.cargo < 0.4, 'info', 'Raw leaf sells cheap', 'Tobacco fetches a third of its price until curing sheds have dried it and warehouses ship it.');

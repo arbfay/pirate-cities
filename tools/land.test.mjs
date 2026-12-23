@@ -1,16 +1,19 @@
 // The land and what it is good for: woods, soil, places to land, and the fields drawn on it.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 import { Heightmap } from '../src/modules/terrain/Heightmap.js';
 import { makeGroundControl } from '../src/modules/terrain/GroundControl.js';
 import { makeLand, landOf, describeLanding, GOOD_SOIL } from '../src/modules/terrain/Land.js';
 import { plantField } from '../src/modules/farms/layout.js';
-import { FARM_USES, FARM_IDS, FARM_MIN, FARM_MAX, RAW_LEAF, WORN_YIELD, otherCrop } from '../src/shared/farmCatalog.js';
+import { FARM_USES, FARM_IDS, FARM_MIN, FARM_MAX, FARM_CHANGE, RAW_LEAF, WORN_YIELD, otherCrop } from '../src/shared/farmCatalog.js';
 import { ZONES, ZONE_IDS, SERVES, capacityOf } from '../src/shared/zoneCatalog.js';
 import { Economy, grainPrice, leafWorth } from '../src/modules/simulation/economy.js';
 import { CATEGORIES, INFO_VIEWS, farmRows } from '../src/modules/ui/catalog.js';
 import { hasThumb } from '../src/modules/ui/thumbs.js';
 import { ICONS } from '../src/modules/ui/icons.js';
+import { PropRenderer } from '../src/modules/props/PropRenderer.js';
+import { pitchCamp } from '../src/shared/camp.js';
 import { makeRng } from '../src/shared/random.js';
 import { town, CURVE } from './town.mjs';
 
@@ -20,7 +23,7 @@ const share = (land, fn, step = 32) => { let n = 0, k = 0; for (let z = -1000; z
 test('every map has real woods and some rich soil, and not everywhere', () => {
   for (const [seed, land] of lands) {
     const woods = share(land, (x, z) => land.woods(x, z) > 0.45), soil = share(land, (x, z) => land.soil(x, z) >= GOOD_SOIL), rock = share(land, (x, z) => land.stone(x, z) > 0.4);
-    assert.ok(woods > 0.2 && woods < 0.46, `seed ${seed}: ${Math.round(woods * 100)} % woods`);
+    assert.ok(woods > 0.25 && woods < 0.46, `seed ${seed}: ${Math.round(woods * 100)} % woods`);
     assert.ok(soil > 0.06 && soil < 0.3, `seed ${seed}: ${Math.round(soil * 100)} % rich soil`);
     assert.ok(rock > 0.04, `seed ${seed}: ${Math.round(rock * 100)} % rock`);
   }
@@ -62,7 +65,8 @@ test('there are several places to land, each dry, level, by the water and good f
       if (p.id === 'stone') assert.ok(p.survey.stone > 0.2);
       if (p.id === 'strand') assert.ok(p.survey.soil < 0.2 && p.survey.sea < 260);
       if (p.id === 'river') assert.ok(p.survey.sea > 700);
-      assert.equal(describeLanding(land, p.x, p.z).ok, true, 'the chart accepts its own flags');
+      // the chart accepts its own flags, and calls the ground at one by the name on it
+      for (const [dx, dz] of [[0, 0], [25, -20]]) { const d = describeLanding(land, p.x + dx, p.z + dz); if (dx) assert.ok(!d.ok || d.name === p.name); else assert.deepEqual([d.ok, d.name, d.says], [true, p.name, p.says]); }
     }
   }
   assert.equal(kinds.size, 5, 'every kind turns up somewhere');
@@ -170,11 +174,12 @@ test('a crop grows in about five days, tobacco wears the soil out and food crops
   assert.equal(idle.ripe + idle.worn, 0, 'without hands nothing happens');
 });
 
-test('changing the crop costs a new field less half the old one; more of the same crop next door joins', () => {
+test('changing the crop is cheap, but no way to get tobacco for less; more of the same crop next door joins', () => {
   const { farms, world } = farmland(), field = farms.create({ a: { x: -120, z: 12 }, b: { x: -60, z: 80 } }, 'crops', free), { crops, tobacco } = FARM_USES;
   assert.equal(otherCrop('crops'), 'tobacco');
   const before = world.economy.money, cost = farms.changeCost(field, 'tobacco');
-  assert.equal(cost, Math.round(field.area * (tobacco.cost - crops.cost * 0.5) / 10) * 10);
+  assert.equal(cost, Math.round(field.area * FARM_CHANGE / 10) * 10);
+  assert.ok(cost < 0.2 * field.area * tobacco.cost && crops.cost + FARM_CHANGE >= tobacco.cost - 1e-9);
   assert.ok(farms.sow(field.id, 'tobacco'));
   assert.equal(before - world.economy.money, cost);
   assert.equal(farms.sow(field.id, 'tobacco'), false);
@@ -188,6 +193,120 @@ test('changing the crop costs a new field less half the old one; more of the sam
   assert.ok(farms.remove(other.id, { refund: true }) && back === Math.round(other.area * crops.cost / 2));
   assert.equal(world.economy.money, paid + back);
   assert.equal(farms.at(20, 40), null);
+});
+
+test('worn soil stays worn when a field is pulled down and sown again, and rests with time', () => {
+  const { farms } = farmland(), at = (x) => ({ a: { x, z: 12 }, b: { x: x + 60, z: 80 } }), weeks = (n) => { for (let h = 0; h < 168 * n; h++) farms.hour(1); };
+  const old = farms.create(at(-120), 'tobacco', free);
+  weeks(14);
+  assert.equal(old.worn, 1);
+  farms.remove(old.id);
+  const plan = farms.survey(at(-120), 'tobacco', free);
+  assert.ok(plan.worn > 0.99 && Math.abs(plan.gives - farms.harvest('tobacco', plan.area, plan.soil, plan.worn)) < 1e-9, 'and the label says so before you pay');
+  assert.equal(farms.survey(at(-30), 'tobacco', free).worn, 0, 'the ground next to it is fresh');
+  const again = farms.create(at(-120), 'tobacco', free);
+  assert.ok(again.worn > 0.99);
+  farms.remove(again.id);
+  weeks(3);
+  assert.ok(Math.abs(farms.survey(at(-120), 'crops', free).worn - (1 + 3 * FARM_USES.crops.wear)) < 0.03, 'lying fallow rests it');
+  weeks(5);
+  assert.equal(farms.survey(at(-120), 'crops', free).worn, 0);
+  // fresh ground added to a worn field makes it less worn on average
+  const worn = farms.create(at(-120), 'tobacco', free), size = worn.area;
+  worn.worn = 0.8;
+  farms.create(at(-61), 'tobacco', free);
+  assert.ok(Math.abs(worn.worn - 0.8 * size / worn.area) < 1e-9);
+});
+
+test('resting the soil pays: two fields that swap crops earn more than two left alone', () => {
+  const FOOD = 2;                                                      // ƒ a week for the grain one person would eat instead
+  const year = (every) => {
+    const { farms, world } = farmland(), at = (x) => ({ a: { x, z: 12 }, b: { x: x + 90, z: 112 } }), two = [farms.create(at(-190), 'crops', free), farms.create(at(-90), 'tobacco', free)], before = world.economy.money;
+    let made = 0;
+    for (let h = 1; h <= 168 * 60; h++) {
+      farms.hour(1);
+      const { crops, tobacco } = farms.totals();
+      made += (crops.good * FARM_USES.crops.feeds * FOOD + tobacco.good * FARM_USES.tobacco.earns) / 168;
+      if (every && h % (168 * every) === 0) for (const f of two) farms.sow(f.id, otherCrop(f.use));
+    }
+    return made + world.economy.money - before;
+  };
+  const alone = year(0);
+  for (const weeks of [4, 6, 8, 11]) assert.ok(year(weeks) > alone * 1.1, `every ${weeks} weeks: ${Math.round(year(weeks))} against ${Math.round(alone)}`);
+});
+
+test('drawing right beside a field or a park extends it without losing any ground, whatever the gap', () => {
+  let joined = 0, apart = 0;
+  for (const kind of ['farms', 'parks']) for (const slant of [0, 0.35]) for (const gap of [-1, 0, 0.5, 1, 1.5, 2, 3, 5]) for (const [first, second] of [[50, 90], [90, 14]]) {
+    const t = town(), c = Math.cos(slant), s = Math.sin(slant), P = (u, v) => ({ x: u * c - v * s, z: u * s + v * c }), model = t[kind], type = kind === 'farms' ? 'crops' : 'grove', label = `${kind}, slant ${slant}, gap ${gap}`;
+    t.farms.plain = 0.8;
+    t.roads.build([P(-300, 0), P(300, 0)]);
+    const one = model.create({ a: P(-120, 12), b: P(-120 + first, 62) }, type, free), was = one.area, shape = { a: P(-120 + first + gap, 12), b: P(-120 + first + gap + second, 82) };
+    const plan = model.survey(shape, type), before = t.world.economy.money;
+    assert.ok(plan.ok, label);
+    model.create(shape, type);
+    const now = model.list.reduce((n, f) => n + f.area, 0);
+    assert.equal(now, was + plan.area, `${label}: what was there stays`);
+    assert.ok(plan.area > second * 70 * 0.9, label);
+    assert.equal(before - t.world.economy.money, plan.cost, label);
+    assert.equal(model.list.length, plan.joins ? 1 : 2, label);
+    if (plan.joins) joined++; else apart++;
+  }
+  assert.ok(joined >= 24 && apart >= 16, `${joined} joined, ${apart} apart`);
+  // with a wall between them they cannot be one, however close
+  const t = farmland(), { farms, world } = t, { N, half } = world.land, wall = [];
+  for (let z = 5; z < 120; z++) wall.push((z + half) * N + half - 60);
+  const one = farms.create({ a: { x: -120, z: 12 }, b: { x: -60, z: 80 } }, 'crops', free), was = one.area;
+  world.land.claim('wall', { kind: 'service', cells: wall, entity: { name: 'Wall' } });
+  const two = farms.create({ a: { x: -60, z: 12 }, b: { x: 0, z: 80 } }, 'crops', free);
+  assert.ok(two && two !== one && one.area === was && two.area > 3500);
+});
+
+test('the settlers’ camp can be seen from as far as the opening view, on any graphics setting', () => {
+  const t = farmland(), { parks } = t;
+  t.world.terrain.isWater = () => false;
+  assert.ok(pitchCamp(t.world, { x: -100, z: 60 }) >= 10);
+  assert.ok(parks.decor.every((d) => d.far >= 450));
+  // the renderer goes by it, and by the usual distance for everything else
+  const matrix = () => ({ instanceMatrix: { array: new Float32Array(16 * 40), count: 40 }, userData: {} }), camera = new THREE.PerspectiveCamera(50, 1, 1, 5000), kind = { items: [{ x: 0, y: 0, z: 0, yaw: 0, s: 1, far: 700 }, { x: 5, y: 0, z: 0, yaw: 0, s: 1 }], meshes: [matrix()], lodMeshes: [], maxDist: 90, lodDist: 50, radius: 3 };
+  const draw = (d) => {
+    camera.position.set(0, 0, d);
+    PropRenderer.prototype.pass.call({ frustum: new THREE.Frustum(), assets: { shared: { uNight: { value: 0 } }, kinds: new Map([['stall', kind]]) }, hist: new Float64Array(64), stats: {}, _finish: PropRenderer.prototype._finish }, camera);
+    return kind.meshes[0].count;
+  };
+  assert.deepEqual([60, 300, 650, 800].map(draw), [2, 1, 1, 0]);
+});
+
+test('a field that loses its last street says so, once', () => {
+  const t = farmland(), { farms, notes } = t, field = farms.create({ a: { x: -100, z: 12 }, b: { x: -20, z: 80 } }, 'crops', free), told = () => notes.filter((n) => /No way to/.test(n.title)).length;
+  assert.ok(field.reached && !farms.create({ a: { x: -100, z: 140 }, b: { x: -20, z: 200 } }, 'crops', free).reached);
+  assert.equal(told(), 0, 'one that never had a street is no news');
+  for (const id of [...t.world.roads.segments.keys()]) t.roads.remove(id);
+  farms.reshape(); farms.reshape();
+  assert.equal(field.reached, false);
+  assert.equal(told(), 1);
+  t.roads.build([{ x: -200, z: 0 }, { x: 260, z: 0 }]);
+  farms.reshape();
+  assert.ok(field.reached);
+  assert.equal(told(), 1);
+});
+
+test('a field as large as it gets does not keep the next one away', () => {
+  const t = town(), { farms } = t;
+  t.farms.plain = 0.8;
+  t.roads.build([{ x: -400, z: 0 }, { x: 400, z: 0 }]);
+  const strip = (x, w) => ({ a: { x, z: 12 }, b: { x: x + w, z: 132 } }), first = farms.create(strip(-380, 190), 'crops', free), second = farms.create(strip(-190, 120), 'crops', free);
+  assert.ok(first && second && first !== second, farms.lastError);
+  assert.equal(farms.create(strip(-70, 60), 'crops', free), second, 'and that one grows as usual');
+  // a drag across half the map is refused before anybody surveys it
+  for (const areas of [farms, t.parks]) { const s = areas.survey({ a: { x: -900, z: 20 }, b: { x: 900, z: 900 } }, areas === farms ? 'crops' : 'grove', free); assert.match(s.reason, /too large for one/); assert.equal(s.region.cells, undefined); }
+});
+
+test('decorations make way for a field, and none are stood in it', () => {
+  const t = farmland(), { farms, parks } = t, inside = parks.decorate('stall', -60, 40, free), outside = parks.decorate('palm', -160, 40, free);
+  farms.create({ a: { x: -100, z: 12 }, b: { x: -20, z: 80 } }, 'crops', free);
+  assert.deepEqual(parks.decor, [outside]);
+  assert.ok(inside && parks.canDecorate('palm', -60, 60).reason === 'a field grows here');
 });
 
 test('what stands in a field stands inside it, clear of the yard, and always comes out the same', () => {

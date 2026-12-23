@@ -188,7 +188,7 @@ async function boot() {
 function landingFor({ config, world, startChoice }) {
   if (startChoice && startChoice.landing) return startChoice.landing;
   const land = world.terrain.api && world.terrain.api.land, [x, z] = (config.get('land') || '').split(',').map(Number);
-  if (Number.isFinite(x) && Number.isFinite(z) && world.inBounds(x, z)) return { x, z, name: 'Landing' };
+  if (Number.isFinite(x) && Number.isFinite(z) && world.inBounds(x, z) && (!land || land.dry(x, z))) return { x, z, name: 'Landing' };
   const best = land && land.landings()[0];
   return best ? { x: best.x, z: best.z, name: best.name } : null;
 }
