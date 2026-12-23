@@ -44,10 +44,10 @@ const CSS = `
 `;
 
 const LAYERS = [
-  ['wind', 'Wind'], ['city', 'City hum'], ['traffic', 'Traffic'], ['zones', 'Zones'], ['water', 'Water'], ['rain', 'Rain'], ['birds', 'Birds'], ['crickets', 'Crickets'], ['events', 'Events'], ['ui', 'UI'], ['master', 'Master'],
+  ['wind', 'Wind'], ['city', 'Town'], ['traffic', 'Traffic'], ['zones', 'Zones'], ['water', 'Water'], ['rain', 'Rain'], ['birds', 'Birds'], ['crickets', 'Crickets'], ['events', 'Events'], ['ui', 'UI'], ['master', 'Master'],
 ];
-const ZONE_LABEL = { ind: 'industry', com: 'commerce', res: 'residential', office: 'office', construction: 'construction', park: 'park' };
-const EVENT_COLORS = { siren: '#ff5d5d', horn: '#ffb02e', bell: '#fff1b8', thunder: '#d8e6ff', carpass: '#8fe3ff' };
+const ZONE_LABEL = { ind: 'smithy', com: 'market', res: 'cottages', office: 'guild', construction: 'shipwrights', park: 'well' };
+const EVENT_COLORS = { cannon: '#ff7a4a', pipe: '#ffb02e', conch: '#7fd6c8', bell: '#fff1b8', thunder: '#d8e6ff', carpass: '#8fe3ff' };
 
 export class Overlay {
   constructor(uiRoot) {
@@ -169,7 +169,7 @@ export class Overlay {
     if (!html) html = '<div><span class="k" style="--c:#4a5a6a">no events yet</span><span class="d">—</span></div>';
     this.logEl.innerHTML = html;
     const c = info.counts || {};
-    this.countsEl.textContent = `${c.siren || 0} siren · ${c.horn || 0} horn · ${c.carpass || 0} pass · ${c.thunder || 0} thunder`;
+    this.countsEl.textContent = `${c.bell || 0} bell · ${c.cannon || 0} gun · ${c.pipe || 0} pipe · ${c.conch || 0} conch · ${c.thunder || 0} thunder`;
     const st = info.settings || {};
     this.footEl.textContent = `master ${Math.round((st.master ?? 0) * 100)}%${st.muted ? ' · muted' : ''} · ambience ${Math.round((st.ambience ?? 1) * 100)}% · sfx ${Math.round((st.sfx ?? 1) * 100)}% · ui ${Math.round((st.ui ?? 1) * 100)}%${info.sampleRate ? ` · ${(info.sampleRate / 1000).toFixed(1)} kHz` : ''}${info.note ? ' · ' + info.note : ''}`;
   }

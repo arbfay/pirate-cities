@@ -1,6 +1,6 @@
 # Pirate Cities harbour artwork
 
-The title screen uses [corsair-haven.webp](../public/assets/menu/corsair-haven.webp), an original illustration created with the built-in OpenAI image generator and encoded as WebP at quality 90. The compass [crest](../public/assets/menu/crest.svg) is an original SVG. The ships, buildings and waterfront are procedural Three.js geometry.
+The title screen uses [corsair-haven.webp](../public/assets/menu/corsair-haven.webp), an original illustration created with the built-in OpenAI image generator and encoded as WebP at quality 90. The compass [crest](../public/assets/menu/crest.svg) is an original SVG. Buildings, jetties, streets and dressing are procedural Three.js geometry over CC0 scanned textures. The ships use two CC0 scanned hulls from Poly Haven; their masts, yards, sails and shrouds are built in [rig.js](../src/demo/rig.js). See the [asset credits](../public/assets/CREDITS.md).
 
 The game bundles Latin subsets of Cinzel and Alegreya Sans through Fontsource. Their respective [Cinzel](../public/assets/menu/cinzel-OFL.txt) and [Alegreya Sans](../public/assets/menu/alegreya-sans-OFL.txt) license files ship with the game.
 

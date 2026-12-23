@@ -21,11 +21,12 @@ const LEAK_DB = -80;
  * @param {object} o
  *   seconds (4), sampleRate (48000), stepHz (30)
  *   state: partial mix-state override { hour, night, rain, wet, snowfall, snowCover, fog, wind, gust, temp, altitude, altN, population, vehicles, forest, water }
- *   events: [{ kind:'siren'|'horn'|'thunder'|'bell'|'carpass', at: seconds, x?, z?, variant?, near?, hour? }]
+ *   events: [{ kind:'cannon'|'pipe'|'conch'|'thunder'|'bell'|'carpass', at: seconds, x?, z?, variant?, near?, hour? }]
  *   ui: [{ name, at }]
  *   solo: group to keep — 'wind'|'city'|'traffic'|'zones'|'water'|'rain'|'birds'|'crickets'|null
  *   vehicles: number of virtual vehicles to simulate around the listener (default from state.vehicles)
  *   lots: simulated lot records [{ x, z, type, w, d, state? }] for zone emitters (default: world.zones.lots)
+ *   raw: return the rendered AudioBuffer instead of the statistics
  *   allowLeak: do not throw when isolation is broken (result still reports it)
  */
 export async function renderOffline(o = {}) {
@@ -48,7 +49,7 @@ export async function renderOffline(o = {}) {
   const wantedVehicles = o.vehicles ?? Math.round(Math.min(8, (o.state?.vehicles ?? 0) / 25));
   let simState = null;
   const mixer = new Mixer(ctx, buses, rng, {
-    pickPosition: (kind) => ({ x: (kind === 'horn' ? 90 : 220) * (rng() < 0.5 ? -1 : 1), y: 0, z: 120 }),
+    pickPosition: (kind) => ({ x: (kind === 'pipe' ? 90 : 220) * (rng() < 0.5 ? -1 : 1), y: 0, z: 120 }),
     listener: () => listener,
     target: () => target,
     groundHeight: () => 0,
@@ -80,8 +81,7 @@ export async function renderOffline(o = {}) {
       try {
         while (events.length && events[0].at <= t) {
           const e = events.shift();
-          if (e.kind === 'siren') mixer.oneShots.siren(e.x != null ? { x: e.x, y: 0, z: e.z } : null, e.variant || null);
-          else if (e.kind === 'horn') mixer.oneShots.horn(e.x != null ? { x: e.x, y: 0, z: e.z } : null);
+          if (['cannon', 'pipe', 'conch'].includes(e.kind)) mixer.oneShots[e.kind](e.x != null ? { x: e.x, y: 0, z: e.z } : null, e.variant || null);
           else if (e.kind === 'thunder') mixer.oneShots.thunder(state, e.near ?? null);
           else if (e.kind === 'bell') mixer.oneShots.bell(e.hour ?? 12);
           else if (e.kind === 'carpass') mixer.oneShots.carPass(state, e.variant || null);
@@ -94,6 +94,7 @@ export async function renderOffline(o = {}) {
     });
   }
   const buffer = await ctx.startRendering();
+  if (o.raw) return buffer;                                   // the samples themselves, for listening or a spectrogram
   const meterMax = mixer.meterMax();
   const meterMaxDb = {};
   for (const k in meterMax) meterMaxDb[k] = meterMax[k] > 1e-9 ? +(20 * Math.log10(meterMax[k])).toFixed(1) : -120;

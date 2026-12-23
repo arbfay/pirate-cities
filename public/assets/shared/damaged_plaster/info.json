@@ -1,0 +1,17 @@
+{
+  "id": "damaged_plaster",
+  "name": "Damaged Plaster",
+  "type": "textures",
+  "authors": {
+    "Amal Kumar": "All"
+  },
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/damaged_plaster",
+  "res": "1k",
+  "fmt": "jpg",
+  "maps": {
+    "color": "albedo (sRGB)",
+    "normal": "OpenGL normal",
+    "arm": "R=ao G=roughness B=metalness, 512 px"
+  }
+}

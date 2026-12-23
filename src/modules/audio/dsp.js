@@ -1,8 +1,8 @@
 /**
  * Tiny sample-by-sample DSP helpers used to BAKE textures into AudioBuffers at init
- * (wind, city wash, crowd babble, machinery, HVAC, hammer/drill grains, impulse responses).
+ * (wind, surf, rigging, crowd babble, smithy, tavern tunes, hammer and saw grains, impulse responses).
  * Baking once and looping a buffer is far cheaper than dozens of live biquads and lets the
- * textures have real temporal structure (grains, pass-bys, syllables) instead of steady hiss.
+ * textures have real temporal structure (grains,  syllables) instead of steady hiss.
  */
 
 /** RBJ biquad (Audio EQ Cookbook). */

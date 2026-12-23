@@ -10,7 +10,7 @@ import { footprintOf } from './picking.js';
 import { roadBuildCost } from '../../shared/roadPrices.js';
 
 const ROAD_LIFT = 0.22;  // road surfaces (kerb + sidewalk) sit above the conformed terrain
-const ROAD_LABEL = { local: 'Cobbled street', avenue: 'Market road', path: 'Pedestrian path' };
+const ROAD_LABEL = { local: 'Muddy lane', avenue: 'Cobbled market street', path: 'Boardwalk' };
 const ZONE_LABEL = {
   'res-low': 'Low density residential', 'res-high': 'High density residential',
   'com-low': 'Low density commercial', 'com-high': 'High density commercial',

@@ -1,0 +1,17 @@
+{
+  "id": "roof_slates_02",
+  "name": "Roof Slates 02",
+  "type": "textures",
+  "authors": {
+    "Rob Tuytel": "All"
+  },
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/roof_slates_02",
+  "res": "1k",
+  "fmt": "jpg",
+  "maps": {
+    "color": "albedo (sRGB)",
+    "normal": "OpenGL normal",
+    "arm": "R=ao G=roughness B=metalness, 512 px"
+  }
+}

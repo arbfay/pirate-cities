@@ -1,6 +1,6 @@
 # Pirate Cities
 
-Build a Mediterranean port in 1680. Lay cobbled streets, make room for homes and workshops, and decide how much of the treasury to spend on the next neighbourhood. Horses, coaches and chariots follow the roads you build.
+Build a Mediterranean port in 1680. Lay muddy lanes and cobbled market streets, make room for homes and workshops, and decide how much of the treasury to spend on the next neighbourhood. Riders, coaches and cargo carts follow the roads you build.
 
 ![The demo port seen from the water in Pirate Cities](assets/pirate-harbour.jpg)
 

@@ -1,0 +1,17 @@
+{
+  "id": "roof_09",
+  "name": "Roof 09",
+  "type": "textures",
+  "authors": {
+    "Rob Tuytel": "All"
+  },
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/roof_09",
+  "res": "1k",
+  "fmt": "jpg",
+  "maps": {
+    "color": "albedo (sRGB)",
+    "normal": "OpenGL normal",
+    "arm": "R=ao G=roughness B=metalness, 512 px"
+  }
+}

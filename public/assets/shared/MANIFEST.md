@@ -47,6 +47,16 @@ Two file-naming families exist (legacy sets from earlier modules were kept as-is
 | `wood_planks/` | ambientCG Planks021 | color.jpg | normal.jpg | roughness.jpg | ao.jpg | displacement.jpg | | decks, piers, fences, benches, construction sites |
 | `Bark012/` | ambientCG Bark012 | color.jpg | normal.jpg | roughness.jpg | ao.jpg | – | | tree trunks (procedural trees) |
 | `Bark014/` | ambientCG Bark014 | color.jpg | normal.jpg | roughness.jpg | ao.jpg | – | | tree trunks — fir/pine bark |
+| `weathered_brown_planks/` | Poly Haven weathered_brown_planks | color.jpg | normal.jpg | arm.jpg (G) | arm.jpg (R) | – | | port — plank walls, hoardings |
+| `damaged_plaster/` | Poly Haven damaged_plaster | color.jpg | normal.jpg | arm.jpg (G) | arm.jpg (R) | – | | port — limewashed upper storeys |
+| `coral_stone_wall/` | Poly Haven coral_stone_wall | color.jpg | normal.jpg | arm.jpg (G) | arm.jpg (R) | – | | port — ground floors, chimneys, forts |
+| `reed_roof_03/` | Poly Haven reed_roof_03 | color.jpg | normal.jpg | arm.jpg (G) | arm.jpg (R) | – | | port — thatch (one tile covers one slope) |
+| `roof_slates_02/` | Poly Haven roof_slates_02 | color.jpg | normal.jpg | arm.jpg (G) | arm.jpg (R) | – | | port — shake roofs and lean-tos |
+| `roof_09/` | Poly Haven roof_09 | color.jpg | normal.jpg | arm.jpg (G) | arm.jpg (R) | – | | port — old clay-tile roofs |
+| `brown_mud_dry/` | Poly Haven brown_mud_dry | color.jpg | normal.jpg | arm.jpg (G) | arm.jpg (R) | – | | port — lanes, yards, verges |
+| `cobblestone_floor_04/` | Poly Haven cobblestone_floor_04 | color.jpg | normal.jpg | arm.jpg (G) | arm.jpg (R) | – | | port — market streets and squares |
+| `cobblestone_large_01/` | Poly Haven cobblestone_large_01 | color.jpg | normal.jpg | arm.jpg (G) | arm.jpg (R) | – | | port — yards and service courts |
+| `old_planks_02/` | Poly Haven old_planks_02 | color.jpg | normal.jpg | arm.jpg (G) | arm.jpg (R) | – | | port — boardwalks, jetties, loose timber (grain runs along V) |
 
 Gravel: `public/assets/simulation/tex/Gravel022/` (ambientCG Gravel022, owned by the simulation module — read-only for others; Color/NormalGL/Roughness.jpg). Additional bricks/facade there: `Bricks051`, `Facade006`.
 
@@ -73,6 +83,22 @@ Gravel: `public/assets/simulation/tex/Gravel022/` (ambientCG Gravel022, owned by
 | `potted_plant_01` | 7 MB | potted plant (storefronts, balconies) |
 | `wild_rooibos_bush` | 3 MB | shrub/bush (parks, gardens, medians) |
 | `covered_car` | 3 MB | tarp-covered parked car (parking lots, driveways) |
+
+Port models — `models/<id>/<id>.glb`. Reduced from the Poly Haven originals (fewer triangles, smaller textures, quantised
+attributes): read them through `src/shared/bakeModel.js`, which widens the attributes and merges the primitives.
+
+| Id | Size | Use |
+|---|---|---|
+| `dutch_ship_large_01` | 1.3 MB | galleon and brigantine hull (17k tris; hull only, masts and sails come from `src/demo/rig.js`) |
+| `ship_pinnace` | 1.6 MB | sloop, lugger and hulk hull (22k tris; hull only) |
+| `cannon_01` | 232 KB | guns on the quays, batteries and the fort |
+| `treasure_chest` | 276 KB | chests by the treasury, hide and jetties |
+| `wine_barrel_01` | 216 KB | casks |
+| `wooden_crate_01` | 156 KB | cargo crate |
+| `wooden_crate_02` | 168 KB | cargo crate, second shape |
+| `wooden_lantern_01` | 524 KB | lanterns on posts, stalls and doorways |
+| `wicker_basket_02` | 96 KB | market and fish baskets |
+| `wooden_bucket_02` | 100 KB | buckets by wells and doorsteps |
 
 Not available as CC0 on Poly Haven at a usable size: traffic cones (none), trees (`fir_tree_01`, `pine_tree_01`, `jacaranda_tree`, `island_tree_01`, `tree_small_02` are 64–914 MB even at 1k → skipped; build trees procedurally with `Bark012/Bark014`). Vehicles: Kenney Car Kit GLBs live in `public/assets/simulation/models/` (CC0).
 

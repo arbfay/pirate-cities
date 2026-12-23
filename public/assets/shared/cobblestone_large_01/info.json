@@ -1,0 +1,18 @@
+{
+  "id": "cobblestone_large_01",
+  "name": "Cobblestone Large 01",
+  "type": "textures",
+  "authors": {
+    "Rob Tuytel": "All"
+  },
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/cobblestone_large_01",
+  "res": "1k",
+  "fmt": "jpg",
+  "maps": {
+    "color": "albedo (sRGB)",
+    "normal": "OpenGL normal",
+    "arm": "R=ao G=roughness B=metalness, 512 px"
+  },
+  "note": "colour map evened out at low frequency so the repeat does not show over a whole street"
+}

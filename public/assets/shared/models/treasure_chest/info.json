@@ -1,0 +1,11 @@
+{
+  "id": "treasure_chest",
+  "name": "Treasure Chest",
+  "type": "models",
+  "authors": {
+    "Rico Cilliers": "All"
+  },
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/treasure_chest",
+  "note": "decimated 103330 -> 2785 triangles for real-time use"
+}

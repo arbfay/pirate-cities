@@ -74,11 +74,17 @@ float pedAngle(float limb, vec3 w) {
   float amp = (limb < 2.5) ? 0.46 : 0.66;
   return sin(w.x) * w.y * amp * sgn;
 }
-/* 1 when this instance wears the accessory on that limb code, 0 to collapse it away. */
+/* 1 when this instance wears the clothes on that limb code (see PedestrianModel), 0 to collapse them. */
 float pedWears(float limb, float seed) {
   if (limb < 4.5) return 1.0;
-  if (limb < 5.5) return step(0.62, fract(seed * 7.131 + 0.17));   // shoulder bag, ~38%
-  return step(0.78, fract(seed * 3.907 + 0.51));                    // cap, ~22%
+  float hat = fract(seed * 3.907 + 0.51), dress = fract(seed * 5.713 + 0.29);
+  float woman = step(dress, 0.30);
+  if (limb < 5.5) return step(hat, 0.36) * (1.0 - woman);                               // tricorn
+  if (limb < 6.5) return step(0.36, hat) * step(hat, 0.68);                             // kerchief
+  if (limb < 7.5) return step(0.68, hat) * step(hat, 0.84);                             // straw hat
+  if (limb < 8.5) return step(0.30, dress) * step(dress, 0.68);                         // frock coat
+  if (limb < 9.5) return woman;                                                         // petticoat
+  return step(0.78, fract(seed * 7.131 + 0.17));                                        // sack on the shoulder
 }
 vec3 pedSwing(vec3 p, vec3 pivot, float a) {
   vec3 q = p - pivot;
@@ -93,7 +99,7 @@ export function createPedestrianMaterial(engine) {
     color: 0xffffff, vertexColors: true, metalness: 0.0, roughness: 0.8, dithering: true,
   });
   mat.name = 'traffic/pedestrian';
-  mat.customProgramCacheKey = () => 'traffic-ped-v6';
+  mat.customProgramCacheKey = () => 'traffic-ped-port1';
   mat.onBeforeCompile = (shader) => {
     patchSurface(shader, true);
     shader.vertexShader = shader.vertexShader
@@ -121,7 +127,7 @@ export function createPedestrianMaterial(engine) {
 /** Depth material matching the pedestrian walk cycle so shadows animate with the body. */
 export function createPedestrianDepthMaterial() {
   const mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-  mat.customProgramCacheKey = () => 'traffic-ped-depth-v2';
+  mat.customProgramCacheKey = () => 'traffic-ped-depth-port1';
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + PED_DECL)

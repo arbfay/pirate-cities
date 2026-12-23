@@ -6,7 +6,8 @@ import { portArchitecture } from '../src/modules/buildings/port.js';
 import { constructionDetail, constructionMass } from '../src/modules/buildings/generators.js';
 
 const capacities = ({ residents, jobs, floors }) => ({ residents, jobs, floors });
-const portMaterials = new Set(['concrete', 'plaster_rough', 'terracotta', 'wood', 'fabric']);
+const portMaterials = new Set(['planks', 'limewash', 'stone', 'thatch', 'shakes', 'terracotta', 'timber', 'fabric', 'barrel', 'iron', 'lamp', 'sign', 'net']);
+const roofs = new Set(['thatch', 'shakes', 'terracotta']);
 for (const type of ['res-low', 'res-high', 'com-low', 'com-high', 'ind', 'office']) {
   test(`${type} keeps the original seeded capacities and uses port materials`, () => {
     for (const seed of [17, 1337, 831337]) {
@@ -24,7 +25,8 @@ for (const type of ['res-low', 'res-high', 'com-low', 'com-high', 'ind', 'office
         assert.equal(port.residents, prev.residents);
         assert.equal(port.jobs, prev.jobs);
         assert.ok(port.height > 0 && port.floors > 0);
-        assert.ok(port.mass.some(p => p.mat === 'terracotta'));
+        assert.ok(port.mass.some(p => roofs.has(p.mat) || p.geo === 'hull'));      // an upturned boat counts
+        for (const s of port.stacks) assert.ok([s.x, s.y, s.z].every(Number.isFinite) && s.y > 0 && s.y <= port.height + 0.01);
         for (const p of [...port.mass, ...port.detail, ...constructionMass(port, 0.5), ...constructionDetail(b, port, 0.5, makeRng(seed))]) {
           assert.ok(portMaterials.has(p.mat), p.mat);
           assert.ok([p.x, p.y, p.z, p.w, p.h, p.d].every(Number.isFinite));

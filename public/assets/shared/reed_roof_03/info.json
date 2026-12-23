@@ -1,0 +1,17 @@
+{
+  "id": "reed_roof_03",
+  "name": "Reed Roof 03",
+  "type": "textures",
+  "authors": {
+    "Rob Tuytel": "All"
+  },
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/reed_roof_03",
+  "res": "1k",
+  "fmt": "jpg",
+  "maps": {
+    "color": "albedo (sRGB)",
+    "normal": "OpenGL normal",
+    "arm": "R=ao G=roughness B=metalness, 512 px"
+  }
+}

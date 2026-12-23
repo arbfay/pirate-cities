@@ -387,7 +387,7 @@ export function createRoadTool(env) {
     }
   }
   const fmt = (n) => Math.round(n).toLocaleString('en-US');
-  const label = (t) => ({ local: 'Cobbled street', avenue: 'Market road', path: 'Pedestrian path' })[t] || t;
+  const label = (t) => ({ local: 'Muddy lane', avenue: 'Cobbled market street', path: 'Boardwalk' })[t] || t;
 
   function stage(spec) {
     if (!spec) { S.staged = null; return; }

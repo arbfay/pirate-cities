@@ -3,8 +3,8 @@ import { LOCAL_IDS, SERVICE_TYPES } from '../../shared/portServices.js';
  * Illustrative 88×50 SVG thumbnails for the build catalogue (Cities: Skylines II style asset previews).
  *
  * Every tray card, selection-panel header and info-view legend shows one of these little dioramas instead of a
- * glyph: roads are drawn in perspective with their real lane layout, buildings as oblique blocks with lit
- * windows and roofs, service buildings with their signature silhouette (well, bell tower, striped awning…),
+ * glyph: lanes and market streets in perspective, crooked timber-framed houses under thatch and shakes,
+ * service buildings with their signature silhouette (well-head, bell tower, watch-house hoarding…),
  * info views as a miniature map overlay. Colours are fixed (they are pictures, not tinted glyphs); a few
  * shared gradients live in one hidden <defs> block that `ensureThumbDefs(root)` injects once.
  */
@@ -32,34 +32,8 @@ const GROUND = rect(0, HZ, W, H - HZ, 'url(#fct-grass)') + rect(0, HZ, W, 3, '#f
 const backdrop = (ground = GROUND) => SKY + ground;
 const cloud = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})" fill="#fff" fill-opacity=".75"><circle r="3.2"/><circle cx="3.6" cy=".8" r="2.4"/><circle cx="-3.4" cy="1" r="2.2"/><rect x="-5" y=".8" width="10" height="2.4" rx="1.2"/></g>`;
 
-/** Oblique block: front face + lighter top + darker side. (x,y) = bottom-left of the front face. */
-function block(x, y, w, h, d, c) {
-  const dx = d * 0.72, dy = d * 0.42;
-  return path(`M${x} ${y - h}h${w}v${h}h${-w}z`, c) +
-    path(`M${x} ${y - h}l${dx} ${-dy}h${w}l${-dx} ${dy}z`, lt(c, 0.38)) +
-    path(`M${x + w} ${y - h}l${dx} ${-dy}v${h}l${-dx} ${dy}z`, dk(c, 0.32));
-}
-/** Window grid on a front face. */
-function windows(x, y, w, h, cols, rows, { c = '#0f1a26', lit = 0, litC = '#ffd66b', pad = 1.4, gx = 1.1, gy = 1.3 } = {}) {
-  const cw = (w - pad * 2 - gx * (cols - 1)) / cols, ch = (h - pad * 2 - gy * (rows - 1)) / rows;
-  let s = '', i = 0;
-  for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++, i++) {
-    const on = lit && ((i * 7 + r * 3) % 10) < lit * 10;
-    s += rect(x + pad + k * (cw + gx), y - h + pad + r * (ch + gy), cw, ch, on ? litC : c, on ? 0.95 : 0.78, 0.2);
-  }
-  return s;
-}
-/** Pitched-roof house. */
-function house(x, y, w, h, d, wall, roof) {
-  const dx = d * 0.72, dy = d * 0.42, rh = h * 0.55;
-  return block(x, y, w, h, d, wall) +
-    path(`M${x - 1} ${y - h}L${x + w / 2} ${y - h - rh}L${x + w + 1} ${y - h}z`, dk(roof, 0.12)) + // gable
-    path(`M${x + w / 2} ${y - h - rh}l${dx} ${-dy}L${x + w + 1 + dx} ${y - h - dy}L${x + w + 1} ${y - h}z`, roof) + // roof slope
-    rect(x + w * 0.42, y - h * 0.62, w * 0.18, h * 0.62, dk(wall, 0.55), 1, 0.3) + // door
-    windows(x, y, w * 0.36, h, 1, 1, { pad: 1.2 }) + windows(x + w * 0.62, y, w * 0.36, h, 1, 1, { pad: 1.2 });
-}
-const tree = (x, y, s = 1, c = '#3f8f3a') => `<g transform="translate(${x} ${y}) scale(${s})">` + shadow(0, 0.4, 2.6, 0.9) + rect(-0.6, -3.2, 1.2, 3.4, '#6b4a33') + circle(0, -5.2, 3.1, dk(c, 0.15)) + circle(-0.9, -6, 2.3, lt(c, 0.12)) + '</g>';
-const lamp = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})">` + rect(-0.35, -9, 0.7, 9, '#7d8791') + rect(-1.6, -9.8, 3.2, 1.3, '#dfe6ec', 1, 0.5) + circle(0, -9.2, 1.7, '#ffe9a8', 0.35) + '</g>';
+const palm = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})">` + shadow(0, 0.4, 2.4, 0.8) + line('M0 0Q.6 -5 1.8 -9.4', '#7a6146', 1.1) +
+  [[-6, 2.6], [-5.4, -1.4], [-1.6, -4], [3.4, -3.6], [6, -0.8], [5, 3]].map(([dx, dy], i) => path(`M1.8 -9.6q${dx * 0.45} ${dy - 2.6} ${dx} ${dy}q${-dx * 0.36} ${-dy * 0.2 - 1.2} ${-dx} ${-dy}z`, i % 2 ? '#4f8a3c' : '#39702f')).join('') + '</g>';
 const smoke = (x, y) => circle(x, y, 2.2, '#d9dde2', 0.55) + circle(x + 2.4, y - 2.2, 2.7, '#e6e9ee', 0.5) + circle(x + 5.6, y - 4.6, 3.1, '#eef0f3', 0.42);
 
 // ---------- roads in perspective ----------
@@ -67,93 +41,97 @@ const X = (t, u, x0 = 2, w0 = 84, x1 = 35, w1 = 18) => (x0 + w0 * u) * (1 - t) +
 const Y0 = H, Y1 = HZ + 1;
 const strip = (u0, u1, f, o = 1) => path(`M${X(0, u0)} ${Y0}L${X(0, u1)} ${Y0}L${X(1, u1)} ${Y1}L${X(1, u0)} ${Y1}z`, f, o);
 const mark = (u, dash = '4 3.2', w = 1.1, c = '#f4f7fa', o = 0.95) => line(`M${X(0, u)} ${Y0}L${X(1, u)} ${Y1}`, c, w, o, dash);
-const roadside = (side, items) => items.map(([t, s]) => { const u = side < 0 ? -0.06 : 1.06; return [X(t, u), Y0 - (Y0 - Y1) * t, s]; });
-const trees = (side, list, c) => roadside(side, list).map(([x, y, s]) => tree(x, y, s, c)).join('');
-function stoneRoad(edge) {
-  let s = backdrop() + cloud(20, 8, 0.7) + strip(-0.2, 1.2, '#bb935b') +
-    strip(0, 1, '#ead4ad') + strip(edge, 1-edge, '#ae835b');
-  for (let i = 0; i < 9; i++) {
-    const t = 1 - (1 - i / 9) ** 2, y = Y0 - (Y0 - Y1) * t;
-    s += line('M' + X(t, edge) + ' ' + y + 'H' + X(t, 1-edge), '#775234', 0.65);
+/** Boards laid across the walk between u0 and u1. */
+const boards = (u0, u1, n = 12) => strip(u0, u1, '#a98a66') + Array.from({ length: n }, (_, i) => {
+  const t = 1 - (1 - i / n) ** 2, y = Y0 - (Y0 - Y1) * t;
+  return line(`M${X(t, u0)} ${y}L${X(t, u1)} ${y}`, '#5d452d', 0.9 - t * 0.6, 0.75);
+}).join('');
+function laneRoad() {
+  const ruts = [0.36, 0.42, 0.58, 0.64].map((u) => mark(u, '', 1.3, '#4a3621', 0.55)).join('');
+  return backdrop() + cloud(20, 8, 0.7) + strip(-0.2, 1.2, '#6f7a3c') + strip(0.2, 0.8, '#8a6a45') + ruts +
+    ellipse(36, 45, 6, 1.5, '#5f7f92', 0.75) + ellipse(52, 37, 3.6, 0.9, '#5f7f92', 0.7) + boards(0.02, 0.2) + boards(0.8, 0.98) + palm(8, 34, 1.15) + palm(80, 36, 1.3);
+}
+function cobbledRoad() {
+  let s = backdrop() + cloud(20, 8, 0.7) + strip(-0.2, 1.2, '#7d6a48') + strip(0.1, 0.9, '#a39680');
+  for (let i = 0; i < 12; i++) {
+    const t = 1 - (1 - i / 12) ** 2, y = Y0 - (Y0 - Y1) * t, d = 3.4 * (1 - t) + 0.8;
+    s += line(`M${X(t, 0.1)} ${y}H${X(t, 0.9)}`, '#6b5f4d', 0.8 - 0.5 * t, 0.8, `${d} ${d * 0.28}`);
   }
-  return s + strip(edge,edge+0.024,'#ffedc1') + strip(1-edge-0.024,1-edge,'#ffedc1');
+  const stall = (x, y, k, c) => rect(x, y - 7 * k, 0.8 * k, 7 * k, '#5a4029') + rect(x + 9 * k, y - 7 * k, 0.8 * k, 7 * k, '#5a4029') + rect(x + 0.6 * k, y - 3.4 * k, 8.8 * k, 2 * k, '#7b5936') + path(`M${x - k} ${y - 6 * k}l${1.6 * k} ${-2.6 * k}h${9 * k}l${1.4 * k} ${2.6 * k}z`, c);
+  return s + boards(-0.02, 0.1) + boards(0.9, 1.02) + stall(3, 40, 1.25, '#8c3226') + stall(72, 38, 1.15, '#c39a55');
 }
 
-function harbourRow(heights, type) {
-  const width = 60 / heights.length;
-  let scene = backdrop() + cloud(20, 8, 0.7) + rect(0, 36, W, 14, '#d8ba87');
-  for (const [i, h] of heights.entries()) {
-    const x = 10 + i * (width + 2), y = 44 - h;
-    const wall = ['#ebc690', '#f6e4bf', '#e69b70'][i];
-    scene += block(x, 44, width, h, 7, wall) + windows(x, 44, width, h, 4, Math.round(h / 6), { c: '#274844', gx: 2, gy: 2 })
-      + path(`M${x - 1} ${y}l5 -6h${width - 7}l4 6z`, '#b14927');
-    if (type === 'market') scene += Array.from({ length: 7 }, (_, j) =>
-      rect(x + j * width / 7, 36, width / 7, 5, j % 2 ? '#fff1ca' : '#ae352a')).join('');
-    if (type === 'workshop') scene += rect(x + 4, y - 10, 4, 10, '#99442a') + smoke(x + 6, y - 12);
-    if (type === 'guild' && i === 1) scene += block(x + 7, y, 11, 12, 4, wall) +
-      rect(x + 10, y - 10, 5, 6, '#43312d') + path(`M${x + 5} ${y - 12}l8 -6 8 6z`, '#aa4326');
+const TIMBER = '#3f2c1d', THATCH = '#8d7a4a', SHAKE = '#74695a', TILE = '#8f4b30';
+/** Crooked timber-framed house, gable to the street. `lean` pushes the ridge off centre. */
+function cottage(x, y, w, h, wall, roof, { lean = 0, storeys = 1, sign = false } = {}) {
+  const jut = storeys > 1 ? 1.2 : 0, rh = w * 0.62, ex = x - jut, ew = w + jut * 2, e = y - h, rx = x + w / 2 + lean, dx = 7;
+  const mid = y - h / storeys;
+  let s = shadow(x + w / 2 + 3, y, w * 0.8, 1.6) + path(`M${x} ${y}V${mid}H${x + w}V${y}z`, storeys > 1 ? '#9b8c74' : wall);
+  if (storeys > 1) s += path(`M${ex} ${mid}V${e}H${ex + ew}V${mid}z`, wall) + rect(ex, mid - 0.5, ew, 1, TIMBER);
+  s += path(`M${ex + ew} ${e}l${dx} -2V${y - 2.6}l${-dx} 2.6z`, dk(wall, 0.35)) + path(`M${ex} ${e}L${rx} ${e - rh}L${ex + ew} ${e}z`, dk(wall, 0.06));
+  s += path(`M${rx - 0.6} ${e - rh - 1}l${dx} -1.6L${ex + ew + dx + 1} ${e - 1}L${ex + ew + 1.2} ${e + 1}z`, roof) + path(`M${ex - 1.4} ${e + 1}L${rx} ${e - rh - 1.2}L${ex + ew + 1.4} ${e + 1}l-1.6 0L${rx} ${e - rh + 1}L${ex + 0.4} ${e + 1}z`, dk(roof, 0.25));
+  const foot = storeys > 1 ? mid : y;
+  const frame = [`M${ex + 0.5} ${foot}V${e}H${ex + ew - 0.5}V${foot}`, ...(storeys > 1 ? [`M${ex + 0.8} ${foot - 0.6}l${ew * 0.24} ${-(h / storeys) + 1}`, `M${ex + ew - 0.8} ${foot - 0.6}l${-ew * 0.24} ${-(h / storeys) + 1}`] : [])];
+  s += frame.map((d) => line(d, TIMBER, 0.8, 0.9)).join('');
+  for (let k = 0; k < storeys; k++) {
+    const wy = y - (h / storeys) * (k + 0.72);
+    for (const u of [0.22, 0.62]) if (k || u < 0.5 || w > 14) s += rect(x + w * u, wy, w * 0.16, h / storeys * 0.34, '#1c1c18', 1, 0.2) + line(`M${x + w * (u + 0.08)} ${wy}v${h / storeys * 0.34}`, '#c9a75a', 0.4, 0.8);
   }
-  return scene + tree(6, 46, 1.35, '#266044') + tree(81, 46, 1.1, '#266044');
+  s += rect(x + w * 0.43, y - Math.min(6, h / storeys * 0.66), w * 0.17, Math.min(6, h / storeys * 0.66), '#2f2117', 1, 0.3);
+  if (sign) s += line(`M${ex + ew * 0.86} ${mid + 1}h3.4`, '#1d1712', 0.7) + rect(ex + ew * 0.86 + 1.2, mid + 1.6, 3.2, 3, '#23303c', 1, 0.4) + circle(ex + ew * 0.86 + 2.8, mid + 3.1, 0.8, '#d8ceb2');
+  return s;
 }
+const barrel = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})">` + path('M-1.7 0q-.8 -2.2 0 -4.4h3.4q.8 2.2 0 4.4z', '#7b522f') + rect(-2, -3.5, 4, 0.6, '#2b211a') + rect(-2, -1.5, 4, 0.6, '#2b211a') + '</g>';
+const roger = (x, y, h = 12, s = 1) => line(`M${x} ${y}v${-h}`, '#4a3524', 1.1) + path(`M${x + 0.5} ${y - h + 0.6}q3 -1.6 5.4 0t${4.6 * s} 0v${5.4 * s}q-2.6 1.4 -4.6 0t-5.4 0z`, '#17140f') + circle(x + 5 * s, y - h + 2.7 * s, 1.35 * s, '#d8ceb2') + line(`M${x + 3 * s} ${y - h + 5.1 * s}l4 -1.4M${x + 3 * s} ${y - h + 3.7 * s}l4 1.4`, '#d8ceb2', 0.55);
+
+/** Cards for the six kinds of plot: ground, the row itself, and what is left standing in front of it. */
+function row(list, front = '') {
+  return backdrop() + cloud(20, 8, 0.7) + cloud(70, 11, 0.6) + rect(0, 37, W, 13, '#9a7a50') + rect(0, 37, W, 1.4, '#6f7a3c') + palm(5, 42, 1.25) + palm(83, 41, 1.05) + list.map((a) => cottage(...a)).join('') + front;
+}
+const awning = (x, y, w, c) => Array.from({ length: 6 }, (_, j) => path(`M${x + j * w / 6} ${y}h${w / 6}l1 3.6h${-w / 6}z`, j % 2 ? '#d9c79b' : c)).join('') + line(`M${x + 1.2} ${y + 3.4}v5M${x + w} ${y + 3.4}v5`, TIMBER, 0.7);
 
 function courtyard() {
-  return backdrop() + cloud(14, 10) + cloud(73, 16, 0.8) + rect(0, 38, W, 12, '#dbbe88') +
-    tree(10, 43, 2, '#386546') + tree(78, 41, 1.4, '#386546') + shadow(45, 44, 31, 4);
+  return backdrop() + cloud(14, 10) + cloud(73, 16, 0.8) + rect(0, 38, W, 12, '#9a7f58') + palm(10, 43, 1.7) + palm(79, 41, 1.3) + shadow(45, 44, 31, 4);
 }
-function portHall(wall) {
-  return courtyard() + block(18, 44, 45, 21, 9, wall) +
-    path('M15 23l10-10h34l12 6-6 4z', '#b44729') + path('M59 13l12 6-6 4z', '#7d3425') +
-    windows(19, 32, 44, 9, 6, 1, { c: '#164643', gx: 3 }) + rect(36, 32, 9, 12, '#502c21');
+/** Long hall, eaves to the street: stone below, `wall` above, under `roof`. */
+function portHall(wall, roof = SHAKE) {
+  return courtyard() + rect(18, 34, 46, 10, '#988a72') + path('M64 34l8 -3v10l-8 3z', '#6d6250') + rect(17, 24, 48, 10, wall) + path('M65 24l8 -3v10l-8 3z', dk(wall, 0.35)) +
+    path('M14 25L24 11h38l7 13.6z', roof) + path('M62 11l12 10.4-5 3.6z', dk(roof, 0.3)) + [24, 30, 36, 42, 48, 54, 60].map((x) => line(`M${x - 5} 23.5L${x} 12.5`, dk(roof, 0.25), 0.5, 0.6)).join('') +
+    line('M17 24.4h48M17 33.8h48M17 24v10M65 24v10M29 24v10M41 24v10M53 24v10', TIMBER, 0.9) + [21, 33, 45, 57].map((x) => rect(x, 26, 4.4, 5.4, '#1c1c18', 1, 0.2) + line(`M${x + 2.2} 26v5.4`, '#c9a75a', 0.4)).join('') +
+    rect(37, 36, 7, 8, '#33241a', 1, 0.4);
 }
-const pennant = line('M43 19V3', '#593323', 1.8) + path('M44 3l15 2-4 3 3 3-14-1z', '#bd3224');
 
 // ---------- thumbnails ----------
 export const THUMBS = {
   // ----- roads -----
-  local: () => stoneRoad(0.24),
-  avenue: () => stoneRoad(0.07),
-  path: () => backdrop() + strip(-0.2, 1.2, '#5a9e4a', 0.9) + strip(0.36, 0.64, '#d9c9a8') + strip(0.36, 0.372, '#f1e7d2') + strip(0.628, 0.64, '#f1e7d2') +
-    [0.1, 0.26, 0.42, 0.58, 0.74, 0.9].map((t) => line(`M${X(t, 0.37)} ${Y0 - (Y0 - Y1) * t}L${X(t, 0.63)} ${Y0 - (Y0 - Y1) * t}`, '#b9a583', 0.6, 0.7)).join('') + mark(0.5, '2.5 2.5', 0.6, '#b9a583', 0.7) +
-    trees(-1, [[0.05, 1.2], [0.3, 0.9], [0.55, 0.6]], '#43a047') + trees(1, [[0.16, 1.05], [0.42, 0.75], [0.66, 0.5]], '#66a84a') +
-    // bench + flowers
-    rect(58, 39, 6, 1.2, '#8d6e63', 1, 0.3) + rect(58.5, 40.2, 0.8, 2.2, '#5d4037') + rect(62.7, 40.2, 0.8, 2.2, '#5d4037') +
-    circle(14, 44, 0.9, '#ff8a80') + circle(17, 46.5, 0.9, '#ffd54f') + circle(11, 47, 0.9, '#ce93d8') + circle(70, 47, 0.9, '#ff8a80') + cloud(72, 8, 0.8),
+  local: laneRoad,
+  avenue: cobbledRoad,
+  path: () => backdrop() + strip(-0.2, 1.2, '#cdb27c') + cloud(72, 8, 0.8) + path('M52 24H88V50H70z', '#2f8ea6', 0.9) + line('M54 25L72 50', '#e6f2ee', 1, 0.7) + boards(0.34, 0.62, 14) +
+    palm(12, 40, 1.8) + palm(27, 31, 1) + line('M21 45h8M22.4 45v2.6M27.6 45v2.6', '#5d452d', 1.2) + barrel(33, 48.5, 0.9),
 
-  // Port architecture, with the same roof, awning and lookout cues as the lots.
-  'res-low': () => harbourRow([10, 12]),
-  'res-high': () => harbourRow([20, 26, 19]),
-  'com-low': () => harbourRow([13, 11], 'market'),
-  'com-high': () => harbourRow([18, 24, 17], 'market'),
-  ind: () => harbourRow([12, 14], 'workshop'),
-  office: () => harbourRow([18, 25], 'guild'),
+  // Port architecture, with the same thatch, jetties and lookouts as the lots.
+  'res-low': () => row([[14, 43, 17, 9, '#8a5a3c', THATCH, { lean: 1 }], [44, 44, 18, 10, '#d9c9a6', THATCH, { lean: -1.4 }]], line('M8 47h30', '#6b5136', 1, 1, '1 1.2') + barrel(39, 46)),
+  'res-high': () => row([[12, 44, 15, 19, '#d9c9a6', SHAKE, { storeys: 2, lean: 0.8 }], [32, 44, 15, 23, '#c58f55', TILE, { storeys: 2, lean: -0.8 }], [52, 44, 16, 18, '#7d5a40', SHAKE, { storeys: 2, lean: 1 }]], line('M27 28q3 2 7 0', '#d8ceb2', 0.8)),
+  'com-low': () => row([[14, 43, 19, 12, '#c58f55', SHAKE, { lean: 1 }], [46, 43, 19, 13, '#d9c9a6', THATCH, { lean: -1 }]], awning(13, 36, 20, '#7f2c20') + awning(45, 36, 20, '#2b4650') + barrel(38, 47) + barrel(42, 47.6)),
+  'com-high': () => row([[12, 44, 17, 20, '#d9c9a6', SHAKE, { storeys: 2, sign: true }], [36, 44, 20, 25, '#b9814b', TILE, { storeys: 2, lean: 1, sign: true }]], line('M36 31h22M36 31v13M47 31v13M58 31v13', TIMBER, 0.8) + barrel(64, 46) + barrel(68, 46.6) + barrel(66, 43)),
+  ind: () => row([[12, 44, 21, 12, '#7d5a40', SHAKE, { lean: 1 }]], rect(28, 14, 4, 12, '#8d816d') + smoke(31, 12) + [0, 1, 2, 3, 4, 5].map((i) => line(`M${46 + i * 5} 44q-3.4 -6 ${i > 2 ? 1 : -1} -13`, '#6b4a2e', 1.3) + line(`M${46 + i * 5} 44q4 -5 ${i > 2 ? 4 : 2.4} -11`, '#8a6440', 1.1)).join('') + line('M42 44.4h32l5 -12', '#4f3520', 1.8)),
+  office: () => row([[12, 44, 18, 20, '#d9c9a6', TILE, { storeys: 2, sign: true }], [40, 44, 21, 24, '#c9b48a', SHAKE, { storeys: 2 }]], line('M51 9V1', '#4a3524', 1.2) + path('M47.6 7h6.8l-1 3.4h-4.8z', '#5e4128') + roger(51, 8, 7, 0.55)),
 
   // ----- services -----
-  well: () => courtyard() + ellipse(44, 42, 23, 5, '#b9946b') +
-    rect(25, 31, 38, 11, '#c79465') + ellipse(44, 42, 19, 4, '#c79465') +
-    ellipse(44, 31, 20, 6, '#ffdfab') + ellipse(44, 31, 15, 4, '#197990') +
-    line('M25 32V13M63 32V13M24 19h40', '#68361e', 3) + line('M43 19v8', '#794328', 1.5) +
-    path('M39 24h8l-1 6h-6z', '#8b5125') + path('M18 16 34 5h21l15 11z', '#ba4525'),
-  granary: () => portHall('#dda65b') + block(34, 15, 13, 6, 4, '#8c5329') +
-    path('M32 9l7-5h8l6 5z', '#ad4326') + ellipse(55, 40, 6, 6, '#ffe5a3') +
-    ellipse(64, 41, 5, 5, '#ebbc70') + ellipse(60, 34, 5, 5, '#ffedb7'),
-  pub: () => portHall('#efac66') + rect(51, 7, 6, 10, '#ad5b34') + smoke(53, 5) +
-    line('M20 34v11M60 34v11', '#85492a', 2) +
-    Array.from({ length: 9 }, (_, j) => rect(18 + j * 5, 30, 5, 8, j % 2 ? '#fff0c6' : '#b32f20', 1, 1)).join(''),
-  church: () => courtyard() + house(18, 44, 33, 18, 16, '#ffe2b5', '#cc512e') +
-    circle(34, 28, 4, '#255356') + block(51, 44, 14, 29, 6, '#f5d69a') +
-    rect(54, 18, 8, 9, '#58382a', 1, 3) + path('M57 20h2l2 5h-6z', '#ffc542') +
-    path('M49 16 59 7l11 9z', '#b44426') + line('M59 2v7M56 5h6', '#593323', 2),
-  hide: () => courtyard() + path('M9 42l9-19 14-9 18-3 15 8 12 23z', '#826647') +
-    path('M10 34 22 13l15-4 15 3 13-1 8 16-21-9-23 5z', '#3b653d') +
-    path('M18 42q25-50 50 0Z', '#40271d') + rect(26, 23, 36, 22, '#a75b24', 1, 4) +
-    line('M27 33h34M33 25v19M55 25v19', '#ffd564', 3) + rect(41, 30, 6, 8, '#ffdb64', 1, 1) + circle(44, 34, 1.6, '#482b1f'),
-  watch: () => courtyard() + pennant + block(27, 44, 28, 28, 11, '#d0ad80') +
-    block(24, 20, 34, 5, 11, '#be905f') + [24, 34, 44, 54].map(x => block(x, 16, 5, 4, 6, '#dfbf8a')).join('') +
-    windows(28, 29, 26, 9, 3, 1, { gx: 5 }) + rect(36, 32, 10, 12, '#60341f', 1, 3),
-  customs: () => portHall('#ffe3b0') + pennant + rect(15, 30, 51, 4, '#155653') +
-    [18, 25, 32, 46, 53, 60].map(x => rect(x, 34, 4, 11, '#fff0ce')).join(''),
-  guild: () => portHall('#fee1ad') + path('M28 20a15 12 0 0 1 30 0Z', '#17555a') +
-    line('M27 20h32M43 8v-4', '#eab84b', 2) + circle(43, 5, 4, '#ffcd63') + circle(43, 5, 2, '#316463'),
+  well: () => courtyard() + ellipse(44, 43, 22, 4.6, '#7f7261') + rect(28, 31, 32, 10, '#9d907a') + ellipse(44, 41, 16, 3.6, '#9d907a') + [32, 38, 44, 50, 56].map((x, i) => rect(x - 2, 33 + (i % 2) * 3, 4.6, 2.6, '#847762', 1, 0.8)).join('') +
+    ellipse(44, 31, 16.6, 4.4, '#b7a98f') + ellipse(44, 31, 12.6, 3, '#1f5a5e') + line('M29 31V12M59 31V12', '#5a4029', 2.6) + line('M27 19h36l2 3', '#6b4a2e', 1.6) + line('M43 19v7', '#c2ae82', 0.8) + path('M40 25h6l-.8 4.4h-4.4z', '#7b522f') +
+    path('M18 15L36 3h20l14 12z', SHAKE) + path('M18 15l1.4 2.4h49.2L70 15z', dk(SHAKE, 0.35)) + barrel(69, 46, 1.2),
+  granary: () => courtyard() + [20, 30, 40, 50, 60].map((x) => rect(x, 39, 3.4, 5, '#8d816d')).join('') + rect(17, 22, 48, 17, '#74512f') + [21, 25, 29, 33, 49, 53, 57, 61].map((x) => line(`M${x} 22v17`, '#4f3520', 0.6)).join('') + path('M65 22l8 -3v17l-8 3z', '#4c331f') +
+    path('M13 23L24 8h38l8 14.4z', SHAKE) + path('M62 8l13 11-5 3.6z', dk(SHAKE, 0.3)) + rect(36, 25, 10, 14, '#3f2c1d') + line('M36 25l10 14M46 25L36 39', '#6b4a2e', 0.9) + ellipse(58, 45, 4, 2.8, '#b8a273') + ellipse(65, 45.4, 4, 2.8, '#a8925f') + ellipse(61.4, 41.4, 3.8, 2.6, '#c2ae82') + barrel(24, 47, 1.2) + barrel(29, 47.4, 1.2),
+  pub: () => portHall('#c58f55') + rect(55, 4, 5, 11, '#988a72') + smoke(57, 3) + path('M14 34h53l3 4.4H11z', dk(SHAKE, 0.1)) + line('M13 38v7M31 38v7M50 38v7M68 38v7', TIMBER, 1.2) + rect(30, 37.6, 6, 6, '#7f2c20', 1, 0.5) + path('M31.6 39.2h2.6v3h-2.6zM34.2 40h1v1.4h-1z', '#d9b45c') + barrel(20, 47.6, 1.2) + barrel(60, 47.6, 1.2),
+  church: () => courtyard() + rect(18, 27, 34, 17, '#d9ceb2') + path('M14 28L22 14h28l6 14z', TILE) + [21, 29, 37, 45].map((x) => rect(x, 31, 2.6, 7, '#1c1c18', 1, 1.3) + rect(x + 4, 33, 2, 11, '#988a72')).join('') + rect(52, 17, 14, 27, '#a3957d') + path('M66 17l5 -2v26l-5 3z', '#756a58') +
+    rect(52.6, 8.6, 1.6, 8.4, TIMBER) + rect(63.8, 8.6, 1.6, 8.4, TIMBER) + path('M57 10h4l1.6 5h-7.2z', '#b98a34') + path('M49 9.4L59 1l10 8.4z', SHAKE) + line('M59 1.6v-1.4', '#3f2c1d', 1) + rect(56, 35, 6, 9, '#33241a', 1, 2.6) + line('M8 46v-5M6.4 42.6h3.2', '#5a4029', 1),
+  hide: () => courtyard() + path('M9 43l8-18 14-10 19-3 15 8 13 23z', '#7d705c') + path('M31 15l-6 12-16 16 8-18zM50 12l4 12 24 19-13-23z', '#978a73') + path('M12 33 22 14l15-4 15 3 13-1 8 14-21-8-23 5z', '#4a6b38', 0.9) + path('M21 43q23-42 46 0Z', '#17120d') +
+    path('M29 33q15 -9 30 0v2H29z', '#6b4527') + rect(29, 36, 30, 9, '#5a3820') + path('M31 36.4q3 -3 6 -1.4t6 -.6 7 .4 7 1.6z', '#e2b445') + line('M35 28.6v16M53 28.6v16', '#2b211a', 1.4) + rect(42, 37.4, 4.4, 4.4, '#c9973a', 1, 0.6) + [[25, 46], [28, 47.4], [62, 46.6], [59, 47.8]].map(([x, y]) => ellipse(x, y, 1.5, 0.7, '#e2b445')).join(''),
+  watch: () => courtyard() + path('M28 44l2 -23h24l2 23z', '#a3957d') + path('M54 21l6 -2 3 23-7 2z', '#756a58') + [26, 31, 36, 41].map((y, i) => line(`M${30 + (i % 2) * 5} ${y}h5M${44 + (i % 2) * 4} ${y + 2}h4`, '#7d705c', 0.7)).join('') + rect(25, 13.6, 34, 8, '#74512f') + path('M59 13.6l6 -2v8l-6 2z', '#4c331f') +
+    [29, 37, 45, 53].map((x) => rect(x, 15.8, 3.2, 3, '#17120d')).join('') + path('M21 14.4L42 3l25 9-7 2.6z', SHAKE) + roger(43, 4.6, 4.4, 0.62) + rect(38, 34, 8, 10, '#33241a', 1, 0.4) + rect(33, 27, 2, 4, '#17120d') + rect(49, 27, 2, 4, '#17120d'),
+  customs: () => portHall('#d9c9a6') + roger(20, 12, 9, 0.9) + line('M15 34.6h53', '#5a4029', 1.4) + [16, 25, 34, 47, 57, 67].map((x) => line(`M${x} 24v21`, '#5a4029', 1)).join('') + line('M15 31h53', '#5a4029', 0.7) + rect(70, 40, 6, 5, '#7b5936') + rect(71, 35.4, 4.4, 4.6, '#8a6440') + barrel(12, 47, 1.1),
+  guild: () => portHall('#d9c9a6') + rect(38, 6, 11, 8, '#74512f') + rect(40, 8, 2.6, 3.6, '#e8c26a') + rect(44.6, 8, 2.6, 3.6, '#e8c26a') + line('M35.6 5.6h16', '#4f3520', 1.4) + `<g fill="none" stroke="#d3a23f" stroke-width=".8"><ellipse cx="43.6" cy="1.6" rx="5" ry="4"/><ellipse cx="43.6" cy="1.6" rx="1.8" ry="4"/><path d="M38.8 3.2l9.8 -3.2"/></g>`,
 
   // ----- info views -----
   ...Object.fromEntries(LOCAL_IDS.map(id => {

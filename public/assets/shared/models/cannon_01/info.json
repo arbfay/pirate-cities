@@ -1,0 +1,12 @@
+{
+  "id": "cannon_01",
+  "name": "Cannon 01",
+  "type": "models",
+  "authors": {
+    "Yann Kervran": "Rigging",
+    "James Ray Cock": "Modeling & Texturing"
+  },
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/cannon_01",
+  "note": "decimated 41444 -> 1684 triangles for real-time use"
+}

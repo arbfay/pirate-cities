@@ -1,0 +1,14 @@
+{
+  "id": "ship_pinnace",
+  "name": "Ship Pinnace",
+  "type": "models",
+  "authors": {
+    "James Ray Cock": "model, textures, cleanup",
+    "Rico Cilliers": "sails model, textures",
+    "Nicolò Zubbini": "original model",
+    "Yann Kervran": "Rigging"
+  },
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/ship_pinnace",
+  "note": "hull only (masts, sails and rigging are built in src/demo/rig.js); decimated 84225 -> 21687 triangles for real-time use"
+}

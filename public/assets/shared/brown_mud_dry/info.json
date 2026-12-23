@@ -1,0 +1,18 @@
+{
+  "id": "brown_mud_dry",
+  "name": "Brown Mud Dry",
+  "type": "textures",
+  "authors": {
+    "Rob Tuytel": "All"
+  },
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/brown_mud_dry",
+  "res": "1k",
+  "fmt": "jpg",
+  "maps": {
+    "color": "albedo (sRGB)",
+    "normal": "OpenGL normal",
+    "arm": "R=ao G=roughness B=metalness, 512 px"
+  },
+  "note": "colour map evened out at low frequency so the repeat does not show over a whole street"
+}

@@ -48,7 +48,7 @@ export class Mixer {
    * @param ctx BaseAudioContext
    * @param buses master buses from buildMasterChain (or null to build a private chain → ctx.destination)
    * @param rng seeded rng (forked per subsystem inside)
-   * @param hooks { pickPosition(kind), listener(), target(), groundHeight(x,z), onEvent(ev), vehicles(), zoneSources(), spawnPassBy(target, type) }
+   * @param hooks { pickPosition(kind), listener(), target(), groundHeight(x,z), surface?(x,z), onEvent(ev), vehicles(), zoneSources(), spawnPassBy(target, type) }
    */
   constructor(ctx, buses, rng, hooks) {
     this.ctx = ctx;
@@ -57,7 +57,7 @@ export class Mixer {
     this.hooks = hooks;
     this.buffers = makeBufferSet(ctx, rng.fork(101));
 
-    // reverb send: city-scale early reflections + tail for positional sources
+    // reverb send: the bay and its hills, for positional sources
     const rev = ctx.createConvolver();
     rev.buffer = this.buffers.impulse;
     rev.normalize = true;
@@ -76,7 +76,7 @@ export class Mixer {
       birds: new BirdLayer(ctx, this.buffers, rng.fork(4), b.ambience),
       crickets: new CricketLayer(ctx, this.buffers, rng.fork(5), b.ambience),
     };
-    const emitterHooks = { listener: hooks.listener, groundHeight: hooks.groundHeight, reverbSend: revSend };
+    const emitterHooks = { listener: hooks.listener, groundHeight: hooks.groundHeight, surface: hooks.surface, reverbSend: revSend };
     this.traffic = new TrafficEmitters(ctx, this.buffers, rng.fork(9), b.ambience, emitterHooks);
     this.zones = new ZoneEmitters(ctx, this.buffers, rng.fork(10), b.ambience, emitterHooks);
     this.groups = { ...this.layers, traffic: this.traffic, zones: this.zones };

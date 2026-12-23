@@ -4,13 +4,13 @@
  * Sound is invisible, so this builds a REAL district through the other modules' public APIs —
  * roads → zoning → buildings → traffic — and then draws what the mixer is actually listening to on
  * top of it: a ground ring on every zone-ambience cluster (industry orange, commerce magenta,
- * residential green, office blue, construction yellow), a small ring under every car that owns a
- * traffic voice, and expanding ripples from sirens / horns / the clock-tower bell. Every voice you
+ * residential green, office blue, construction yellow), a small ring under every horse or cart that owns
+ * a traffic voice, and expanding ripples from guns / pipes / conches / the ship's bell. Every voice you
  * see is attached to a building or a vehicle that is really there.
  *
  * Districts are laid out so the mix is legible from the air: industry east, offices north-east,
  * downtown commerce in the middle, residential west and south, and a freshly zoned block that is
- * still under construction (hammer / drill / reversing beeper) in the south-west.
+ * still under construction (mallets / saw / squealing block) in the south-west.
  *
  * Presets: audio_hero (district overview), audio_detail (junction at street level), audio_night
  * (evening avenue), audio_aerial (1.2 km → wind takes over), audio_street, audio_industrial,
@@ -184,20 +184,20 @@ export async function showcase(ctx) {
   const script = () => {
     if (!api.running) return;
     const act = api.getState().events?.active || [];
-    const busy = act.filter((e) => e.kind === 'siren').length > 0;
+    const busy = act.some((e) => e.kind === 'conch');
     const yaw = cameraController.yaw;
     const t = cameraController.target;
     // Place the events IN FRAME: forward = −(sin yaw, cos yaw) from the target, right = (cos yaw, −sin yaw).
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    // snap every event onto the nearest carriageway: sirens and horns belong on the street, not on a lawn
+    // snap every event onto the nearest street
     const onRoad = (x, z) => {
       const n = world.roads?.api?.nearest ? world.roads.api.nearest(x, z, 90) : null;
       return n && n.point ? { x: n.point.x, z: n.point.z } : { x, z };
     };
-    if (!busy) api.playWorld('siren', onRoad(t.x + fx * 46 - rx * 14, t.z + fz * 46 - rz * 14));
-    api.playWorld('horn', onRoad(t.x + fx * 18 + rx * 20, t.z + fz * 18 + rz * 20));
-    api.playWorld('carpass', { type: 'truck' });
-    setTimeout(() => api.running && api.playWorld('horn', onRoad(t.x - fx * 24 + rx * 12, t.z - fz * 24 + rz * 12)), 2400);
+    if (!busy) api.playWorld('conch', onRoad(t.x + fx * 46 - rx * 14, t.z + fz * 46 - rz * 14));
+    api.playWorld('pipe', onRoad(t.x + fx * 18 + rx * 20, t.z + fz * 18 + rz * 20));
+    api.playWorld('carpass', { type: 'chariot' });
+    setTimeout(() => api.running && api.playWorld('pipe', onRoad(t.x - fx * 24 + rx * 12, t.z - fz * 24 + rz * 12)), 2400);
   };
   let armed = false;
   const arm = () => {
@@ -207,7 +207,7 @@ export async function showcase(ctx) {
     let acc = 0;
     engine.onUpdate(function audioShowcaseScript(dt) {
       acc += dt;
-      if (acc >= 6) { acc = 0; script(); }   // a siren lasts 9–18 s, so a screenshot always catches one
+      if (acc >= 6) { acc = 0; script(); }   // often enough that a screenshot always catches one
     });
   };
   if (api.running) arm();

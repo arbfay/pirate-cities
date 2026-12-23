@@ -47,6 +47,11 @@ export const FACADE_UNIFORMS = {
   uGndBounce: { value: null }, // THREE.Vector3 warm bounce added to facade indirect diffuse
 };
 
+/**
+ * HOUSE is the port town's style. Its aParams2.y slot (winFrac elsewhere) is a pair of switches instead:
+ *   +1 half-timbered (posts, rails and braces over the wall), +2 upper storey (no door, no base course).
+ */
+export const PORT_WALL = { BARE: 0, FRAMED: 1, UPPER: 2, UPPER_FRAMED: 3 };
 export const STYLE = { PLAIN: 0, HOUSE: 1, APARTMENT: 2, RETAIL: 3, CURTAIN: 4, INDUSTRIAL: 5, INDUSTRIAL_METAL: 6 };
 
 /** Facade bay layout — must match the GLSL below so generators can place geometry on a bay. */
@@ -190,16 +195,23 @@ const FACADE_FRAG = /* glsl */ `
   gWinMask = 0.0;
   gAO = 1.0;
   float floorH = max(vP1.x, 2.0);
-  float style = vP1.y;
-  float seed = vP1.z;
+  // Per-instance constants still pick up rounding noise when they are interpolated, and the hashes below
+  // amplify it into per-pixel speckle. Snap them back to the values that were written.
+  float style = floor(vP1.y + 0.5);
+  float seed = floor(vP1.z * 4096.0 + 0.5) / 4096.0;
   float groundH = max(vP1.w, floorH);
   float bayW = max(vP2.x, 1.2);
   float winFrac = vP2.y;
   float litBias = vP2.z;
-  float faceW = vFaceInfo.x, faceH = vFaceInfo.y, roof = vFaceInfo.z, faceId = vFaceInfo.w;
+  float faceW = vFaceInfo.x, faceH = vFaceInfo.y, roof = vFaceInfo.z, faceId = floor(vFaceInfo.w + 0.5);
   vec2 f = vFacade;
   float px = max(fwidth(f.x), fwidth(f.y));
   if (roof > 0.5) {
+    if (style < 1.5) {
+      // port walls end under a pitched roof: what shows of the top is boards in shadow, or bare terrace stone
+      if (style > 0.5) diffuseColor.rgb = texture2D(uRoofMap, f / 2.0).rgb * 0.75;
+      gAO = 0.7;
+    } else {
     // flat roof: bitumen/gravel, felt seams, ponding stains and a concrete parapet ring with a coping
     vec3 roofCol = texture2D(uRoofMap, f / 7.0).rgb;
     float ed = min(min(f.x, faceW - f.x), min(f.y, faceH - f.y));
@@ -219,6 +231,7 @@ const FACADE_FRAG = /* glsl */ `
     gAO = mix(1.0, 0.62, 1.0 - smoothstep(0.0, 1.1, ed - 0.44));
     roughnessFactor = mix(0.93, 0.74, parapet);
     metalnessFactor = 0.0;
+    }
   } else {
     // ---------------------------------------------------------------- shared facade frame (view space)
     vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
@@ -353,6 +366,7 @@ const FACADE_FRAG = /* glsl */ `
 
     float wW = bay * winFrac, wH = h * 0.5, wC = 0.55;
     float isDoor = 0.0;
+    float upperBox = 0.0, framed = 0.0, blankBay = 0.0;   // port-house switches
     vec3 frameCol = vec3(0.72);
     float frameRough = 0.45, frameMet = 0.05;
     // Glass is a DIELECTRIC now (metalness 0): glassTint is the dark room/plenum seen through the
@@ -365,17 +379,21 @@ const FACADE_FRAG = /* glsl */ `
     float recessD = 0.16;   // opening depth in metres
     float hasSill = 1.0;
     float plinthH = 0.0;    // masonry / stone base course
-    if (isHouse > 0.5) {                                 // detached house
-      wW = min(bay * 0.62, 1.85); wH = 1.55; wC = 0.55;
+    if (isHouse > 0.5) {                                 // port house: small casements, no two bays alike
+      upperBox = step(1.5, winFrac);
+      framed = step(0.5, mod(winFrac + 0.01, 2.0));
       float doorBay = floor(nB * 0.5);
-      isDoor = isGround * step(abs(bi - doorBay), 0.1) * frontFace;
-      wW = mix(wW, 1.02, isDoor); wH = mix(wH, 2.15, isDoor); wC = mix(wC, (2.15 * 0.5 + 0.06) / h, isDoor);
-      frameCol = vec3(0.84, 0.83, 0.79); frameRough = 0.44;
-      // a house window shows a room: dark, but warm and never black
-      glassTint = mix(vec3(0.022, 0.020, 0.017), vec3(0.040, 0.037, 0.033), hCell2);
-      glassRough = 0.10;
-      recessD = mix(0.20, 0.10, isDoor);
-      plinthH = 0.34;
+      isDoor = isGround * (1.0 - upperBox) * step(abs(bi - doorBay), 0.1) * frontFace;
+      blankBay = step(0.80, fHash21(vec2(bi * 3.7 + faceId * 17.0 + seed * 41.0, fi * 9.1 + 2.0))) * (1.0 - isDoor);
+      wW = min(bay * 0.40, mix(0.70, 1.02, hCell2)); wH = mix(0.86, 1.22, fHash21(vec2(seed * 71.0, fi + 5.0)));
+      wC = (1.05 + wH * 0.5) / h;
+      wW = mix(wW, 1.06, isDoor); wH = mix(wH, 2.02, isDoor); wC = mix(wC, (2.02 * 0.5 + 0.04) / h, isDoor);
+      frameCol = mix(vec3(0.095, 0.060, 0.036), vec3(0.23, 0.19, 0.145), step(0.6, fract(seed * 13.7))); frameRough = 0.80;
+      // bottle-green crown glass over a dark, lamp-warm room
+      glassTint = mix(vec3(0.018, 0.021, 0.015), vec3(0.036, 0.032, 0.021), hCell2);
+      glassRough = 0.26; glassRefl = 0.36;
+      recessD = mix(0.15, 0.10, isDoor);
+      plinthH = 0.30 * (1.0 - upperBox);
     } else if (style < 2.5) {                            // apartment block
       wW = bay * winFrac; wH = h * 0.54; wC = 0.56;
       float tall = step(0.72, hCell2) * (1.0 - isGround);
@@ -430,7 +448,7 @@ const FACADE_FRAG = /* glsl */ `
     vec2 dd = abs(p) - hwv;
     vec2 aa = fwidth(f) * 0.9 + 0.004;
     float topOk = step(f.y + 0.3, faceH);
-    float mask = inside * floorOk * topOk;
+    float mask = inside * floorOk * topOk * (1.0 - blankBay);
     float openF = fBox2(dd, aa) * mask;
 
     // parallax into the reveal. invZ is clamped hard (grazing angles otherwise stretch the offset
@@ -462,6 +480,13 @@ const FACADE_FRAG = /* glsl */ `
     float dmx = abs(gx - floor(gx + 0.5)) * pwd;
     float bars = (1.0 - smoothstep(0.026 - aaB.x, 0.026 + aaB.x, dmx)) * step(1.5, panes);
     if (wH > 1.8) bars = max(bars, 1.0 - smoothstep(0.024 - aaB.y, 0.024 + aaB.y, abs(pB.y - (hwv.y - wH * 0.30))));
+    if (isHouse > 0.5) {                                 // leaded quarries, about a hand across
+      float nx = max(2.0, floor(wW / 0.27 + 0.5)), ny = max(2.0, floor(wH / 0.31 + 0.5));
+      vec2 qd = (abs(fract((pB + hwv) / vec2(wW / nx, wH / ny) + 0.5) - 0.5)) * vec2(wW / nx, wH / ny);
+      bars = max(1.0 - smoothstep(0.013 - aaB.x, 0.013 + aaB.x, qd.x), 1.0 - smoothstep(0.013 - aaB.y, 0.013 + aaB.y, qd.y));
+      bars *= 1.0 - smoothstep(0.018, 0.060, px);          // leads melt into the pane before they can shimmer
+      bars = max(bars, 1.0 - smoothstep(0.030 - aaB.x, 0.030 + aaB.x, abs(pB.x))) * (1.0 - isDoor);
+    }
     bars = clamp(bars, 0.0, 1.0) * (1.0 - lod * mix(1.0, 0.45, isOffice));
     frame += glass * bars;
     glass *= 1.0 - bars;
@@ -494,6 +519,21 @@ const FACADE_FRAG = /* glsl */ `
     vec3 blindHue = mix(vec3(0.86, 0.84, 0.80), vec3(0.78, 0.80, 0.84), isOffice);
     vec3 blindCol = blindHue * clamp(wallY, 0.06, 0.55) * mix(0.52, 0.88, hCell2);
     vec3 doorCol = mix(vec3(0.17, 0.10, 0.06), vec3(0.12, 0.13, 0.15), step(0.5, hCell2));
+    // weathered house paint: verdigris, oxblood, mustard, indigo, tar
+    float hueId = floor(fract(seed * 5.37) * 5.0);
+    vec3 paintCol = hueId < 0.5 ? vec3(0.060, 0.165, 0.150) : hueId < 1.5 ? vec3(0.215, 0.050, 0.032)
+                  : hueId < 2.5 ? vec3(0.290, 0.180, 0.050) : hueId < 3.5 ? vec3(0.050, 0.085, 0.150) : vec3(0.050, 0.038, 0.028);
+    vec3 bareWood = vec3(0.150, 0.105, 0.068);
+    if (isHouse > 0.5) {
+      // boards of the door, and the odd window nailed shut with driftwood
+      float dPl = abs(fract(pB.x / 0.21 + 0.5) - 0.5) * 0.21;
+      float fine = 1.0 - smoothstep(0.015, 0.06, px);
+      doorCol = mix(paintCol, bareWood, 0.30 + 0.45 * fVal(pB * vec2(9.0, 2.0) + seed * 60.0));
+      doorCol *= 1.0 - 0.60 * (1.0 - smoothstep(0.006, 0.020, dPl)) * fine;
+      doorCol *= 1.0 - 0.40 * (1.0 - smoothstep(0.05, 0.075, abs(abs(pB.y) - 0.62))) * fine;
+      float slat = abs(fract((pB.y + pB.x * 0.16 * (hCell2 - 0.5)) / 0.24) - 0.5) * 0.24;
+      blindCol = bareWood * mix(0.85, 1.7, fHash21(vec2(floor(pB.y / 0.24), hCell * 90.0))) * smoothstep(0.004, 0.020, 0.12 - slat);
+    }
     // Dielectric pane: the tint is the dark room behind the glass (never black), the sky lives in
     // the explicit reflection below. metalness 0 keeps it off the dead env probe entirely.
     vec3 gcol = glassTint * (0.72 + 0.56 * hCell2);
@@ -574,6 +614,44 @@ const FACADE_FRAG = /* glsl */ `
       metalnessFactor = mix(metalnessFactor, 0.0, fb);
     }
     diffuseColor.rgb *= 0.84 + 0.16 * smoothstep(0.0, 1.8, f.y);
+    float portWood = 0.0;                               // timber laid over the wall: frame + shutters
+    if (isHouse > 0.5) {
+      float gone = 1.0 - smoothstep(0.012, 0.045, px);     // board joints fade out ahead of the window grid
+      if (framed > 0.5) {
+        // posts on the bay lines, sill and head rails, and one brace leaning across every blank bay
+        float hew = 0.018 * (fVal(f * vec2(1.3, 1.3) + seed * 9.0) - 0.5);
+        float post = min(abs(fract(u / bay + 0.5) - 0.5) * bay, min(f.x, faceW - f.x) - 0.02);
+        float rail = min(edgeV, abs((vv - wC) * h + hwv.y + 0.15));
+        float slope = (hCell > 0.5 ? 1.0 : -1.0) * h / bay;
+        float brace = abs(p.y + (wC - 0.5) * h - p.x * slope) / sqrt(1.0 + slope * slope) + 4.0 * (1.0 - blankBay * inside);
+        float d = min(min(post, rail + 0.015), brace + 0.01) + hew;
+        portWood = 1.0 - smoothstep(0.085, 0.085 + aa.x + 0.010, d);
+        float cut = (1.0 - smoothstep(0.09, 0.17, d)) * (1.0 - portWood);
+        vec3 oak = mix(vec3(0.060, 0.040, 0.027), vec3(0.120, 0.088, 0.060), fVal(f * vec2(7.0, 1.6) + seed * 31.0));
+        portWood *= 1.0 - max(openF, 0.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.34 * cut), oak, portWood);
+      }
+      // plank shutters: painted, sun-split, and here and there one gone or hanging off a hinge
+      float side = sign(p.x), hS = fHash21(vec2(hCell * 53.0 + side, fi + seed * 19.0));
+      float hang = step(0.86, hS) * 0.13;
+      vec2 sp = vec2(abs(p.x) - hwv.x - 0.05, p.y);
+      sp += vec2(sp.y, -sp.x) * hang;
+      float sW = wW * 0.52;
+      vec2 sd = abs(sp - vec2(sW * 0.5, 0.0)) - vec2(sW * 0.5, hwv.y + 0.04);
+      float shut = fBox2(sd, aa) * mask * (1.0 - isDoor) * step(0.16, hS) * step(0.25, fract(seed * 3.31));
+      float boards = abs(fract(sp.x / 0.13 + 0.5) - 0.5) * 0.13;
+      vec3 shutCol = mix(paintCol, bareWood, 0.18 + 0.60 * fVal(vec2(sp.x * 24.0, p.y * 2.2) + hS * 70.0));
+      shutCol *= 1.0 - 0.55 * (1.0 - smoothstep(0.004, 0.016, boards)) * gone;
+      shutCol *= 1.0 + 0.30 * (1.0 - smoothstep(0.045, 0.06, abs(abs(p.y) - hwv.y * 0.6))) * gone;
+      float shutSh = fBox2(sd - 0.05, aa * 2.0) * mask * (1.0 - isDoor) * step(0.16, hS) * step(0.25, fract(seed * 3.31));
+      diffuseColor.rgb *= 1.0 - 0.38 * shutSh * (1.0 - shut);
+      diffuseColor.rgb = mix(diffuseColor.rgb, shutCol, shut);
+      portWood = max(portWood, shut);
+      // damp climbs out of the ground and rust-coloured salt runs down from the eaves
+      float damp = (1.0 - upperBox) * (1.0 - smoothstep(0.2, 1.5, f.y + 0.9 * fVal(vec2(f.x * 0.9, seed * 8.0))));
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.56, 0.60, 0.50), damp * 0.8);
+      roughnessFactor = mix(roughnessFactor, 0.84, portWood);
+    }
     vec3 wallCol = diffuseColor.rgb;
     float wallRough = roughnessFactor, wallMet = metalnessFactor;
 
@@ -584,6 +662,7 @@ const FACADE_FRAG = /* glsl */ `
     // sill: pale cast stone, slightly proud, catches the sky
     // cast stone reads as a lighter version of the wall, never a clean pure-white bar
     vec3 sillCol = clamp(mix(wallAlb * 1.22 + 0.045, vec3(0.46, 0.455, 0.44), 0.40), 0.05, 0.62) * (0.94 + 0.12 * hCell2);
+    sillCol = mix(sillCol, frameCol * 1.35, isHouse);
     diffuseColor.rgb = mix(diffuseColor.rgb, sillCol, sillTop * 0.92);
     roughnessFactor = mix(roughnessFactor, 0.62, sillTop * 0.92);
     diffuseColor.rgb = mix(diffuseColor.rgb, frameCol * mix(0.55, 1.0, shade), frame);
@@ -620,11 +699,11 @@ const FACADE_FRAG = /* glsl */ `
     // curtain wall that strip IS the mullion; leaving it out of the reflection is what kept the
     // aluminium grid at Y 0.000 so the tower read as a black monolith with a pane pattern on it.
     float glazedBg = isOffice * inside * clamp(1.0 - glass - frame - spandrel - reveal, 0.0, 1.0);
-    float reflW = glass * grefl + frame * 0.46 + spandrel * 0.32 + reveal * 0.24 + glazedBg * 0.36;
+    float reflW = glass * grefl + (frame * 0.46 + reveal * 0.24) * (1.0 - 0.88 * isHouse) + spandrel * 0.32 + glazedBg * 0.36;
     // past the LOD crossover the grid dissolves into its area average, so the reflection has to
     // follow it or a tower would lose all specular exactly where it matters most (hero altitude)
     float reflFar = clamp((wW * wH) / max(bay * h, 0.01), 0.0, 0.88) * mask;
-    vec3 skyGlaze = paneRefl * reflOcc * mix(reflW, reflFar * 0.78, lod);
+    vec3 skyGlaze = paneRefl * reflOcc * mix(reflW, reflFar * mix(0.78, 0.26, isHouse), lod);
     totalEmissiveRadiance += skyGlaze * (1.0 - uInfo);   // info views stay flat-shaded
 
     // ------------------------------------------------------------------ ambient occlusion of the openings
@@ -643,7 +722,7 @@ const FACADE_FRAG = /* glsl */ `
     float gA_pre = clamp((wW * wH) / max(bay * h, 0.01), 0.0, 0.88) * mask;
     normal = normalize(mix(normal, revN, clamp(reveal * nearN, 0.0, 1.0)));
     normal = normalize(mix(normal, fNv, clamp((glass + frame + spandrel) * nearN, 0.0, 1.0)));
-    normal = normalize(mix(normal, normalize(fNv * 0.42 + fBv * 0.92), clamp(sillTop * nearN * 0.9, 0.0, 1.0)));
+    normal = normalize(mix(normal, normalize(fNv * 0.42 + fBv * 0.92), clamp(sillTop * nearN * mix(0.9, 0.30, isHouse), 0.0, 1.0)));
 
     gWinMask = clamp((glass + frame + spandrel) * nearN + gA_pre * lod, 0.0, 1.0);
 
@@ -671,6 +750,16 @@ const FACADE_FRAG = /* glsl */ `
     lc = mix(lc, vec3(0.62, 0.76, 1.0), step(0.92, hCell2));
     lc = mix(lc, vec3(0.84, 0.90, 1.0), isOffice * step(0.35, hCell2));
     float bright = mix(0.22, 0.85, fract(hCell * 17.0)) * mix(1.0, 0.42, blinds);
+    if (isHouse > 0.5) {
+      // tallow and whale oil: nothing cooler than amber, and none of it quite steady
+      lc = mix(vec3(1.0, 0.42, 0.12), vec3(1.0, 0.60, 0.26), hCell2);
+      bright *= 0.90 + 0.10 * sin(uTime * (5.0 + 6.0 * hCell) + hCell2 * 40.0) * sin(uTime * 2.3 + hCell * 60.0);
+      bright *= mix(1.0, 0.35, blinds);
+    }
+    if (isHouse > 0.5 && vP2.y < 1.5) {                  // street lanterns and open doors on the ground floor
+      float wash = exp(-max(vFacade.y, 0.0) * 0.40) * (0.35 + 0.65 * smoothstep(-0.2, 0.9, sin(vFacade.x * 0.41 + seed * 61.0)));
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.47, 0.17) * (0.34 * nightOn * wash);
+    }
     float winMask = mix(glass, gA, lod);
     float emiss = clamp(winMask, 0.0, 1.0) * lit * bright;
     totalEmissiveRadiance += lc * emiss * 0.86;
@@ -777,7 +866,7 @@ export function patchFacade(material) {
       .replace('#include <aomap_fragment>', AO_FRAG);
     patchShadowHue(shader);
   };
-  chainKey(material, 'bld-facade-v15');
+  chainKey(material, 'bld-facade-port1');
   return material;
 }
 
@@ -792,6 +881,7 @@ export function patchInstanceUv(material, mode = 'xz', texScale = 1) {
     case 'slope': expr = 'vec2(iSc.x, sqrt(iSc.y * iSc.y + 0.25 * iSc.z * iSc.z))'; break;
     case 'cyl': expr = 'vec2(3.14159 * iSc.x, iSc.y)'; break;
     case 'xy': expr = 'vec2(iSc.x, iSc.y)'; break;
+    case 'long': return patchTimberUv(material, texScale);
     default: expr = 'vec2(iSc.x, iSc.z)';
   }
   const previous = material.onBeforeCompile;
@@ -803,6 +893,77 @@ export function patchInstanceUv(material, mode = 'xz', texScale = 1) {
     patchShadowHue(shader);
   };
   chainKey(material, 'bld-iuv2-' + mode + '-' + texScale.toFixed(2));
+  return material;
+}
+
+/** Beams, posts and boards: the scan's boards always run along the longer side of each face. */
+function patchTimberUv(material, texScale) {
+  const previous = material.onBeforeCompile;
+  material.onBeforeCompile = function (shader, renderer) {
+    if (previous) previous.call(this, shader, renderer);
+    shader.uniforms.uGndBounce = FACADE_UNIFORMS.uGndBounce;
+    shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+${SCALE_GLSL}
+{
+  vec2 tSz = abs(normal.x) > 0.7 ? iSc.zy : abs(normal.y) > 0.7 ? iSc.xz : iSc.xy;
+  vec2 iUv = uv * tSz;
+  if (tSz.x > tSz.y) iUv = iUv.yx;
+  iUv = iUv / ${texScale.toFixed(3)} + fract(instanceMatrix[3].xz * vec2(0.37, 0.53) + instanceMatrix[3].y);
+${UV_ASSIGN}
+}`);
+    patchShadowHue(shader);
+  };
+  chainKey(material, 'bld-timber-' + texScale.toFixed(2));
+  return material;
+}
+
+/**
+ * Port roofs (thatch, cedar shakes, old clay). The scans carry their own courses, so this only adds what a
+ * tiling texture cannot: broad fading, moss on the damp lower slope, soot at the ridge and a dark eave.
+ * `fit` maps exactly one tile up the slope (the thatch scan includes its stitched ridge cap).
+ */
+export function patchPortRoof(material, { scale = 3, fit = false, moss = 0.4 } = {}) {
+  const previous = material.onBeforeCompile;
+  material.onBeforeCompile = function (shader, renderer) {
+    if (previous) previous.call(this, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vRoofUv;')
+      .replace('#include <uv_vertex>', `#include <uv_vertex>
+${SCALE_GLSL}
+{
+  vec2 sl = vec2(iSc.x, sqrt(iSc.y * iSc.y + 0.25 * iSc.z * iSc.z));
+  vec2 mUv = uv * sl;
+  float rSeed = fract(dot(instanceMatrix[3].xz, vec2(0.137, 0.271)));
+  vRoofUv = vec4(mUv, uv.y, rSeed);
+  vec2 iUv = vec2(mUv.x / ${scale.toFixed(3)} + rSeed, ${fit ? 'uv.y * 0.985 + 0.008' : `mUv.y / ${scale.toFixed(3)}`});
+${UV_ASSIGN}
+}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec4 vRoofUv;
+float rHash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float rVal(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+  return mix(mix(rHash(i),rHash(i+vec2(1.,0.)),f.x),mix(rHash(i+vec2(0.,1.)),rHash(i+vec2(1.,1.)),f.x),f.y);}`)
+      .replace('#include <emissivemap_fragment>', /* glsl */ `
+{
+  vec2 ruv = vRoofUv.xy + vRoofUv.w * 40.0;
+  float slope = vRoofUv.z;
+  float broad = rVal(ruv * 0.42), mid = rVal(ruv * 1.7 + 7.0);
+  diffuseColor.rgb *= (0.76 + 0.42 * broad) * (0.88 + 0.24 * mid);
+  float mossy = smoothstep(0.52, 0.86, broad * 0.6 + mid * 0.5 + 0.22 * (1.0 - slope)) * ${moss.toFixed(2)};
+  float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+  diffuseColor.rgb = mix(diffuseColor.rgb, lum * vec3(0.82, 1.02, 0.46), mossy);
+  // a patch of newer or missing covering, one in a few roofs
+  vec2 cell = floor(ruv * vec2(0.55, 0.62));
+  if (rHash(cell + 3.0) < 0.10) diffuseColor.rgb *= mix(vec3(0.62), vec3(1.34, 1.22, 1.02), step(0.5, rHash(cell + 9.0)));
+  diffuseColor.rgb *= 1.0 - 0.34 * (1.0 - smoothstep(0.0, 0.07, slope));
+  diffuseColor.rgb *= 1.0 - 0.20 * smoothstep(0.93, 1.0, slope);
+}
+#include <emissivemap_fragment>`);
+    shader.uniforms.uGndBounce = FACADE_UNIFORMS.uGndBounce;
+    patchShadowHue(shader);
+  };
+  chainKey(material, `bld-portroof-${scale.toFixed(2)}-${fit ? 1 : 0}-${moss.toFixed(2)}`);
   return material;
 }
 

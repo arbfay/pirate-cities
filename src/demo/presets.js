@@ -118,8 +118,7 @@ export function registerPresets(ctx, g) {
 
   const obs = spot('observation');
   const arena = spot('arena');
-  const hall = spot('concerthall');
-  const station = g.rail && g.rail.station;
+  const hulk = spot('hulk');
 
   // ---- the eight the press kit asks for --------------------------------------------------------
   const P = {};
@@ -232,15 +231,9 @@ export function registerPresets(ctx, g) {
     bay: { target: T(-60, promAt(-60) - 8, 3), distance: 420, yaw: ALONG_P + 16 * DEG2RAD, pitch: 8 * DEG2RAD, hour: 18.9 },
   });
 
-  if (station) {
-    P.rail = {
-      target: { x: station.x, y: station.y + 4, z: station.z },
-      distance: 230, yaw: yawTo(-vx * 0.4 + ux, -vz * 0.4 + uz), pitch: 12 * DEG2RAD, hour: 17.5,
-    };
-  }
   if (obs) P.tower = { target: { x: obs.x, y: obs.y + 60, z: obs.z }, distance: 320, yaw: SEAWARD + 20 * DEG2RAD, pitch: 8 * DEG2RAD, hour: 17.4 };
   if (arena) P.arena = { target: { x: arena.x, y: arena.y + 12, z: arena.z }, distance: 300, yaw: INLAND + 40 * DEG2RAD, pitch: 16 * DEG2RAD, hour: 17.0 };
-  if (hall) P.concerthall = { target: { x: hall.x, y: hall.y + 8, z: hall.z }, distance: 190, yaw: SEAWARD + 30 * DEG2RAD, pitch: 10 * DEG2RAD, hour: 18.9 };
+  if (hulk) P.hulk = { target: { x: hulk.x, y: hulk.y + 8, z: hulk.z }, distance: 74, yaw: SEAWARD - 28 * DEG2RAD, pitch: 15 * DEG2RAD, hour: 17.6 };
 
   Object.assign(game.presets, P);
 
@@ -261,7 +254,7 @@ export function registerPresets(ctx, g) {
 
   game.demo = {
     cx, cz, ux, uz, vx, vz, COAST_V, CORE_V, HW_V, L, STEP: g.DT, HALF: g.GRID_U1,
-    landmarks: g.landmarks, rail: g.rail, port: g.port,
+    landmarks: g.landmarks, port: g.port,
   };
   return P;
 }

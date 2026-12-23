@@ -1,5 +1,6 @@
 /**
- * GroundMaterials — the four lit surfaces a zoned parcel can be made of.
+ * GroundMaterials — the four lit surfaces a plot in the haven can be made of: half-buried cobbles, trodden
+ * earth, churned yard mud and rough grass.
  *
  * Every one is a MeshStandardMaterial on a CC0 PBR set from public/assets/shared, patched through
  * onBeforeCompile so it stops being a flat colour field (defect #1 in the blind test):
@@ -8,9 +9,8 @@
  *   • a per-parcel albedo jitter so no two lots are the same tone,
  *   • a second, higher-frequency sample of the set's own normal map so the low sun rakes across
  *     aggregate / slab relief instead of sliding over a plane (grain at 40 m),
- *   • procedural, perspective-correct wear decals per surface kind — painted parking bays polished by
- *     tyres, saw-cut joints and oil stains on concrete yards, patch repairs and cracks on back lots,
- *     tyre tracks up driveways, mower stripes and worn dirt on lawns,
+ *   • procedural wear per surface kind — cart ruts and puddles on forecourts, straw trodden into working
+ *     yards, slops in back alleys, dug drills in kitchen plots, bald patches where goats graze,
  *   • a baked edge/contact occlusion term (vInfo.z) that darkens albedo and indirect light where the
  *     surface meets a kerb, a fence line or a building base — the AO the judges found missing.
  *
@@ -22,22 +22,21 @@ const SHARED = '/assets/shared/';
 
 /** set → { files } (see MANIFEST.md; the two file-naming families are both present) */
 const SETS = {
-  slabs: { map: SHARED + 'paving_slabs/albedo.jpg', normalMap: SHARED + 'paving_slabs/normal.jpg', roughnessMap: SHARED + 'paving_slabs/roughness.jpg', aoMap: SHARED + 'paving_slabs/ao.jpg' },
-  asphalt: { map: SHARED + 'asphalt_light/albedo.jpg', normalMap: SHARED + 'asphalt_light/normal.jpg', roughnessMap: SHARED + 'asphalt_light/roughness.jpg' },
-  concrete: { map: SHARED + 'concrete/albedo.jpg', normalMap: SHARED + 'concrete/normal.jpg', roughnessMap: SHARED + 'concrete/roughness.jpg' },
+  // half-buried cobbles with sand and weeds between them, and packed earth full of small stones
+  cobbles: { map: SHARED + 'cobblestone_large_01/color.jpg', normalMap: SHARED + 'cobblestone_large_01/normal.jpg', roughnessMap: SHARED + 'cobblestone_large_01/arm.jpg', aoMap: SHARED + 'cobblestone_large_01/arm.jpg' },
+  earth: { map: SHARED + 'brown_mud_dry/color.jpg', normalMap: SHARED + 'brown_mud_dry/normal.jpg', roughnessMap: SHARED + 'brown_mud_dry/arm.jpg', aoMap: SHARED + 'brown_mud_dry/arm.jpg' },
   grass: { map: SHARED + 'grass/albedo.jpg', normalMap: SHARED + 'grass/normal.jpg', roughnessMap: SHARED + 'grass/roughness.jpg' },
   dirt: { map: SHARED + 'Ground048/color.jpg', normalMap: SHARED + 'Ground048/normal.jpg' },
 };
 
 /**
  * Surface definitions, indexed by GroundPlan.SURF.
- * `tile` = metres per texture repeat; `color` multiplies the albedo (LOOK_TARGET: paved surfaces must
- * land near Y 0.06–0.11, i.e. clearly darker than the meadow they replace).
+ * `tile` = metres per texture repeat; `linear` multiplies the albedo scan (values above 1 bleach it).
  */
 export const SURFACES = [
-  { key: 'pave', set: 'slabs', tile: 2.45, color: 0xaeaba2, roughness: 0.92, normalScale: 1.15, detail: 0.95, detailTile: 3.6, macro: 0.80, jitter: 0.115, aoAlb: 0.62, aoAmb: 0.40 },
-  { key: 'asph', set: 'asphalt', tile: 2.7, color: 0x938d84, roughness: 0.90, normalScale: 1.45, detail: 1.15, detailTile: 3.9, macro: 0.90, jitter: 0.085, aoAlb: 0.62, aoAmb: 0.40 },
-  { key: 'conc', set: 'concrete', tile: 3.1, color: 0x9e9a91, roughness: 0.93, normalScale: 1.0, detail: 0.90, detailTile: 3.3, macro: 0.85, jitter: 0.105, aoAlb: 0.62, aoAmb: 0.40 },
+  { key: 'pave', set: 'cobbles', tile: 3.6, linear: [0.72, 0.76, 0.84], roughness: 1.0, normalScale: 1.6, detail: 0.35, detailTile: 2.7, macro: 0.75, jitter: 0.10, aoAlb: 0.62, aoAmb: 0.40 },
+  { key: 'asph', set: 'earth', tile: 3.2, linear: [1.01, 1.14, 1.42], roughness: 1.3, normalScale: 1.4, detail: 0.45, detailTile: 2.9, macro: 0.80, jitter: 0.085, aoAlb: 0.62, aoAmb: 0.40 },
+  { key: 'conc', set: 'earth', tile: 2.7, linear: [0.83, 0.94, 1.18], roughness: 1.3, normalScale: 1.6, detail: 0.55, detailTile: 2.3, macro: 0.95, jitter: 0.105, aoAlb: 0.62, aoAmb: 0.40 },
   { key: 'lawn', set: 'grass', tile: 2.15, color: 0xa9af96, roughness: 0.95, normalScale: 1.0, detail: 0.70, detailTile: 2.6, macro: 0.45, jitter: 0.070, aoAlb: 0.80, aoAmb: 0.62, lawn: true },
 ];
 
@@ -97,8 +96,6 @@ float zgAO = vInfo.z;
 vec2 zgW = vWPosG.xz;
 vec2 zgL = vLocal;
 float zgNear = 1.0 - smoothstep(70.0, 210.0, length(vWPosG - cameraPosition));
-float zgPaint = 0.0;   // painted markings coverage
-float zgOil = 0.0;     // oil / polish: drops roughness
 float zgRough = 0.0;   // extra roughness (dust, gravel)
 float zgDirt = 0.0;    // 0 grass .. 1 bare soil (lawn family only)
 
@@ -111,84 +108,74 @@ diffuseColor.rgb *= mix(1.0, 0.80 + 0.42 * zg_n(zgW * 6.3), 0.45 * zgNear * uMac
 // --- per-parcel albedo jitter
 diffuseColor.rgb *= vec3(1.0) + (vec3(zgRnd, fract(zgRnd * 7.31), fract(zgRnd * 3.17)) - 0.5) * uJitter;
 
-// Warm stone courses on former parking aprons.
+// What a yard in a haven is made of: trodden earth, straw, puddles, a few weeds. GroundPlan's kinds only say
+// how hard each part of the plot is used.
+vec3 zgStraw = vec3(0.36, 0.27, 0.12);
+float zgA = zg_n(zgW * 0.31 + zgRnd * 7.0), zgB = zg_n(zgW * 1.15 + 3.0), zgC = zg_n(zgW * 4.6);
+float zgHollow = zgA * 0.62 + zgB * 0.38;
+float zgHay = 0.0, zgPool = 0.0, zgWeed = 0.0;
+// ---------------- forecourt: carts turn here, so it is rutted and holds water ----------------
 if (zgKind > 0.5 && zgKind < 1.5) {
-  float joints = max(zg_stripe(zgL.x, 2.4, 0.025), zg_stripe(zgL.y, 1.2, 0.025));
-  diffuseColor.rgb *= vec3(1.5, 1.24, 0.94) * (1.0 - 0.20 * joints);
+  float rut = zg_stripe(zgL.x + 0.7 * zgB, 1.55, 0.14);
+  diffuseColor.rgb *= 1.0 - 0.26 * rut * (0.4 + 0.6 * zgA);
+  zgPool = smoothstep(0.70, 0.76, zgHollow + 0.06 * rut);
+  zgHay = smoothstep(0.60, 0.86, zgB) * 0.35;
 }
-// ---------------- concrete service yard: saw-cut joints, patch repairs, oil stains ----------------
+// ---------------- working yard: straw over mud, churned dark where things are dragged ----------------
 else if (zgKind > 1.5 && zgKind < 2.5) {
-  float j = max(zg_stripe(zgL.x + zgRnd, 3.9, 0.035), zg_stripe(zgL.y, 3.9, 0.035));
-  diffuseColor.rgb *= 1.0 - 0.34 * j;
-  zgRough += 0.05 * j;
-  vec2 cell = floor(zgW / 4.2 + zgRnd);
-  float ch = zg_h(cell);
-  if (ch < 0.22) diffuseColor.rgb *= mix(1.0, ch < 0.11 ? 0.80 : 1.13, 0.85);
-  float st = zg_n(zgW * 0.55 + 9.0);
-  float oil = smoothstep(0.72, 0.94, st) * zgNear;
-  diffuseColor.rgb *= 1.0 - 0.40 * oil;
-  zgOil += 0.55 * oil;
+  diffuseColor.rgb *= mix(0.72, 1.12, smoothstep(0.30, 0.72, zgA));
+  zgHay = smoothstep(0.46, 0.80, zgB) * 0.70;
+  zgPool = smoothstep(0.73, 0.79, zgHollow);
 }
-// ---------------- mown lawn: mower stripes, worn edges, clover patches ----------------
+// ---------------- goat-cropped grass, bald along the edges ----------------
 else if (zgKind > 2.5 && zgKind < 3.5) {
-  float mow = zg_stripe(zgL.x + 1.1, 4.4, 2.2);
-  diffuseColor.rgb *= mix(0.93, 1.08, mow);
-  float dry = smoothstep(0.64, 0.92, zg_n(zgW * 0.30 + 4.0));
-  zgDirt = clamp(0.30 * dry + 0.30 * (1.0 - zgAO), 0.0, 0.45);
+  zgDirt = clamp(smoothstep(0.44, 0.80, zgA) * 0.85 + 0.40 * (1.0 - zgAO), 0.0, 0.92);
 }
-// ---------------- driveway: two tyre tracks and an oil drip at the garage end ----------------
+// ---------------- footpath to the door ----------------
 else if (zgKind > 3.5 && zgKind < 4.5) {
-  // two polished tyre tracks 1.6 m apart, centred on the drive
   float lat = abs(fract(zgL.x / 3.2) - 0.5) * 3.2;
-  float trk = 1.0 - smoothstep(0.26, 0.60, abs(lat - 0.80));
-  diffuseColor.rgb *= 1.0 - 0.17 * trk;
-  zgOil += 0.42 * trk;
-  float drip = 1.0 - smoothstep(0.25, 1.15, length(vec2(lat - 0.15, vBay.x - vBay.y * 0.80)));
-  diffuseColor.rgb *= 1.0 - 0.32 * drip * zgNear;
-  zgOil += 0.5 * drip;
+  diffuseColor.rgb *= 1.0 - 0.18 * (1.0 - smoothstep(0.2, 0.8, lat));
+  zgWeed = smoothstep(0.7, 1.4, lat) * smoothstep(0.40, 0.70, zgB);
 }
-// ---------------- planting bed / mulch ----------------
+// ---------------- kitchen plot: dug soil in drills ----------------
 else if (zgKind > 4.5 && zgKind < 5.5) {
-  zgDirt = 0.90 - 0.25 * zg_n(zgW * 1.4);
+  zgDirt = 0.92 - 0.25 * zg_n(zgW * 1.4);
+  diffuseColor.rgb *= 0.80 + 0.30 * zg_stripe(zgL.y, 0.62, 0.17);
   zgRough += 0.04;
 }
-// ---------------- gravel + dirt storage yard ----------------
+// ---------------- stony storage ground ----------------
 else if (zgKind > 5.5 && zgKind < 6.5) {
   zgDirt = 0.94;
-  float g = zg_n(zgW * 3.1);
-  diffuseColor.rgb *= mix(0.88, 1.20, g);
+  diffuseColor.rgb *= mix(0.88, 1.20, zg_n(zgW * 3.1));
   zgRough += 0.06;
 }
-// ---------------- worn back lot: patch repairs, cracks, drain lids ----------------
+// ---------------- back alley: slops, cinders and standing water ----------------
 else if (zgKind > 6.5 && zgKind < 7.5) {
-  vec2 cell = floor(zgW / 5.5 + zgRnd * 4.0);
-  float ch = zg_h(cell);
-  if (ch < 0.30) diffuseColor.rgb *= mix(1.0, ch < 0.15 ? 0.74 : 1.16, 0.9);
-  float cr = smoothstep(0.46, 0.50, zg_n(zgW * 0.42 + 17.0));
-  cr *= 1.0 - smoothstep(0.52, 0.56, zg_n(zgW * 0.42 + 17.0));
-  diffuseColor.rgb *= 1.0 - 0.55 * cr * zgNear;
-  vec2 dcell = floor(zgW / 9.0 + 2.7);
-  if (zg_h(dcell + 5.5) < 0.14) {
-    float dr = 1.0 - smoothstep(0.30, 0.40, length(fract(zgW / 9.0 + 2.7) - 0.5) * 9.0);
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.52, dr * zgNear);
-    zgOil += 0.4 * dr;
-  }
+  diffuseColor.rgb *= mix(0.58, 1.0, smoothstep(0.32, 0.70, zgA));
+  zgPool = smoothstep(0.64, 0.70, zgHollow);
+  zgWeed = (1.0 - zgAO) * smoothstep(0.35, 0.65, zgB);
 }
-// ---------------- suburban back garden: patchy grass, beds, a worn path ----------------
+// ---------------- cottage back garden: more dirt than grass ----------------
 else if (zgKind > 7.5 && zgKind < 8.5) {
-  float zgPatchN = zg_n(zgW * 0.22 + zgRnd * 10.0);
-  zgDirt = clamp(smoothstep(0.60, 0.88, zgPatchN) * 0.85 + (1.0 - zgAO) * 0.35, 0.0, 0.9);
+  zgDirt = clamp(smoothstep(0.42, 0.74, zg_n(zgW * 0.22 + zgRnd * 10.0)) * 0.9 + (1.0 - zgAO) * 0.35, 0.0, 0.94);
   diffuseColor.rgb *= mix(0.90, 1.10, zg_n(zgW * 0.75));
 }
-// ---------------- plaza paving: large slab grid + a darker kerb course ----------------
+// ---------------- cobbled strip in front of the houses, sinking into the ground ----------------
 else if (zgKind > 8.5) {
-  float j = max(zg_stripe(zgL.x + zgRnd * 2.0, 3.0, 0.03), zg_stripe(zgL.y + 0.9, 3.0, 0.03));
-  diffuseColor.rgb *= 1.0 - 0.26 * j;
-  float course = 1.0 - smoothstep(0.45, 0.62, vBay.x);
-  diffuseColor.rgb *= mix(1.0, 0.84, course);
-  float grime = smoothstep(0.55, 0.95, zg_n(zgW * 0.42 + 31.0));
-  diffuseColor.rgb *= 1.0 - 0.18 * grime;
+  float sunk = smoothstep(0.50, 0.78, zgHollow);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.150, 0.112, 0.074) * (0.7 + 0.6 * zgC), sunk * 0.75);
+  zgWeed = smoothstep(0.52, 0.80, zgB) * 0.55 * (1.0 - sunk);
 }
+// ---------------- open yards go back to grass wherever the carts leave them alone, from the edges in ----------------
+if (zgKind > 0.5 && zgKind < 2.5) {
+  float turf = 0.55 * zg_n(zgW * 0.085 + 31.0) + 0.30 * zg_n(zgW * 0.33 + 9.0) + 0.15 * zgC + 0.45 * (1.0 - zgAO);
+  turf = smoothstep(0.50, 0.62, turf);
+  diffuseColor.rgb = mix(diffuseColor.rgb * 0.84, vec3(0.050, 0.067, 0.019) * (0.55 + 0.6 * zgC + 0.45 * zgA), turf * 0.92);
+  zgHay *= 1.0 - turf; zgPool *= 1.0 - turf;
+}
+diffuseColor.rgb = mix(diffuseColor.rgb, zgStraw * (0.55 + 0.9 * zgC), zgHay * (0.35 + 0.65 * zgC));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.080, 0.105, 0.032) * (0.7 + 0.8 * zgC), clamp(zgWeed, 0.0, 1.0) * 0.7);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.052, 0.040, 0.028), zgPool * 0.82);
 
 #ifdef ZG_LAWN
 {
@@ -197,8 +184,7 @@ else if (zgKind > 8.5) {
 }
 #endif
 
-// --- painted markings, then the baked contact/edge occlusion
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.485, 0.44) * (0.75 + 0.35 * zgM), zgPaint * 0.92);
+// --- the baked contact/edge occlusion
 diffuseColor.rgb *= mix(uAOAlb, 1.0, zgAO);
 `;
 
@@ -207,14 +193,16 @@ const FRAG_NORMAL = /* glsl */ `
 #include <normal_fragment_maps>
 {
   vec3 dn = texture2D(normalMap, vNormalMapUv * uDetailTile).xyz * 2.0 - 1.0;
-  vec3 dw = vec3(dn.x, 0.0, -dn.y) * (uDetail * zgNear * (1.0 - 0.7 * zgPaint));
+  vec3 dw = vec3(dn.x, 0.0, -dn.y) * (uDetail * zgNear);
   normal = normalize(normal + (viewMatrix * vec4(dw, 0.0)).xyz);
+  normal = normalize(mix(normal, nonPerturbedNormal, zgPool * 0.95));
 }
 `;
 
 const FRAG_ROUGH = /* glsl */ `
 #include <roughnessmap_fragment>
-roughnessFactor = clamp(roughnessFactor + zgRough - 0.30 * zgOil - 0.22 * zgPaint + 0.06 * (zg_n(vWPosG.xz * 0.09) - 0.5), 0.05, 1.0);
+roughnessFactor = clamp(roughnessFactor + zgRough + 0.06 * (zg_n(vWPosG.xz * 0.09) - 0.5), 0.05, 1.0);
+roughnessFactor = mix(roughnessFactor, 0.08, zgPool);
 `;
 
 const FRAG_AO = /* glsl */ `
@@ -247,7 +235,7 @@ export async function createGroundMaterials(ctx) {
   for (const def of SURFACES) {
     const tex = await loadSet(assets, def.set, def.tile, aniso);
     const mat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(def.color),
+      color: def.linear ? new THREE.Color().setRGB(...def.linear, THREE.LinearSRGBColorSpace) : new THREE.Color(def.color),
       roughness: def.roughness,
       metalness: 0,
       map: tex.map || null,
@@ -277,7 +265,7 @@ export async function createGroundMaterials(ctx) {
       mat.defines = { ZG_LAWN: '' };
     }
     mat.userData.uniforms = u;
-    mat.customProgramCacheKey = () => 'zoning-ground-' + def.key + '-v2';
+    mat.customProgramCacheKey = () => 'zoning-ground-' + def.key + '-port2';
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, u);
       shader.vertexShader = shader.vertexShader

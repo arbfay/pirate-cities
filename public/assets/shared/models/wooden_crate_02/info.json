@@ -1,0 +1,12 @@
+{
+  "id": "wooden_crate_02",
+  "name": "Wooden Crate 02",
+  "type": "models",
+  "authors": {
+    "James Ray Cock": "modeling",
+    "Jurita Burger": "graphic design"
+  },
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/wooden_crate_02",
+  "note": "decimated 5176 -> 418 triangles for real-time use"
+}
