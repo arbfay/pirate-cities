@@ -55,7 +55,7 @@ export const USES = {
     lots: { width: [2, 3], depth: [2, 4] }, hold: [0.9, 1.3], tax: 90, duty: 1, smoke: 0, hours: 1.0,
   },
   wharf: {
-    zone: 'waterfront', name: 'Warehouses', one: 'Warehouse', icon: 'customs', color: '#9557f2', note: 'Moves goods abroad', quay: true,
+    zone: 'waterfront', name: 'Warehouses', one: 'Warehouse', icon: 'customs', color: '#a350f0', note: 'Moves goods abroad', quay: true,
     description: 'Stores, slipways and stevedores. Trading houses and curing sheds earn only half their worth until there are warehouses enough to ship their goods. Needs open water close by.',
     lots: { width: [3, 4], depth: [3, 4] }, hold: [1.3, 2.0], tax: 185, duty: 5, smoke: 0.2, hours: 2.2,
   },

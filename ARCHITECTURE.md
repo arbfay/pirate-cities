@@ -65,6 +65,7 @@ A module that throws at import/init is isolated (recorded in `window.__game.modu
 | `terrain` | terrain | `ready, size, waterLevel, getHeight(x,z), getNormal(x,z,out), isWater(x,z), raycast(ray,outVec3)→bool, api:{ heightmap, biome(x,z), flatten(cx,cz,w,d,y)? }` — emit `terrain:ready` |
 | `roads` | roads | `version, nodes:Map, segments:Map, api` (see §5) — emit `roads:changed` after every mutation |
 | `land` | core | the register of who holds which ground (`src/core/LandRegister.js`, see §5a) |
+| `coast` | core | how far any spot is from water a boat can reach (`src/core/Coast.js`): `distance(x,z)`, `isQuay(x,z)` |
 | `history` | core | undo and redo (`src/core/History.js`, see §5c) |
 | `zones` | zoning | `version, lots:[], api` (see §5) — emit `zones:changed` |
 | `buildings` | buildings | `version, list:[], api` (see §5) — emit `building:added / building:removed / building:levelup` |
@@ -73,7 +74,7 @@ A module that throws at import/init is isolated (recorded in `window.__game.modu
 | `traffic` | traffic | `api:{ setDensity(f) }, vehicles, pedestrians` |
 | `services` | simulation | `{ api, list, types, version }` (World seeds `list: []`, `version: 0` so readers never see `undefined`) — `api.place(type,x,z)`, `coverageAt(x,z)`, `setInfoView(view)`; records `{ id, type, name, x, y, z, yaw, w, d, height, radius, capacity, upkeep, workers, state, siteFactor, efficiency, plot:{ poly, front, back, cols, depth, w, d } }`; `api.canPlace(type,x,z,opts)` → `{ ok, reason, site, clears }`; events `service:added`, `service:removed`, `services:changed`. Service buildings are rendered by simulation (visuals.js) |
 | `audio` | audio | `api: { unlock, setVolume, setMuted, toggle }`; events in: `audio:volume` (number or `{master, ambience, sfx, ui, muted}`), `audio:mute`, `audio:play(name)` (hover, click, toggle, select, place, road, zone, bulldoze, notify, error), `audio:sfx {kind,x,z}` (cannon, pipe, conch, thunder, bell, carpass); events out: `audio:ready`, `audio:state` |
-| `economy` | simulation | `money, population, households, jobs, workers, employed, unemployment, income, expenses, net` (all flows are **per game week**, `economy.period === 'week'`), `taxRate, happiness, demand{residential,commercial,industrial,office}, education, pollution, congestion, landValue, coverage{local service→0..1}, disorder, amenity (what parks give the average resident, 0..1), parkUpkeep, taxes{per class}, taxMood (what the rates do to happiness), costs{services,parks,roads,admin}, port{protectedGold,storage,exposed,theft,excise,duties}, budget, milestone, alerts[]`. `World` pre-seeds `minute/weekday/totalDays` and `employed/unemployment/net/period` so the HUD can bind before the simulation initialises. |
+| `economy` | simulation | `money, population, households, jobs, workers, employed, unemployment, income, expenses, net` (all flows are **per game week**, `economy.period === 'week'`), `taxRate, happiness, demand{homes,market,workshops,waterfront}, demandByUse{per use}, uses{per use → built, residents, jobs, taxed, pays}, needs{supplied, fed, builders, cargo} (see §5d), food, thirst, education, pollution, congestion, landValue, coverage{local service→0..1}, disorder, amenity (what parks give the average resident, 0..1), parkUpkeep, taxes{per zone}, taxMood (what the rates do to happiness), costs{services,parks,roads,admin}, port{protectedGold,storage,exposed,theft,excise,duties}, budget, milestone, alerts[]`. `World` pre-seeds `minute/weekday/totalDays` and `employed/unemployment/net/period` so the HUD can bind before the simulation initialises. |
 | `env` | environment | sun/sky/fog/weather/wind/nightFactor (also calls `engine.setSun/setHemisphere/setFog/setEnvironment/setExposure`) |
 | `tool` | ui / tools | `active` ('select','road','zone','service','park','decor','bulldoze',…), `options` |
 | `selection` | tools | selected entity `{ kind:'building'|'road'|'lot', id }` |
@@ -96,9 +97,10 @@ Segment record: `{ id, a:nodeId, b:nodeId, type, width, length, curve:THREE.Curv
 
 **zones.api**
 ```js
-paint(cells /* [{cx,cz}] */, zoneType /* 'res-low'|'res-high'|'com-low'|'com-high'|'ind'|'office' | null (erase) */)
-paintRect(x0, z0, x1, z1, zoneType)
-lotsFor(zoneType?)                 // lots: { id, cells:[{cx,cz}], front:[…], back:[…], poly:[…], area, x, z, w, d, yaw, type, roadSegmentId, frontage:{x,z,nx,nz}, buildingId|null }
+paint(cells /* [{cx,cz}] */, use /* 'cottage'|'lodging'|'shop'|'trade'|'craft'|'curing'|'fishing'|'wharf' | null (erase), see §5d */)
+paintRect(x0, z0, x1, z1, use)
+allows(cell, use)                  // false for a waterfront use on a plot too far from open water
+lotsFor(use?)                      // lots: { id, cells:[{cx,cz}], front:[…], back:[…], poly:[…], area, x, z, w, d, yaw, type, roadSegmentId, frontage:{x,z,nx,nz}, buildingId|null }
 plotAt(x, z, cols, depth)          // whole cells on the street front nearest a point, for public buildings → { x, z, w, d, yaw, front, back, poly, y, segmentId } | { reason }
 setOverlayVisible(bool)            // coloured zone tiles (tools turn this on while zoning)
 ```
@@ -115,7 +117,7 @@ building = { id, lotId, prints:[{ x, z, w, d, yaw }] (each house and shed, for c
 **terrain.api** — `getHeight/getNormal/isWater/raycast` (on `world.terrain`), `api.flattenRect(x0,z0,x1,z1,y,falloff)`, `api.conformPath(points /*[{x,y,z}]*/, width, falloff=6)` (roads call this once per segment — heights interpolated along the polyline, vegetation cleared in the corridor), `api.capPath(points,width)` (only cuts: clears a street's bed where a neighbour's grading rose through it), `api.conformDisc(x,z,r,y,falloff)` (junctions), `api.levelPlot(poly,y,falloff)` (a plot of any shape and angle; spares the street and clears its trees), `api.clearVegetationPolygon(poly)`, `api.clearVegetationRect/Circle`, `api.biome(x,z)`. Terrain must also clear vegetation under `world.services.list` footprints (`services:changed`) and under lots with buildings.
 **props.api** — `refresh()` re-scatters street furniture after roads change (props also listen to `roads:changed`).
 **traffic.api** — `setDensity(0..2)`, `spawnBurst(n)`.
-**simulation.api** — `setSpeed(0-3)`, `setTax(type, rate)`, `tick()`, `stats()`, `household(id, back?)` (who lives in a house, and moving them back in), `landValueAt(x, z)` → 0..1 (the city land-value formula with the police/health/education coverage and industry found at that point). The simulation also writes `building.landValue` (same scale) every game hour; growth and level-ups use it.
+**simulation.api** — `setSpeed(0-3)`, `setTax(type, rate)`, `tick()`, `stats()`, `household(id, back?)` (who lives in a house, and moving them back in), `landValueAt(x, z)` → 0..1 (the city land-value formula with the watch, church and guild coverage and the smoke found at that point). The simulation also writes `building.landValue` (same scale) every game hour; growth and level-ups use it.
 **tools** — activate via `events.emit('tool:select', 'road', { type:'avenue' })`; tools set `world.tool`, draw ghost previews, call the APIs above and emit `tool:changed`, `entity:selected`.
 **ui** — renders HUD into `ctx.uiRoot` (its own CSS file), listens to `sim:tick`, `economy:changed`, `time:tick`, `tool:changed`, `entity:selected`, `notification`.
 
@@ -181,6 +183,21 @@ for `game:start`; it must not assume a demo city exists.
 - Houses shape the ground too, whenever they go up. The ground keeper (`terrain/undo.js`) enters that in the step before, so it is levelled back when the house goes, and leaves the ground alone round a newer house that stays.
 - Changes made through the module APIs directly (scripts, the demo city) are not recorded. If streets or public buildings change that way, the history forgets everything rather than undo onto a town it does not know.
 
+## 5d. Zones and their uses
+
+`src/shared/zoneCatalog.js` is the one table of what land can be zoned for: four zones (`homes`, `market`, `workshops`, `waterfront`) with two uses each. The first use of a zone serves the town, the second earns about twice as much from the same ground. A plot's and a building's `type` is a **use**; `zoneOf(type)` gives its zone. Taxes and demand bars go by zone, everything else by use. Nothing outside the table should compare type ids to find out how big, smoky or profitable a use is: ask for its field.
+
+What the uses do for each other is kept in `economy.needs`, all 0..1 and worked out once a game hour:
+
+| | from | does |
+|---|---|---|
+| `supplied` | shop workers against population | happiness |
+| `fed` | fishermen against population, at most 0.6 | counts as grain in every home (`economy.food` is both together) |
+| `builders` | builders' yards against population | construction and improvements up to 60 % faster (`buildings`) |
+| `cargo` | warehouses against trading houses and curing sheds | those two earn 50–100 % of their worth |
+
+Painting another use of the **same** zone over a built plot converts it: `ZoneGrid` takes the plot whole if the brush covers half of it, `buildings` keeps the house and its level and puts it back under scaffolding. Another zone clears the plot as before. `node --test tools/uses.test.mjs` covers the table, the coast and the yields. The reasons behind all this, and what comes next, are in [DESIGN.md](DESIGN.md).
+
 ## 6. Events
 
 `terrain:ready`, `roads:changed`, `zones:changed`, `building:added`, `building:removed`, `sim:tick` (once per game minute), `economy:changed`, `time:tick` (every frame with `{hour, day}`), `time:set`, `time:speed`, `weather:set`, `tool:select (tool, options)`, `tool:changed`, `entity:selected` — payload `{ kind:'building'|'road'|'lot'|'service'|'park', id, entity }` or `null` on deselect (tools MUST include `entity`), `infoview:changed { view:'traffic'|'landvalue'|'pollution'|'happiness'|'power'|'water'|'zoning'|null, buildings, terrain }` (emitted by ui; roads/buildings/terrain tint accordingly), `notification` `{ kind, title, text }`, `service:added`, `services:changed`, `parks:changed`, `history:changed { undo, redo, did }` (labels or null; `did` is `'undo'`, `'redo'` or null), `audio:*` (see §4), `assets:progress`, `engine:resize`, `modules:ready`, `game:ready`.
@@ -210,7 +227,7 @@ For performance comparisons, use `measuredFps` and `p95FrameMs` from the check s
 Then **Read the PNG(s)** and inspect the `.log.json` (GPU string, errors, draw calls, fps). URL params: `?seed=…&time=…&cam=…&quality=…&weather=…&demo=0&focus=terrain,environment`. `--eval "__game.setTool('zone')"` runs JS before the shot; `--view '{"target":{"x":..,"z":..},"distance":..,"yaw":..,"pitch":..}'` sets a raw camera. `window.__game` exposes `world, scene, camera, setCamera, setTime, setWeather, setTool, stats(), sceneSummary(), presets`. A preset may carry `time` (`{ target, distance, yaw, pitch, time: 16.2 }`) and `setCamera` applies it; an explicit `--time` still wins. Demo/other code can add presets (`__game.presets.downtown = {...}`).
 The demo city (`src/demo/DemoCity.js`, `?demo=1`) places the eight port services through the same API used by the build menu. They take plots on the street and the houses fill the rest of the block. Its parks go through the parks API as well.
 
-The catalogue in `src/shared/portServices.js` supplies prices, footprints, capacities and units to the simulation and HUD. Seven services have local coverage. Water wells and granaries support settlement, churches reduce departures, and pubs earn excise. A pub's trade ranges from 40% to 100% according to well coverage at its site. Adding or removing a well refreshes the affected trade and pub coverage before the next hourly update. Watch patrols reduce disorder and theft. Customs coverage is weighted by commercial and industrial jobs. The guild trains apprentices over time and raises duties through the economy's skill variable (`education`).
+The catalogue in `src/shared/portServices.js` supplies prices, footprints, capacities and units to the simulation and HUD. Seven services have local coverage. Water wells and granaries support settlement, churches reduce departures, and pubs earn excise. A pub's trade ranges from 40% to 100% according to well coverage at its site. Adding or removing a well refreshes the affected trade and pub coverage before the next hourly update. Watch patrols reduce disorder and theft. Customs coverage is weighted by the jobs in the market, workshops and waterfront. The guild trains apprentices over time and raises duties through the economy's skill variable (`education`).
 
 Treasure hides pool storage across the port. Hidden gold stays spendable. Only exposed gold incurs theft losses. The weekly report separates theft, pub excise and customs duties. Run `node --test tools/services.test.mjs` for the service and treasury tests.
 

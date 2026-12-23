@@ -360,8 +360,8 @@ function resite(e, lot, minCap = { residents: e.b.residents, jobs: e.b.jobs }) {
 
 /** Another use of the same zone: the house stays, and is rebuilt inside its walls while everybody is out. */
 function convert(e, type) {
-  const b = e.b;
-  Object.assign(b, { type, state: 'construction', progress: 1 - CONVERT, builtAt: null });
+  const b = e.b, standing = b.state === 'construction' ? b.progress : 1;
+  Object.assign(b, { type, state: 'construction', progress: Math.min(standing, 1 - CONVERT), builtAt: null });
   e.minCap = null;
   e.duration = buildSeconds(type, b.level);
   applyRecipe(e);
@@ -643,7 +643,7 @@ function applyTint(e) {
   const b = e.b;
   let col = null;
   if (infoView === 'zoning') {
-    col = _c.set(USES[b.type] ? USES[b.type].color : '#ffffff').convertSRGBToLinear();
+    col = _c.set(USES[b.type] ? USES[b.type].color : '#ffffff');
   } else {
     const v = infoValue(b);
     if (v != null) col = gradient(v, _c);

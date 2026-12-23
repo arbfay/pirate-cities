@@ -1,6 +1,6 @@
 # Pirate Cities
 
-Build a Mediterranean port in 1680. Lay muddy lanes and cobbled market streets, make room for homes and workshops, and decide how much of the treasury to spend on the next neighbourhood. Riders, coaches and cargo carts follow the roads you build.
+Build a Mediterranean port in 1680. Lay muddy lanes and cobbled market streets, and decide what every plot is for: feeding and supplying the town, or filling the treasury. Riders, coaches and cargo carts follow the roads you build.
 
 ![The demo port seen from the water in Pirate Cities](assets/pirate-harbour.jpg)
 
@@ -25,25 +25,42 @@ With the development server running, these links skip the menu.
 ## Build your first neighbourhood
 
 1. Press **1** and click twice to lay a street. Press **G** to snap road points to the grid.
-2. Press **2** and paint residential zones along the street. Leave space for shops and workshops so new arrivals can find jobs. Plots follow the street round its bends, and houses fill them back to the garden fence. Let the clock run while buildings go up.
+2. Press **2**, pick Cottages and paint along the street. Leave space for shops and workshops so new arrivals can find work and bread. Plots follow the street round its bends, and houses fill them back to the garden fence. Let the clock run while buildings go up.
 3. Press **3** to dig a well and build a granary near the homes. They snap to the street with a yard of their own, and any house they would replace shows in red before you click. Press **6** to check which households they reach.
 4. Place a pub near the well. Select it to check the kitchen's water supply, then hover over the treasury to see how much excise the port earns each week.
 5. Press **4** and click the empty middle of a block to turn it into a park. Homes nearby gain value and their people cheer up.
 
 ![A Dockside Pub with the eight port services open in the build menu](assets/port-services.jpg)
 
+## What to do with a plot
+
+There are four zones, and each offers two uses. One serves the town, the other earns about twice as much from the same ground.
+
+| Zone | Serves the town | Earns more |
+| --- | --- | --- |
+| **Homes** | **Cottages** house settled families, who lift the mood of the whole town. | **Lodging houses** bring three times the hands, along with drink and trouble. |
+| **Market** | **Shops and taverns** keep people supplied, and a supplied town is a happy one. | **Trading houses** pay the best taxes and duties. |
+| **Workshops** | **Builders’ yards** put up and improve houses up to 60 % faster. | **Curing sheds** give plenty of jobs and money, but the smoke bothers the neighbours. |
+| **Waterfront** | **Fishing huts** feed up to 60 % of the town. | **Warehouses** ship what trading houses and curing sheds make. Without them, those earn half. |
+
+The bar under each card in the menu shows how much the town wants it right now. Hover over a card for the jobs, the tax and the effect so far. The waterfront needs the sea or a river within 60 m; ground that is too far away shows in red under the brush.
+
+Changed your mind? Paint the other use over a plot, or select a house and use **Change to**. The house stays and is rebuilt inside.
+
+![The zoning menu over a new harbour, with the four zones coloured on the ground](assets/zones.jpg)
+
 ## Running the port
 
 | Service | What changes in the city |
 | --- | --- |
 | Water Well | Fresh water attracts settlers and lets nearby pubs run their kitchens. |
-| Granary | A steady grain supply helps families settle and reduces departures during shortages. |
+| Granary | A steady grain supply helps families settle and reduces departures during shortages. Fishing huts take over part of the job. |
 | Dockside Pub | Patrons lift local spirits and pay excise. A pub beyond well range trades at 40% capacity. |
 | Church | Full parish coverage halves departures during hardship. |
 | Town Watch | Patrols calm pub crowds, reduce theft and raise nearby land values. |
 | Treasure Hide | Each hide protects up to ƒ200,000 anywhere in the port. You can still spend the gold. |
-| Customs House | Collects duties on staffed shops and workshops within reach. |
-| Navigators’ Guild | Trains apprentices over time, increasing customs revenue and demand for merchant offices. |
+| Customs House | Collects duties on whatever is made, sold or shipped within reach. Trading houses owe the most. |
+| Navigators’ Guild | Trains apprentices over time, increasing customs revenue and demand for trading houses. |
 
 ## Parks and squares
 
@@ -59,7 +76,7 @@ The same menu has palms, benches, lanterns, stalls, cannon and ten other things 
 
 ![A Physic Garden laid out between the houses, with the Parks menu open](assets/parks.jpg)
 
-**Harbour development is next.** The demo's sailing ships and piers are scenery. Customs revenue currently comes from local jobs. Buildable docks, shipyards and cargo voyages that affect the economy are planned.
+**What comes next.** Farms, woodcutting and quarries on land that suits them, then ships that buy what the port makes, for the Crown or for pirates. The demo's sailing ships and piers are still scenery. [DESIGN.md](DESIGN.md) has the plan and the reasons.
 
 ## Controls
 
@@ -81,7 +98,7 @@ The same menu has palms, benches, lanterns, stalls, cannon and ten other things 
 
 ## Development
 
-Pirate Cities uses Three.js and Vite. The [architecture guide](ARCHITECTURE.md) describes how the [simulation](src/modules/simulation), [interface](src/modules/ui) and other modules share the world. The [service catalogue](src/shared/portServices.js) defines prices, upkeep, capacities and coverage radii, and the [park catalogue](src/shared/parkCatalog.js) does the same for parks and decorations.
+Pirate Cities uses Three.js and Vite. The [architecture guide](ARCHITECTURE.md) describes how the [simulation](src/modules/simulation), [interface](src/modules/ui) and other modules share the world. The [zone catalogue](src/shared/zoneCatalog.js) holds everything that tells the uses of land apart, the [service catalogue](src/shared/portServices.js) defines prices, upkeep, capacities and coverage radii, and the [park catalogue](src/shared/parkCatalog.js) does the same for parks and decorations.
 
 ```sh
 node --test tools/*.test.mjs
