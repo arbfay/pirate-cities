@@ -9,7 +9,7 @@
  *     setInfoView, stats, internals
  *
  * Records: { id, lotId, type, level, x, y, z, yaw, w, d, height, floors, residents, jobs, state, progress,
- *            seed, age, stacks:[{x,y,z,r}], vents:[{x,y,z}] }   (stacks / vents in world coordinates — effects)
+ *            seed, age, stacks:[{x,y,z,r}] }   (stacks in world coordinates — effects)
  * Events out: building:added, building:removed, building:levelup, building:completed.
  * Events in:  zones:changed (lots removed / rezoned → buildings removed), entity:selected, infoview:changed.
  *
@@ -194,7 +194,6 @@ function applyRecipe(e) {
 function standOn(e) {
   const b = e.b, r = e.recipe;
   b.stacks = r.stacks.map((s) => toWorld(b, s));
-  b.vents = r.vents.map((v) => toWorld(b, v));
   b.chimneys = b.stacks; // alias consumed by effects
   // the walls themselves, as opposed to the plot: what props and people have to walk round
   b.prints = r.prints.map((p) => ({ ...fromLocal(b.x, b.z, b.yaw, p.x, p.z), w: p.w, d: p.d, yaw: b.yaw }));
@@ -271,7 +270,7 @@ function spawn(lot, opts = {}) {
   const b = {
     id, lotId: lot.id, type, level, x: lot.x, y: 0, z: lot.z, yaw: lot.yaw || 0, w: lot.w, d: lot.d,
     height: 0, floors: 0, residents: 0, jobs: 0, state, progress, seed, age: 0, builtAt: null,
-    roadSegmentId: lot.roadSegmentId != null ? lot.roadSegmentId : null, stacks: [], vents: [],
+    roadSegmentId: lot.roadSegmentId != null ? lot.roadSegmentId : null, stacks: [],
   };
   const e = { b, lot, site: groundOf(lot), recipe: null, refs: [], detail: null, detailStep: -1, plinth: null, duration: buildSeconds(type, level) };
   applyRecipe(e);
@@ -312,6 +311,9 @@ function remove(id) {
   return true;
 }
 
+/** Does a plot still hold all the ground a house was laid out on? It may have lost a side yard since. */
+const standsOn = (lot, site) => !lot.poly || holds(lot.poly, site.poly || rectPoly(site.x, site.z, site.w, site.d, site.yaw), 0.8);
+
 function setLevel(id, level) {
   const e = entries.get(id);
   if (!e) return null;
@@ -319,7 +321,7 @@ function setLevel(id, level) {
   if (level === e.b.level) return e.b;
   const b = e.b;
   const up = level > b.level;
-  if (e.lot && e.lot.poly && !holds(e.lot.poly, rectPoly(e.site.x, e.site.z, e.site.w, e.site.d, e.site.yaw), 0.8)) resite(e, e.lot);   // a side yard went since it was built
+  if (e.lot && !standsOn(e.lot, e.site)) resite(e, e.lot);   // a side yard went since it was built
   if (up) {
     // nobody has to move out for an improvement
     e.minCap = { residents: b.residents || 0, jobs: b.jobs || 0 };
@@ -359,14 +361,12 @@ function resite(e, lot, minCap = { residents: e.b.residents, jobs: e.b.jobs }) {
 }
 
 /** Another use of the same zone: the house stays, and is rebuilt inside its walls while everybody is out. */
-function convert(e, type) {
+function convert(e, lot) {
   const b = e.b, standing = b.state === 'construction' ? b.progress : 1;
-  Object.assign(b, { type, state: 'construction', progress: Math.min(standing, 1 - CONVERT), builtAt: null });
+  Object.assign(b, { type: lot.type, state: 'construction', progress: Math.min(standing, 1 - CONVERT), builtAt: null });
   e.minCap = null;
-  e.duration = buildSeconds(type, b.level);
-  applyRecipe(e);
-  remount(e);
-  bump();
+  e.duration = buildSeconds(b.type, b.level);
+  if (standsOn(lot, e.site)) { applyRecipe(e); remount(e); bump(); } else resite(e, lot, null);
 }
 
 /** Drop buildings whose lot vanished, went to another zone or no longer holds them; re-link lot objects after a zoning rebuild. */
@@ -381,7 +381,7 @@ function reconcile(lots) {
     const b = e.b;
     if (lot.type !== b.type) {
       if (zoneOf(lot.type) !== zoneOf(b.type)) { dead.push(b.id); continue; }
-      convert(e, lot.type);
+      convert(e, lot);
     }
     if (e.lot === lot && e.heldBy === lot.poly && e.held === b.prints) { lot.buildingId = b.id; continue; }   // nothing moved since the last look
     // the plot may have changed shape round the house; the house stays as long as it still fits on it
@@ -476,6 +476,8 @@ function growthStep(dt) {
   const eco = ctxRef.world.economy || {};
   const landValue = Number.isFinite(eco.landValue) ? eco.landValue : 0.4;
   const happiness = Number.isFinite(eco.happiness) ? eco.happiness : 0.6;
+  // builders' yards get round to a plot sooner, put the roof on faster and are back sooner with improvements
+  const builders = 1 + BUILDERS * ((eco.needs && eco.needs.builders) || 0);
   // land value where it matters: at the lot / building (simulation), else the city-wide figure
   const sim = ctxRef.world.simulation && ctxRef.world.simulation.api;
   const landValueAt = (x, z) => {
@@ -487,7 +489,7 @@ function growthStep(dt) {
   for (const lot of lots) {
     if (lot.buildingId != null || byLot.has(lot.id)) continue;
     if (!TYPES.includes(lot.type)) continue;
-    const p = (hours / MEAN_FILL_HOURS) * demandFor(lot.type) * growthRate * boost;
+    const p = (hours / MEAN_FILL_HOURS) * demandFor(lot.type) * growthRate * boost * builders;
     if (rng() >= p) continue;
     const t = ctxRef.world.terrain;
     if (t && typeof t.isWater === 'function' && t.isWater(lot.x, lot.z)) continue;
@@ -497,8 +499,6 @@ function growthStep(dt) {
     if (rng() < lv * 0.35) level++;
     spawn(lot, { level });
   }
-  // builders' yards put roofs on faster, and get round to improvements sooner
-  const builders = 1 + BUILDERS * ((eco.needs && eco.needs.builders) || 0);
   // construction progress and ageing (age counts from completion: MATURE_AGE is "finished for 14 h")
   for (const e of entries.values()) {
     const b = e.b;

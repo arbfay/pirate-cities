@@ -95,12 +95,12 @@ export class Milestones {
     check('watch', pop >= 60 && e.disorder > 0.25, 'warning', 'Rowdy patrons', 'Place the Town Watch near homes served by pubs.');
     check('church', pop >= 100 && cov.church < 0.3 && e.unemployment > 0.2, 'info', 'Families leaving', 'Church relief helps households stay until they find work.');
     check('hide', e.port?.theft > 300, 'info', 'Gold going missing', 'A treasure hide protects up to ƒ200,000 from theft. You can still spend the gold.');
-    check('unemployment', pop >= 80 && e.unemployment > 0.15, 'warning', 'High unemployment', `${Math.round(e.unemployment * 100)} % of the workforce is out of work. Zone workshops, a market or the waterfront.`);
+    check('unemployment', pop >= 80 && e.unemployment > 0.15, 'warning', 'High unemployment', `${Math.round(e.unemployment * 100)} % of the workforce is out of work, pays little and starts to leave. Zone workshops, a market or the waterfront.`);
     // structural shortage: more jobs than a fully occupied housing stock could ever staff
     check('jobs', pop >= 80 && e.jobs > 30 && e.unemployment < 0.05 && e.jobs > e.residentialCapacity * 0.62 * 1.25, 'info', 'Not enough hands', 'Workshops and warehouses stand half empty. Lodging houses bring workers quickest.');
     check('shops', pop >= 120 && e.needs.supplied < 0.4, 'info', 'Nothing in the shops', 'People walk miles for bread and candles. Zone shops and taverns to lift their mood.');
     check('cargo', e.uses.trade.jobs + e.uses.curing.jobs > 40 && e.needs.cargo < 0.4, 'info', 'Casks pile up', 'Trading houses and curing sheds earn half their worth until warehouses can ship their goods.');
-    check('happiness', pop >= 50 && e.happiness < 0.4, 'warning', 'Citizens are unhappy', 'Happiness is low. Check services, taxes and traffic.');
+    check('happiness', pop >= 50 && e.happiness < 0.45, 'warning', 'The town is in a bad mood', 'Unhappy people pay less and move away. Look at water, food, shops, taxes and smoke near homes.');
     check('deficit', e.net < 0 && e.money < 60000, 'warning', 'Budget deficit', `The city loses ƒ${fmt(-e.net)} a ${e.period || 'week'}. Raise taxes or cut services.`);
     check('bankrupt', e.money < 0, 'alert', 'The city is broke', 'Services run at reduced efficiency until the budget recovers.');
     e.alerts = alerts;

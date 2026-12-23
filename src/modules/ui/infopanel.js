@@ -246,7 +246,7 @@ export function createInfoPanel(hud) {
 
   /** The same ground for the zone's other purpose. */
   function changeUse(lot, use) {
-    const paint = () => world.zones.api.paint(lot.cells.map((c) => ({ ...c })), use.id);
+    const paint = () => world.zones.api.paint(lot.cells, use.id);
     if (world.history) world.history.run(`Change to ${use.name.toLowerCase()}`, paint); else paint();
   }
 
@@ -301,7 +301,7 @@ export function createInfoPanel(hud) {
     }
     if (v.lot && otherUse(v.lot.type)) {
       const next = USES[otherUse(v.lot.type)], standing = v.kind === 'building';
-      const b = h('button.fc-btn', { 'aria-label': `Change to ${next.name}`, onClick: () => { changeUse(v.lot, next); if (!standing) refresh(); } }, svg(icon(next.icon)), next.name);
+      const b = h('button.fc-btn', { 'aria-label': `Change to ${next.name}`, onClick: () => { changeUse(v.lot, next); refresh(); } }, svg(icon(next.icon)), next.name);
       hud.tooltip.attach(b, () => ({ icon: next.icon, color: next.color, title: `Change to ${next.name}`, desc: `${next.description}${standing ? ' The house stays, but is empty until it has been rebuilt inside.' : ''}`, rows: useRows(next.id, world.economy) }));
       foot.appendChild(h('div.fc-info-change', h('span', 'Change to'), b));
     }

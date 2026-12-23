@@ -413,26 +413,20 @@ export async function buildDemoCity(ctx) {
     if (!zones || typeof zones.cellsInRect !== 'function') return;
     siteCells = [];
     buckets.clear();
-    const seen = new Set();
     for (const c of zones.cellsInRect(-world.half, -world.half, world.half, world.half)) {
-      const k = c.cz * 65536 + c.cx;
-      if (seen.has(k)) continue;
-      seen.add(k);
-      const p = world.cellCenter(c.cx, c.cz);
-      const real = zones.cellAt(p.x, p.z);
-      const l = toLocal(real ? real.x : p.x, real ? real.z : p.z);
+      const l = toLocal(c.x, c.z);
       const i = colOf(l.u), j = rowOf(l.v);
-      if (i >= 0 && j >= 0 && `${i},${j}` === SITE_BLOCK) { siteCells.push({ cx: c.cx, cz: c.cz }); continue; }
+      if (i >= 0 && j >= 0 && `${i},${j}` === SITE_BLOCK) { siteCells.push(c); continue; }
       const t = landUse(l.u, l.v);
-      if (t) push(t, { cx: c.cx, cz: c.cz });
+      if (t) push(t, c);
     }
     for (const [type, cells] of buckets) zones.paint(cells, type);
     // every plot that lies by the water goes to the boats: warehouses off the middle of town, fishermen beyond
     const quays = { wharf: [], fishing: [] };
     for (const lot of world.zones.lots) {
-      if (!lot.cells.every((c) => zones.allows(world.cellCenter(c.cx, c.cz), 'wharf'))) continue;
+      if (!lot.cells.every((c) => zones.allows(c, 'wharf'))) continue;
       const u = Math.abs(toLocal(lot.x, lot.z).u);
-      quays[u < 420 ? 'wharf' : 'fishing'].push(...lot.cells.map((c) => ({ cx: c.cx, cz: c.cz })));
+      quays[u < 420 ? 'wharf' : 'fishing'].push(...lot.cells);
     }
     for (const type in quays) if (quays[type].length) zones.paint(quays[type], type);
     await frames(ctx, 2);
@@ -768,8 +762,8 @@ function scoreSite(terrain, world, x, z) {
   }
   const shorePref = shoreDist > 1200 ? -70 : -Math.abs(shoreDist - 430) * 0.055;
   // Out-of-bounds is the expensive one: `build()` silently clips a road run that leaves the map, so a
-  // site near the edge loses whole districts and lands the population under the 15k floor (seeds 1,
-  // 12 and 42 all failed that way). Weight it an order of magnitude above roughness.
+  // site near the edge loses whole districts and leaves a village where a port was meant to be (seeds 1,
+  // 12 and 42 all went that way). Weight it an order of magnitude above roughness.
   const score = -(rough / n) * 3.4 - (wet / n) * 900 - (oob / n) * 2600 + shorePref - Math.hypot(x, z) / 1400;
   void good; void wsum;
   return { cx: x, cz: z, ux, uz, vx, vz, shoreDist, score };

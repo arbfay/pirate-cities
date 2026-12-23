@@ -143,5 +143,5 @@ test('hourly settlement, pub disorder, local duties and apprentices feed the wee
   assert.ok(e.budget.excise > 0 && e.budget.duties > 0 && e.budget.theft > 0);
   const tax = Object.values(e.budget.taxes).reduce((sum, amount) => sum + amount, 0);
   assert.ok(Math.abs(e.budget.income - tax - e.budget.excise - e.budget.duties) <= 3);
-  assert.ok(Math.abs(e.budget.expenses - e.budget.services - e.budget.admin - e.budget.theft) <= 2);
+  assert.ok(Math.abs(e.budget.expenses - e.budget.services - e.budget.admin - e.budget.theft - e.budget.grain) <= 2);
 });

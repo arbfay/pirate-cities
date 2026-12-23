@@ -427,7 +427,7 @@ export function portArchitecture(b, lot, recipe, rng) {
     }
   }
 
-  return { mass, detail, stacks, prints, vents: [], height, floors,
+  return { mass, detail, stacks, prints, height, floors,
     main: { x: (bounds.x0 + bounds.x1) / 2, z: (bounds.z0 + front) / 2, w: Math.max(3, bounds.x1 - bounds.x0), d: Math.max(3, front - bounds.z0), h: Math.max(3, bounds.h) },
     residents: recipe.residents, jobs: recipe.jobs };
 }

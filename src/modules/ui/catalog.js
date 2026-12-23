@@ -18,24 +18,26 @@ const pct = (v) => `${Math.round((v || 0) * 100)} %`;
 const PLOT = 12;
 /** What a use does for the town, as it stands. */
 const EFFECT = {
-  cottage: (e) => ({ k: 'Families in cottages', v: pct(e.population > 0 ? e.uses.cottage.residents / e.population : 0) }),
-  lodging: (e) => ({ k: 'Lodgers in town', v: pct(e.population > 0 ? e.uses.lodging.residents / e.population : 0) }),
-  shop: (e) => ({ k: 'Town supplied', v: pct(e.needs.supplied) }),
-  trade: (e) => ({ k: 'Cargo shipped', v: pct(e.needs.cargo) }),
-  craft: (e) => ({ k: 'Building goes faster by', v: pct(e.needs.builders * SERVES.builders) }),
-  curing: (e) => ({ k: 'Cargo shipped', v: pct(e.needs.cargo) }),
-  fishing: (e) => ({ k: 'Town fed on fish', v: pct(e.needs.fed) }),
-  wharf: (e) => ({ k: 'Cargo shipped', v: pct(e.needs.cargo) }),
+  cottage: (e) => [{ k: 'Townspeople in cottages', v: pct(e.population > 0 ? e.uses.cottage.residents / e.population : 0) }],
+  lodging: (e) => [{ k: 'Out of work', v: pct(e.unemployment), cls: e.unemployment > 0.15 ? 'upkeep' : '' }],
+  shop: (e) => [{ k: 'Town supplied', v: pct(e.needs.supplied) }],
+  trade: (e) => [{ k: 'Cargo shipped', v: pct(e.needs.cargo) }],
+  craft: (e) => [{ k: 'Building goes faster by', v: pct(e.needs.builders * SERVES.builders) }, { k: 'Upkeep saved', v: pct(e.needs.builders * SERVES.repairs) }],
+  curing: (e) => [{ k: 'Cargo shipped', v: pct(e.needs.cargo) }],
+  fishing: (e) => [{ k: 'Town fed on fish', v: pct(e.needs.fed) }, { k: 'Spent on grain', v: `−⁠ƒ${Math.round(e.grain || 0)}`, cls: 'upkeep', per: true }],
+  wharf: (e) => [{ k: 'Cargo shipped', v: pct(e.needs.cargo) }],
 };
 /** The figures that tell two uses of the same ground apart, for the menu and the panel of a plot. */
 export function useRows(id, eco, { plot = true } = {}) {
   const use = USES[id], lo = capacityOf(id, PLOT, 1), hi = capacityOf(id, PLOT, 5), rate = (eco.taxRate && eco.taxRate[use.zone]) || 0;
+  const worth = eco.uses ? eco.uses[id].worth : 1, tax = (n) => Math.round(n * use.tax * rate * worth);
   return [
     ...(plot ? [
       { k: `${use.zone === 'homes' ? 'People' : 'Jobs'} on 24 × 32 m`, v: `${lo} to ${hi}` },
-      { k: `Tax from it at ${Math.round(rate * 1000) / 10} %`, v: `⁠ƒ${Math.round(lo * use.tax * rate)} to ƒ${Math.round(hi * use.tax * rate)}`, cls: 'free', per: true },
+      { k: `Tax from it at ${Math.round(rate * 1000) / 10} %`, v: `⁠ƒ${tax(lo)} to ƒ${tax(hi)}`, cls: 'free', per: true },
     ] : []),
-    ...(eco.needs ? [EFFECT[id](eco)] : []),
+    ...(worth < 0.95 ? [{ k: 'Earns, of its full worth', v: pct(worth), cls: 'upkeep' }] : []),
+    ...(eco.needs ? EFFECT[id](eco) : []),
     { k: 'Demand', v: pct(eco.demandByUse && eco.demandByUse[id]) },
   ];
 }

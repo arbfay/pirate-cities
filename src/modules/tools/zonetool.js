@@ -1,8 +1,8 @@
 /**
- * Zoning brush — drag a marquee or paint freehand, with a live per-cell preview that only shows
- * the cells the zoning module would really create (queried through zones.api.cellAt, so the
- * preview is oriented to the road exactly like the finished zone). Cells a use cannot have — the
- * waterfront away from the water — show red, and the label says why.
+ * Zoning brush — drag a marquee or paint freehand. The live preview comes from zones.api.survey, the same
+ * answer painting works from, so it shows exactly what will change: whole plots where a house would be
+ * given another use, nothing where one would be left alone, and red where a use cannot go (the waterfront
+ * away from the water), with the reason on the label.
  *
  *   LMB drag      rectangle fill        Shift + LMB drag   freehand brush
  *   RMB           erase (same modes)    [ / ]              brush size 1…5 cells
@@ -29,55 +29,32 @@ export function createZoneTool(env) {
     return c;
   }
 
-  /** Cells the zoning grid would actually paint inside an axis-aligned world rect. */
-  function cellsInRect(x0, z0, x1, z1) {
+  /** What the brush or marquee covers: its cells, and its middle, which decides about the house under the pointer. */
+  function covered({ x0, z0, x1, z1 }) {
     const a = api();
-    if (!a || typeof a.cellAt !== 'function') return [];
-    if (x0 > x1) { const t = x0; x0 = x1; x1 = t; }
-    if (z0 > z1) { const t = z0; z0 = z1; z1 = t; }
-    const step = world.cellSize * 0.5;
-    const nx = Math.min(160, Math.ceil((x1 - x0) / step) + 1);
-    const nz = Math.min(160, Math.ceil((z1 - z0) / step) + 1);
-    const seen = new Set();
-    const out = [];
-    for (let j = 0; j <= nz; j++) {
-      for (let i = 0; i <= nx; i++) {
-        const x = x0 + Math.min(x1 - x0, i * step);
-        const z = z0 + Math.min(z1 - z0, j * step);
-        const c = a.cellAt(x, z);
-        if (!c) continue;
-        if (c.x < x0 || c.x > x1 || c.z < z0 || c.z > z1) continue;
-        const k = c.cx + ',' + c.cz;
-        if (seen.has(k)) continue;
-        seen.add(k);
-        out.push(c);
-      }
-    }
-    return out;
+    return { cells: a ? a.cellsInRect(x0, z0, x1, z1) : [], at: { x: (x0 + x1) / 2, z: (z0 + z1) / 2 } };
   }
-
   function brushRect(p) {
     const r = (S.brush * world.cellSize) / 2;
     return { x0: p.x - r, z0: p.z - r, x1: p.x + r, z1: p.z + r };
   }
-
-  function previewCells() {
-    const staged = S.staged;
-    if (staged) return staged.cells;
-    const g = env.ground();
-    if (!g) return [];
-    if (S.drag && S.drag.mode === 'rect') {
-      const d = S.drag;
-      return cellsInRect(d.x0, d.z0, g.x, g.z);
-    }
-    const r = brushRect(g);
-    return cellsInRect(r.x0, r.z0, r.x1, r.z1);
+  /** The marquee, or the brush at its end when it is too small to cover anything. */
+  function marquee(d, g) {
+    const area = covered({ x0: d.x0, z0: d.z0, x1: g.x, z1: g.z });
+    return area.cells.length ? area : covered(brushRect(g));
   }
 
-  function paint(cells, type) {
+  function preview(type) {
+    const g = env.ground(), a = api();
+    if (!S.staged && !g) return { cells: [], refused: [] };
+    const area = S.staged || (S.drag && S.drag.mode === 'rect' ? marquee(S.drag, g) : covered(brushRect(g)));
+    return a ? a.survey(area.cells, type, { at: area.at }) : { cells: [], refused: [] };
+  }
+
+  function paint({ cells, at }, type) {
     const a = api();
     if (!a || !cells.length) return 0;
-    const n = env.act(type ? `${nameOf(type)} zoning` : 'Erased zoning', () => a.paint(cells.map((c) => ({ cx: c.cx, cz: c.cz })), type));
+    const n = env.act(type ? `${nameOf(type)} zoning` : 'Erased zoning', () => a.paint(cells, type, { at }));
     if (n) env.audio(type ? 'zone' : 'bulldoze');
     return n;
   }
@@ -111,49 +88,32 @@ export function createZoneTool(env) {
         S.erase = drag.button === 2;
       }
       if (S.drag.mode === 'paint') {
-        const r = brushRect(g);
-        paint(cellsInRect(r.x0, r.z0, r.x1, r.z1), S.erase ? null : S.type);
+        paint(covered(brushRect(g)), S.erase ? null : S.type);
       }
     } else if (!S.drag && (env.click || env.rightClick)) {
       // plain click (or a synthetic one from the debug api): stamp the brush once
-      const r = brushRect(g);
-      paint(cellsInRect(r.x0, r.z0, r.x1, r.z1), env.rightClick ? null : S.type);
+      paint(covered(brushRect(g)), env.rightClick ? null : S.type);
     } else if (S.drag) {
       // released
-      const d = S.drag;
-      const end = env.lastGround || g;
-      if (d.mode === 'rect') {
-        const cells = cellsInRect(d.x0, d.z0, end.x, end.z);
-        if (cells.length) paint(cells, S.erase ? null : S.type);
-        else if (env.click || env.rightClick) {
-          const r = brushRect(end);
-          paint(cellsInRect(r.x0, r.z0, r.x1, r.z1), S.erase ? null : S.type);
-        }
-      }
+      if (S.drag.mode === 'rect') paint(marquee(S.drag, env.lastGround || g), S.erase ? null : S.type);
       S.drag = null;
     }
   }
 
   // ---------------------------------------------------------------- drawing
   function draw() {
-    const { vec, fill, groundY } = env;
-    const cells = previewCells();
+    const { fill, groundY } = env;
     const staged = S.staged;
     const erase = staged ? staged.erase : (S.drag ? S.erase : env.input.buttonDown(2));
     const type = staged ? staged.type : S.type;
     const col = erase ? PAL.bad : zoneColor(type);
-    const a = api(), refuses = (c) => !erase && a && a.allows && !a.allows(c, type);
-    let refused = 0;
-    for (const c of cells) {
-      const no = refuses(c), q = c.corners;
-      if (no) refused++;
-      const p = [];
-      for (let i = 0; i < 4; i++) {
-        const x = q[i * 2], z = q[i * 2 + 1];
-        p.push({ x, y: groundY(x, z) + 0.03, z });
-      }
-      fill.quad(p[0], p[1], p[2], p[3], [0, 0, 1, 0, 1, 1, 0, 1], no ? PAL.bad : col, [erase ? 0.75 : no ? 0.45 : 0.85, erase || no ? 4 : 2, 2.2, 0]);
-    }
+    const { cells, refused } = preview(erase ? null : type);
+    const tile = (c, colour, alpha, pattern) => {
+      const p = [0, 2, 4, 6].map((i) => ({ x: c.corners[i], y: groundY(c.corners[i], c.corners[i + 1]) + 0.03, z: c.corners[i + 1] }));
+      fill.quad(p[0], p[1], p[2], p[3], [0, 0, 1, 0, 1, 1, 0, 1], colour, [alpha, pattern, 2.2, 0]);
+    };
+    for (const c of cells) tile(c, col, erase ? 0.75 : 0.85, erase ? 4 : 2);
+    for (const c of refused) tile(c, PAL.bad, 0.45, 4);
     const g = staged ? staged.at : env.ground();
     if (!g) return;
     // marquee / brush frame
@@ -172,27 +132,22 @@ export function createZoneTool(env) {
       const box = { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2, w: Math.abs(r.x1 - r.x0), d: Math.abs(r.z1 - r.z0), yaw: 0 };
       drawFootprint(env, box, erase ? PAL.badHi : PAL.accentHi, { width: 2.2, glow: 1.0, corner: 2, brackets: true });
     }
-    const n = cells.length - refused, area = n * world.cellSize * world.cellSize, dry = refused > 0 && n === 0;
+    const n = cells.length, area = n * world.cellSize * world.cellSize, dry = refused.length > 0 && n === 0;
     const chip = env.nextChip();
     chip.set({
       value: dry ? 'Too far from the water' : `${n} cell${n === 1 ? '' : 's'}`,
       title: dry ? nameOf(type) : `${(area / 10000).toFixed(2)} ha`,
-      sub: erase ? 'Erase zoning' : refused ? `Needs the sea or a river within ${QUAY_REACH} m` : nameOf(type),
+      sub: erase ? 'Erase zoning' : refused.length ? `Needs the sea or a river within ${QUAY_REACH} m` : nameOf(type),
       tone: erase || dry ? 'bad' : 'accent',
     });
     chip.place(g.x, groundY(g.x, g.z) + 6.5, g.z);
-    void vec;
   }
 
   function stage(spec) {
     if (!spec) { S.staged = null; return; }
     S.type = spec.type || S.type;
-    const rect = spec.rect || null;
-    const cells = rect ? cellsInRect(rect.x0, rect.z0, rect.x1, rect.z1) : [];
-    S.staged = {
-      cells, rect, type: S.type, erase: !!spec.erase,
-      at: spec.at || (rect ? { x: (rect.x0 + rect.x1) / 2, z: (rect.z0 + rect.z1) / 2 } : null),
-    };
+    const rect = spec.rect || null, area = rect ? covered(rect) : { cells: [], at: null };
+    S.staged = { ...area, rect, type: S.type, erase: !!spec.erase, at: spec.at || area.at };
   }
 
   return { name: 'zone', enter, exit, update, draw, cancel, stage, state: S, cursorStyle: () => 'cell' };

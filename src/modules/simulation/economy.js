@@ -63,13 +63,17 @@ export function taxMood(rates) {
 }
 
 // --- what the uses of land do for the town ---------------------------------------------------------
-/** Jobs of each use a balanced town wants per inhabitant (they add up to nearly everybody who works). */
-const WANTED = { shop: 1 / SERVES.shop, trade: 0.09, craft: 0.08, curing: 0.13, fishing: 0.05, wharf: 0.09 };
 const FED_AT_MOST = 0.6;           // nobody lives on fish alone
+/** Jobs of each use a balanced town wants per inhabitant (they add up to nearly everybody who works). */
+const WANTED = { shop: 1 / SERVES.shop, trade: 0.09, craft: 0.08, curing: 0.13, fishing: FED_AT_MOST / SERVES.fishing };
 const DOCKHANDS = 0.4;             // warehouse workers it takes to ship what one merchant or curer turns over
 const EXPORTS = ['trade', 'curing'];
-const COMPANY = 0.05;              // settled families lift the mood by this much, a town of lodgers lowers it
-const SUPPLIES = 0.12;             // happiness between a town without shops and one that lacks nothing
+const COMPANY = 0.08;              // settled families lift the mood by this much, a town of lodgers lowers it
+const SUPPLIES = 0.25;             // happiness between a town without shops and one that lacks nothing
+const GRAIN = 1.2;                 // ƒ a week for the grain one person eats: it comes by ship, fish and garden greens do not
+const JOBLESS_TAX = 0.2;           // what somebody without work still pays of the tax on homes
+/** How readily they pack up when life turns sour: a family has more to lose than a lodger. */
+const RESTLESS = { cottage: 0.7, lodging: 1.5 };
 const THIRST = { cottage: 0.7, lodging: 1.7 };   // what they drink, and the trouble it makes, against the average
 
 const SLOT = Object.fromEntries(LOCAL_IDS.map((id, index) => [id, index]));
@@ -80,8 +84,15 @@ export function departureRate(hardship, water, grain, relief) {
   return (hardship + shortage) * (1 - 0.5 * relief);
 }
 
-/** What is left of an exporter's trade when the warehouses cannot move all of it. */
-export const shipped = (e) => 0.5 + 0.5 * e.needs.cargo;
+/**
+ * What a use earns against its full worth. An exporter sells half when no warehouse can ship the rest; shops, builders,
+ * fishermen and warehouses live off what the town needs of them (`economy.busy`), and stand idle once it has enough.
+ */
+export const worth = (e, use) => (EXPORTS.includes(use) ? 0.5 + 0.5 * e.needs.cargo : use in e.busy ? 0.4 + 0.6 * e.busy[use] : 1);
+/** What people pay and get done, by how content they are: all of it from 70 % up, little more than half of it below 25 %. */
+export const spirit = (happiness) => 0.55 + 0.45 * clamp01((happiness - 0.25) / 0.45);
+/** Do strangers want to settle here? Not in a miserable town, nor in one where every third man has no work. */
+export const welcome = (happiness, unemployment) => clamp01((happiness - 0.25) / 0.3) * (1 - clamp01((unemployment - 0.12) / 0.2));
 const perUse = (make) => Object.fromEntries(USE_IDS.map((u) => [u, make(u)]));
 const perZone = (make) => Object.fromEntries(ZONE_IDS.map((z) => [z, make(z)]));
 
@@ -93,7 +104,7 @@ export function portAccounts(e, storage) {
   const exposed = gold - protectedGold;
   const theft = exposed * 0.005 * Math.min(1, e.population / 100) * (1 - 0.8 * e.coverage.watch);
   const excise = e.population * e.thirst * e.coverage.pub * 1.3;
-  const goods = USE_IDS.reduce((sum, u) => sum + (e.uses[u] ? e.uses[u].jobs * USES[u].duty * (EXPORTS.includes(u) ? shipped(e) : 1) : 0), 0) * e.jobFill;
+  const goods = USE_IDS.reduce((sum, u) => sum + (e.uses[u] ? e.uses[u].jobs * USES[u].duty * worth(e, u) : 0), 0) * e.jobFill * e.spirit;
   const duties = goods * e.coverage.customs * (0.65 + e.education * 0.55);
   return { protectedGold, storage, exposed, theft, excise, duties };
 }
@@ -116,12 +127,15 @@ export class Economy {
       landValue: 0.3,
       amenity: 0,
       residentialCapacity: 0,
-      /** Per use: buildings, people living there, jobs, both weighted by level for the taxman, ƒ a week. */
-      uses: perUse(() => ({ built: 0, residents: 0, jobs: 0, taxed: 0, pays: 0 })),
+      /** Per use: buildings, people living there, jobs, both weighted by level for the taxman, share of its full tax it pays, ƒ a week. */
+      uses: perUse(() => ({ built: 0, residents: 0, jobs: 0, taxed: 0, worth: 1, pays: 0 })),
       needs: { supplied: 0, fed: 0, builders: 0, cargo: 0 },
-      food: 0,                   // grain or fish on the table, 0..1
+      busy: { shop: 1, craft: 1, fishing: 1, wharf: 1 },
+      food: 0,                   // grain, fish or greens on the table, 0..1
+      grain: 0,                  // ƒ a week for the grain that has to be bought
       demandByUse: perUse(() => 0),
       thirst: 1,
+      spirit: 1,                 // what a town in this mood pays and gets done, 0.55..1
       coverage: Object.fromEntries(LOCAL_IDS.map((id) => [id, 0])),
       budget: null,
       milestone: null,
@@ -151,7 +165,7 @@ export class Economy {
   }
 
   _emptyPeriod() {
-    return { income: 0, expenses: 0, taxes: perZone(() => 0), services: 0, parks: 0, roads: 0, admin: 0, excise: 0, duties: 0, theft: 0, hours: 0 };
+    return { income: 0, expenses: 0, taxes: perZone(() => 0), services: 0, parks: 0, grain: 0, roads: 0, admin: 0, excise: 0, duties: 0, theft: 0, hours: 0 };
   }
   hoursInPeriod() { return HOURS_PER_WEEK; }
 
@@ -211,7 +225,7 @@ export class Economy {
     // ---------- 1. sync buildings & occupancy ----------
     let resCap = 0, pop = 0, households = 0;
     let settledCap = 0, settledPop = 0; // only homes older than SETTLE_HOURS count towards vacancy
-    const uses = perUse(() => ({ built: 0, residents: 0, jobs: 0, taxed: 0, pays: 0 }));   // `taxed` counts heads by level, see LEVEL_TAX_BONUS
+    const uses = perUse(() => ({ built: 0, residents: 0, jobs: 0, taxed: 0, worth: 1, pays: 0 }));   // `taxed` counts heads by level, see LEVEL_TAX_BONUS
     const pollutionSources = [];
     const seenTag = this.hourCount;
     const sumCov = this._sumCov; sumCov.fill(0);
@@ -219,16 +233,16 @@ export class Economy {
     let covWeight = 0, capWeight = 0;
     let smokeNearHomes = 0, customsJobs = 0, unpatrolled = 0;
 
-    // what the boats bring in stands in for part of the grain everywhere in town
-    const withFish = (grain) => 1 - (1 - grain) * (1 - e.needs.fed);
+    // what the boats bring in stands in for part of the grain everywhere in town, and cottages have their gardens
+    const larder = (grain, use) => 1 - (1 - grain) * (1 - e.needs.fed) * (use === 'cottage' ? 1 - SERVES.garden : 1);
 
     // move-in / move-out rates for this hour (per empty home / per resident household)
     const happy = e.happiness;
     const provisions = this._provisionFactor(e);
-    const moveIn = (use) => FILL_PER_HOUR * (0.25 + 0.75 * e.demandByUse[use]) * lerp(0.55, 1, happy) * provisions * this._newCityBonus;
+    const moveIn = (use) => FILL_PER_HOUR * (0.25 + 0.75 * e.demandByUse[use]) * lerp(0.55, 1, happy) * welcome(happy, e.unemployment) * provisions * this._newCityBonus;
     const moveInRate = { cottage: moveIn('cottage'), lodging: moveIn('lodging') * 1.4 };    // a room is quickly let
-    const moveOutRate = (happy < 0.35 ? (0.35 - happy) * 0.3 : 0) / HOURS_PER_DAY;
-    const unemploymentOut = (e.unemployment > 0.18 ? (e.unemployment - 0.18) * 0.15 : 0) / HOURS_PER_DAY;
+    const moveOutRate = Math.max(0, 0.45 - happy) * 0.35 / HOURS_PER_DAY;
+    const unemploymentOut = Math.max(0, e.unemployment - 0.15) * 0.4 / HOURS_PER_DAY;
     const leaveRate = moveOutRate + unemploymentOut;
 
     for (let i = 0; i < buildings.length; i++) {
@@ -258,7 +272,7 @@ export class Economy {
         const wanted = homes <= 2 ? homes : Math.max(2, Math.round(homes * TARGET_OCCUPANCY));
         if (st.hh > homes) { st.occ *= homes / st.hh; st.hh = homes; } // capacity shrank (level change)
         const water = st.cov[SLOT.well] * svc.strain.well;
-        const grain = withFish(st.cov[SLOT.granary] * svc.strain.granary);
+        const grain = larder(st.cov[SLOT.granary] * svc.strain.granary, b.type);
         const relief = st.cov[SLOT.church] * svc.strain.church;
         const localUtil = 0.36 + 0.32 * (water + grain);
         const free = wanted - st.hh;
@@ -276,7 +290,7 @@ export class Economy {
             st.occ += size;
           }
         }
-        const departures = departureRate(leaveRate, water, grain, relief);
+        const departures = departureRate(leaveRate, water, grain, relief) * RESTLESS[b.type];
         if (departures > 0 && st.hh > 0) {
           const expected = st.hh * departures;
           let n = Math.floor(expected);
@@ -337,6 +351,8 @@ export class Economy {
     const share = (use) => (pop > 0 ? uses[use].residents / pop : 0), crew = (use) => uses[use].jobs * e.jobFill;
     e.thirst = inhabited ? share('cottage') * THIRST.cottage + share('lodging') * THIRST.lodging : 1;
     const exporting = EXPORTS.reduce((sum, u) => sum + crew(u), 0);
+    const enough = (needed, have) => (have > 0 ? clamp01(needed / have) : 1);
+    e.busy = { shop: enough(pop, crew('shop') * SERVES.shop), craft: enough(WANTED.craft * pop + 4, crew('craft')), fishing: enough(FED_AT_MOST * pop, crew('fishing') * SERVES.fishing), wharf: enough(exporting * DOCKHANDS, crew('wharf')) };
     e.needs = {
       supplied: inhabited ? clamp01(crew('shop') * SERVES.shop / pop) : 0,
       fed: inhabited ? Math.min(FED_AT_MOST, crew('fishing') * SERVES.fishing / pop) : 0,
@@ -345,6 +361,7 @@ export class Economy {
     };
 
     // ---------- 3. service coverage & strain ----------
+    const hungry = pop * (1 - e.needs.fed) * (1 - SERVES.garden * share('cottage'));      // those who live on bought grain, counted whole
     const cov = e.coverage;
     const demandByType = {};
     // weighted by residents; before anyone has moved in, by the capacity that is waiting for them —
@@ -354,7 +371,7 @@ export class Economy {
       : covWeight > 0 ? sumCov[k] / covWeight : capWeight > 0 ? sumCovCap[k] / capWeight : 0;
     for (let k = 0; k < LOCAL_IDS.length; k++) {
       const id = LOCAL_IDS[k];
-      const eligible = id === 'guild' ? pop * 0.15 : id === 'customs' ? tradeJobs * e.jobFill : id === 'granary' ? pop * (1 - e.needs.fed) : id === 'pub' ? pop * e.thirst : pop;
+      const eligible = id === 'guild' ? pop * 0.15 : id === 'customs' ? tradeJobs * e.jobFill : id === 'granary' ? hungry : id === 'pub' ? pop * e.thirst : pop;
       demandByType[id] = covOf(k) * eligible;
     }
     const efficiency = e.money < 0 ? 0.6 : 1;
@@ -363,7 +380,8 @@ export class Economy {
       const id = LOCAL_IDS[k];
       cov[id] = clamp01(covOf(k) * svc.strain[id]);
     }
-    e.food = 1 - (1 - cov.granary) * (1 - e.needs.fed);
+    e.food = pop > 0 ? 1 - (1 - cov.granary) * hungry / pop : cov.granary;
+    e.grain = hungry * cov.granary * GRAIN;
 
     // ---------- 4. pollution, congestion, education, land value ----------
     const smoky = USE_IDS.reduce((sum, u) => sum + uses[u].jobs * USES[u].smoke, 0), smokeShare = pop > 0 ? smoky / (pop + smoky) : 0;
@@ -435,18 +453,18 @@ export class Economy {
     // families go where life is good, lodgers where there is work
     target.cottage = clamp01(Math.min(most, homes + 0.5 * (e.happiness - 0.5)));
     target.lodging = clamp01(Math.min(most, homes + 0.2 * (e.happiness - 0.5) + 0.1 * clamp01(openJobs / (totalJobs * 0.3 + 10))));
-    const reach = shipped(e), skilled = 0.35 + 0.65 * Math.min(1, e.education / 0.5);
+    const reach = worth(e, 'curing'), skilled = 0.35 + 0.65 * Math.min(1, e.education / 0.5);
     const wanted = {
       shop: WANTED.shop * pop + 4,
       trade: WANTED.trade * pop * skilled * reach + 2,
       craft: WANTED.craft * pop + 4,
       curing: WANTED.curing * pop * reach + 4,
-      fishing: WANTED.fishing * pop * (1.6 - e.food) + 3,
-      wharf: Math.max(WANTED.wharf * pop * 0.3, DOCKHANDS * (uses.trade.jobs + uses.curing.jobs)) + 2,
+      fishing: WANTED.fishing * pop + 3,
+      wharf: DOCKHANDS * (uses.trade.jobs + uses.curing.jobs) + 2,
     };
     for (const u in wanted) {
       const idle = 0.35 * e.unemployment * (u === 'trade' ? e.education : 1);
-      target[u] = clamp01(Math.min(0.92, 0.08 + bootstrap * 0.5 + 0.9 * clamp01((wanted[u] - uses[u].jobs) / (wanted[u] + 8)) * (u === 'fishing' ? 1 - 0.6 * e.food : 1) + idle - (tr[zoneOf(u)] - 0.1) * 2));
+      target[u] = clamp01(Math.min(0.92, 0.08 + bootstrap * 0.5 + 0.9 * clamp01((wanted[u] - uses[u].jobs) / (wanted[u] + 8)) * (u === 'fishing' ? 1 - 0.4 * e.food : 1) + idle - (tr[zoneOf(u)] - 0.1) * 2));
     }
     for (const u of USE_IDS) e.demandByUse[u] = damp(e.demandByUse[u], target[u], 0.25, 1);
     for (const z of ZONE_IDS) e.demand[z] = Math.max(...ZONES[z].uses.map((u) => e.demandByUse[u]));
@@ -460,7 +478,7 @@ export class Economy {
     p.excise += e.port.excise / hpm;
     p.duties += e.port.duties / hpm;
     p.theft += e.port.theft / hpm;
-    p.services += this._serviceCost / hpm; p.parks += this._parkCost / hpm; p.roads += this._roadCost / hpm; p.admin += ADMIN_COST / hpm;
+    p.services += this._serviceCost / hpm; p.parks += this._parkCost / hpm; p.roads += this._roadCost / hpm; p.admin += ADMIN_COST / hpm; p.grain += e.grain / hpm;
     if (servicesDirty) this._lastServicesVersion = sVersion;
 
     this.events.emit('economy:changed', e);
@@ -516,7 +534,7 @@ export class Economy {
   _provisionFactor(e) {
     const c = e.coverage;
     // cities without provisions still grow, just slowly (no building is ever completely dead)
-    return 0.3 + 0.7 * clamp01((1 - (1 - c.granary) * (1 - e.needs.fed) + c.well) * 0.5 + 0.1);
+    return 0.3 + 0.7 * clamp01((Math.max(e.food, c.granary) + c.well) * 0.5 + 0.1);
   }
 
   /** Weekly income / expense rates from the current state (cheap; called hourly and on setTax). */
@@ -526,27 +544,32 @@ export class Economy {
     const fill = e.jobFill || 0;
     // high taxes shrink the taxable base a little (evasion / businesses leaving)
     const elasticity = (r) => 1 - clamp01((r - 0.12) / 0.18) * 0.45;
+    e.spirit = e.population > 0 ? spirit(e.happiness) : 1;
     this._taxes = perZone(() => 0);
     for (const u of USE_IDS) {
       const def = USES[u], use = e.uses[u], rate = tr[def.zone];
-      use.pays = use.taxed * def.tax * rate * elasticity(rate) * (def.zone === 'homes' ? 1 : fill) * (EXPORTS.includes(u) ? shipped(e) : 1);
+      use.worth = e.spirit * worth(e, u) * (def.zone === 'homes' ? 1 - (1 - JOBLESS_TAX) * e.unemployment : 1);     // of what the catalogue says
+      use.pays = use.taxed * def.tax * rate * elasticity(rate) * use.worth * (def.zone === 'homes' ? 1 : fill);
       this._taxes[def.zone] += use.pays;
     }
     let roadCost = 0;
     const segs = this.world.roads.segments;
     if (segs && segs.size) for (const s of segs.values()) roadCost += (s.length || 0) * roadUpkeep(s.type); // ƒ/m/week, shared/roadPrices.js
+    // builders' yards keep streets and public buildings in repair for less
+    const repair = 1 - SERVES.repairs * e.needs.builders;
+    roadCost *= repair;
     this._roadCost = roadCost;
-    this._serviceCost = this.services.weeklyUpkeep();
+    this._serviceCost = this.services.weeklyUpkeep() * repair;
     e.port = portAccounts(e, this.services.capacity.hide);
     const income = e.port.duties + e.port.excise + ZONE_IDS.reduce((sum, z) => sum + this._taxes[z], 0);
     this._parkCost = e.parkUpkeep = this.world.parks && this.world.parks.api ? this.world.parks.api.weeklyUpkeep() : 0;
-    const expenses = this._serviceCost + this._parkCost + roadCost + ADMIN_COST + e.port.theft;
+    const expenses = this._serviceCost + this._parkCost + roadCost + ADMIN_COST + e.port.theft + e.grain;
     e.income = Math.round(income);
     e.expenses = Math.round(expenses);
     e.net = e.income - e.expenses;
     e.taxes = this._taxes;
     e.taxMood = taxMood(tr);
-    e.costs = { services: this._serviceCost, parks: this._parkCost, roads: roadCost, admin: ADMIN_COST };
+    e.costs = { services: this._serviceCost, parks: this._parkCost, roads: roadCost, admin: ADMIN_COST, grain: e.grain };
     this._hourlyNet = (income - expenses) / this.hoursInPeriod();
   }
 
@@ -563,7 +586,7 @@ export class Economy {
       expenses: Math.round(p.expenses),
       net: Math.round(p.income - p.expenses),
       taxes: Object.fromEntries(ZONE_IDS.map((k) => [k, Math.round(p.taxes[k])])),
-      services: Math.round(p.services), parks: Math.round(p.parks),
+      services: Math.round(p.services), parks: Math.round(p.parks), grain: Math.round(p.grain),
       excise: Math.round(p.excise), duties: Math.round(p.duties), theft: Math.round(p.theft),
       roads: Math.round(p.roads),
       admin: Math.round(p.admin),

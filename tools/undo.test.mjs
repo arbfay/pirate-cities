@@ -36,7 +36,7 @@ function undoable() {
     return {
       streets: [...net.segments.values()].map((s) => `${s.id} ${s.a} ${s.b} ${s.type} ${s.length.toFixed(3)} ${s.points.length} ${s.lanes.length}`),
       nodes: [...net.nodes.values()].map((n) => `${n.id} ${[...n.segments].sort()}`).sort(),
-      paint: [...grid.paint].sort((a, b) => a[0] - b[0]),
+      paint: grid.cells.filter((c) => c.type).map((c) => `${c.x.toFixed(2)} ${c.z.toFixed(2)} ${c.type}`).sort(),
       plots: grid.lots.filter((l) => l.buildingId != null).map((l) => `${l.id} ${l.buildingId} ${l.width}x${l.depth} ${l.x.toFixed(2)} ${l.z.toFixed(2)}`).sort(),
       houses: [...houses.keys()].sort((a, b) => a - b),
       services: t.services.list.map((s) => `${s.id} ${s.x.toFixed(2)} ${s.z.toFixed(2)}`).sort(),
