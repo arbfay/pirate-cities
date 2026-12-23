@@ -2,7 +2,9 @@
  * zoning module — Cities: Skylines style zoning grid along roads (see ARCHITECTURE.md §4/§5).
  *
  * world.zones = { version, lots, api }
- *   api.paint(cells [{cx,cz}], zoneType|null)      paint / erase world cells (only cells the road grid covers)
+ *   api.paint(cells [{cx,cz,x?,z?}], zoneType|null, { at })   paint / erase: whole world cells, or with x, z the one
+ *                                                  cell centred there. `at` = middle of the brush (see ZoneGrid.survey)
+ *   api.survey(cells, zoneType, { at })            what that would come to, for a preview: { cells, refused }
  *   api.paintRect(x0, z0, x1, z1, zoneType|null)   paint every grid cell whose centre lies in the world rectangle
  *   api.lotsFor(zoneType?)                         merged 2×2 … 4×4 lots (see ZoneGrid for the record)
  *   api.setOverlayVisible(bool)                    coloured zone tiles; also auto-shown while the 'zone' tool
@@ -11,7 +13,7 @@
  * `stats()` also reports `coverage` = lotCells / zonedCells: painted cells the geometry cannot turn
  * into a 2×2 parcel are never handed out as lots and are drawn desaturated in the overlay.
  *
- * Lot record: { id, cells:[{cx,cz}], x, y, z, w, d, yaw, type, roadSegmentId, side, frontage:{x,z,nx,nz,t,length},
+ * Lot record: { id, cells:[{cx,cz,x,z}], x, y, z, w, d, yaw, type, roadSegmentId, side, frontage:{x,z,nx,nz,t,length},
  *   buildingId|null, width, depth (cells), front:[{x,z}…], back:[{x,z}…], poly:[{x,z}…], area,
  *   corners:[x,z ×4 — front-left, front-right, back-right, back-left] }.
  * `front` / `back` / `poly` are the true outline and follow a bend; `x, z, w, d, yaw` is the rectangle inside
@@ -124,15 +126,15 @@ export async function init(ctx) {
   world.zones.lots = grid.lots;
   world.zones.api = {
     types: ZONE_TYPES.map((t) => ({
-      id: t.id, index: t.index, label: t.label, color: t.color, demand: t.demand,
+      id: t.id, index: t.index, zone: t.zone, label: t.label, color: t.color, quay: t.quay,
       width: t.width.slice(), depth: t.depth.slice(),
     })),
     cellSize: world.cellSize,
     maxDepth: 4,
 
-    paint(cells, zoneType) {
+    paint(cells, zoneType, opts) {
       if (!Array.isArray(cells)) return 0;
-      const changed = grid.paintCells(cells, zoneType);
+      const changed = grid.paintCells(cells, zoneType, opts);
       return afterPaint(changed, 'paint');
     },
     paintRect(x0, z0, x1, z1, zoneType) {
@@ -149,8 +151,12 @@ export async function init(ctx) {
 
     // --- extras (tools / UI helpers, safe to ignore) ---
     cellAt(x, z) { return publicCell(grid.cellAt(x, z)); },
-    cellsInRect(x0, z0, x1, z1) { return grid.cellsInRect(x0, z0, x1, z1).map((c) => ({ cx: c.cx, cz: c.cz })); },
+    cellsInRect(x0, z0, x1, z1) { return grid.cellsInRect(x0, z0, x1, z1).map(publicCell); },
+    /** What painting these cells would come to: { cells, refused }, for a preview. Same arguments as `paint`. */
+    survey(cells, zoneType, { at = null } = {}) { const s = grid.survey(cells, zoneType, at); return { cells: s.cells.map(publicCell), refused: s.refused.map(publicCell) }; },
     zoneAt(x, z) { const c = grid.cellAt(x, z); return c && c.type ? ZONE_BY_INDEX[c.type].id : null; },
+    /** May a cell be zoned for this? The waterfront needs open water close by; everything else goes anywhere. */
+    allows(cell, zoneType) { const t = ZONE_BY_INDEX[Math.max(0, zoneIndexOf(zoneType))]; const c = t && t.quay ? grid.cellAt(cell.x, cell.z) : null; return !t || !t.quay || !!(c && grid.isQuay(c)); },
     /** Street-front plot of `cols` × `depth` cells nearest to a point, for public buildings (see ZoneGrid.plotAt). */
     plotAt(x, z, cols, depth, opts) { return grid.plotAt(x, z, cols, depth, opts); },
     lotById(id) { grid.ensure(); return grid.lotById(id); },
@@ -180,7 +186,7 @@ export async function init(ctx) {
 
   offs.push(events.on('roads:changed', () => { grid.dirty = true; }));
   offs.push(world.land.onChange(() => { grid.dirty = true; if (ground) ground.markDirty(); }));
-  offs.push(events.on('terrain:ready', () => { grid.geometryVersion++; if (ground) ground.markDirty(); }));
+  offs.push(events.on('terrain:ready', () => { world.coast.reset(); grid.geometryVersion++; if (ground) ground.markDirty(); }));
   // buildings supply the footprints the ground bakes contact occlusion against
   offs.push(events.on('building:added', () => { if (ground) ground.markDirty(); }));
   offs.push(events.on('building:removed', () => { if (ground) ground.markDirty(); }));

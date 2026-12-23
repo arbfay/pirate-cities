@@ -36,7 +36,7 @@ import { createSelectTool, createBulldozeTool } from './entitytool.js';
 export const name = 'tools';
 
 const LIFT = 0.16;
-const KEY_TOOLS = { 1: { tool: 'road', options: { type: 'local', cost: roadBuildCost('local') } }, 2: { tool: 'zone', options: { type: 'res-low' } }, 3: { tool: 'service', options: { type: 'well', cost: SERVICE_TYPES.well.cost } }, 4: { tool: 'park', options: { type: 'grove', cost: PARK_STYLES.grove.cost } }, 5: { tool: 'bulldoze', options: { refund: 0.5 } } };
+const KEY_TOOLS = { 1: { tool: 'road', options: { type: 'local', cost: roadBuildCost('local') } }, 2: { tool: 'zone', options: { type: 'cottage' } }, 3: { tool: 'service', options: { type: 'well', cost: SERVICE_TYPES.well.cost } }, 4: { tool: 'park', options: { type: 'grove', cost: PARK_STYLES.grove.cost } }, 5: { tool: 'bulldoze', options: { refund: 0.5 } } };
 
 let ctxRef = null;
 let group = null;

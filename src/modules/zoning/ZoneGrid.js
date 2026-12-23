@@ -12,8 +12,10 @@
  * Cells that a street, water, a cliff or a land claim (public buildings, parks: see core/LandRegister)
  * covers are dropped, and so is anything behind them.
  *
- * Painting is stored per *world* cell (`world.toCell` of the cell centre) so the public API works in
- * `{cx, cz}` and zoning survives road splits. Painted cells of one type are merged into lots 2 … 4 columns
+ * Paint belongs to the cell itself. When the streets change, a new cell takes over what lay under its centre,
+ * so zoning survives road splits. The public API also takes *world* cells (`{cx, cz}`), but on a street at an
+ * angle two plots can share one of those: to mean one cell and no other, give its centre too (`{cx, cz, x, z}`).
+ * Painted cells of one type are merged into lots 2 … 4 columns
  * wide and 2 … 4 cells deep that touch the street with their front row. A lot knows its true outline
  * (`front`, `back`, `poly`) and the rectangle a building can stand in (`x, z, w, d, yaw`); the two only
  * differ on a bend. Lots keep their id, and so their building, while their columns are unchanged.
@@ -21,6 +23,7 @@
 import * as THREE from 'three';
 import { hash2, hashString, makeRng } from '../../shared/random.js';
 import { ZONE_BY_INDEX, zoneIndexOf } from './ZoneTypes.js';
+import { zoneOf } from '../../shared/zoneCatalog.js';
 import { buildable, polyArea, sharedArea } from '../../shared/plots.js';
 
 export const DEPTH = 4;
@@ -33,6 +36,7 @@ const JOIN_GAP = 4.5; // metres between two kerb ends that may still be joined
 const MIN_COL = 6; // narrowest leftover worth a column of its own
 const SAME = 0.75; // metres a column may shift between rebuilds and still be the same column
 const MAX_SLOPE = 10.5; // metres of height spread across one cell before it counts as a cliff (unzonable)
+const TAKES_OVER = 5.7; // metres from its centre a new cell looks for the old one it replaces: half a cell's diagonal
 const NOT_ZONABLE = new Set(['path']);
 
 function pointInQuad(c, x, z) {
@@ -68,7 +72,6 @@ export class ZoneGrid {
     this.cells = []; // kept oriented cells; cell.id === index
     this.frames = [];
     this.buckets = new Map(); // world-cell key → [cell]
-    this.paint = new Map(); // world-cell key → zone index (authoritative paint state)
     this.lots = [];
     this.lotByKey = new Map();
     this._nextLot = 1;
@@ -86,12 +89,23 @@ export class ZoneGrid {
   ensure() { if (this.dirty) this.rebuild(); }
 
   // ------------------------------------------------------------------ cells
-  rebuild() {
+  /** Type of the cell nearest to a point, 0 if there is none within `reach`. */
+  _typeAt(buckets, x, z, reach) {
+    const { cx, cz } = this.world.toCell(x, z);
+    let best = reach * reach, type = 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (const o of buckets.get(this.key(cx + dx, cz + dz)) || []) {
+      const d = (o.x - x) ** 2 + (o.z - z) ** 2;
+      if (d < best) { best = d; type = o.type; }
+    }
+    return type;
+  }
+
+  /** `from`: the painted ground to take over, by world cell; undo brings its own, which is exact. */
+  rebuild(from = this.buckets, reach = TAKES_OVER) {
     const t0 = performance.now();
     const world = this.world;
     const roads = world.roads;
     const api = roads && roads.api;
-    const oldBuckets = this.buckets;
     this.cells = [];
     this.frames = [];
     this.buckets = new Map();
@@ -140,29 +154,9 @@ export class ZoneGrid {
           }
         }
       }
-      // restore paint: exact world cell first, else inherit from a previous painted cell nearby (road splits shift cells)
-      const paint = this.paint;
-      for (const c of this.cells) {
-        let t = paint.get(c.key) || 0;
-        if (!t && oldBuckets.size) {
-          let bestD = 4.5 * 4.5;
-          for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-            const list = oldBuckets.get(this.key(c.cx + dx, c.cz + dz));
-            if (!list) continue;
-            for (const o of list) {
-              if (!o.type) continue;
-              const d = (o.x - c.x) ** 2 + (o.z - c.z) ** 2;
-              if (d < bestD) { bestD = d; t = o.type; }
-            }
-          }
-        }
-        c.type = t;
-      }
-      paint.clear();
-      for (const c of this.cells) if (c.type) paint.set(c.key, c.type);
+      // a cell that did not move keeps its paint; one that is new here takes over that of the nearest cell it replaces
+      for (const c of this.cells) c.type = this._typeAt(from, c.x, c.z, reach);
       this._computeAdjacency();
-    } else {
-      this.paint.clear();
     }
     this.dirty = false;
     this.geometryVersion++;
@@ -484,22 +478,22 @@ export class ZoneGrid {
   }
 
   // ------------------------------------------------------------------ undo (see core/History)
-  /** The paint, and every built plot with what a later rebuild may change about it. */
+  /** The painted cells, and every built plot with what a later rebuild may change about it. */
   look() {
     this.ensure();
     const lots = [];
     for (const lot of this.lots) if (lot.buildingId != null) lots.push({ lot, posts: lot.posts, depth: lot.depth, type: lot.type, _cells: lot._cells, buildingId: lot.buildingId });
-    return { keys: Int32Array.from(this.paint.keys()), types: Uint8Array.from(this.paint.values()), lots, geometry: this.geometryVersion };
+    return { cells: this.cells, types: Uint8Array.from(this.cells, (c) => c.type), lots, geometry: this.geometryVersion };
   }
-  diff({ keys, types, lots, geometry }) {
+  diff({ cells, types, lots, geometry }) {
     this.ensure();
     const now = new Set(this.lots), same = (p, q) => p === q || (p.length === q.length && p.every((a, i) => Math.abs(a.x - q[i].x) + Math.abs(a.z - q[i].z) < 0.01));
-    if (geometry === this.geometryVersion && keys.length === this.paint.size && keys.every((k, i) => this.paint.get(k) === types[i])
+    if (geometry === this.geometryVersion && this.cells.every((c, i) => c.type === types[i])
       && lots.every((was) => now.has(was.lot) && was.buildingId === was.lot.buildingId)) return null;
     // a cell knows its neighbours, so holding on to one would keep a whole old grid in memory
     const bare = (cells) => cells.map(({ x, z, k, yaw, key }) => ({ x, z, k, yaw, key }));
     const changed = lots.filter((was) => !now.has(was.lot) || was.depth !== was.lot.depth || was.type !== was.lot.type || was.buildingId !== was.lot.buildingId || !same(was.posts, was.lot.posts));
-    return { keys, types, lots: changed.map((was) => {
+    return { paint: cells.flatMap((c, i) => (types[i] ? [{ x: c.x, z: c.z, key: c.key, type: types[i] }] : [])), lots: changed.map((was) => {
       const _cells = bare(was._cells);
       if (!now.has(was.lot)) was.lot._cells = _cells;
       return { ...was, _cells };
@@ -509,13 +503,13 @@ export class ZoneGrid {
    * `since`: houses with a lower id stood here before what is being undone, and come first where plots meet;
    * `leaving`: houses about to go with it, which hold no ground any more.
    */
-  put({ keys, types, lots }, since, leaving = []) {
-    this.paint = new Map(Array.from(keys, (k, i) => [k, types[i]]));
+  put({ paint, lots }, since, leaving = []) {
+    const painted = new Map();
+    for (const p of paint) { const b = painted.get(p.key); if (b) b.push(p); else painted.set(p.key, [p]); }
     this._back = new Set(lots.map(({ lot, ...was }) => Object.assign(lot, was)));
     this._since = since;
-    this.lots = [...this._back, ...this.lots.filter((l) => !this._back.has(l) && !leaving.includes(l.buildingId) && l._cells.every((c) => this.paint.get(c.key) === zoneIndexOf(l.type)))];
-    this.buckets = new Map();                                      // the paint is exact: nothing to take over from cells nearby
-    this.rebuild();
+    this.lots = [...this._back, ...this.lots.filter((l) => !this._back.has(l) && !leaving.includes(l.buildingId) && l._cells.every((c) => this._typeAt(painted, c.x, c.z, SAME) === zoneIndexOf(l.type)))];
+    this.rebuild(painted, SAME);
     this._back = null;
   }
 
@@ -553,36 +547,53 @@ export class ZoneGrid {
   }
 
   // ------------------------------------------------------------------ painting
-  /** Paint world cells. Returns the oriented cells whose type changed. */
-  paintCells(list, type) {
-    const ti = zoneIndexOf(type);
+  /**
+   * Paint cells: `{cx, cz}` for a whole world cell, or with `x, z` for the one cell centred there. `at`: where
+   * the middle of the brush is, see `survey`. Returns the oriented cells whose type changed.
+   */
+  paintCells(list, type, { at = null } = {}) {
+    const ti = zoneIndexOf(type), changed = [];
     if (ti < 0) { console.warn(`[zoning] unknown zone type "${type}"`); return []; }
-    this.ensure();
-    const changed = [];
-    const seen = new Set();
-    for (const wc of list) {
-      if (!wc) continue;
-      const k = this.key(wc.cx | 0, wc.cz | 0);
-      if (seen.has(k)) continue;
-      seen.add(k);
-      const b = this.buckets.get(k);
-      if (!b) continue;
-      if (ti) this.paint.set(k, ti); else this.paint.delete(k);
-      for (const c of b) if (c.type !== ti) { c.type = ti; c.stamp = this.now; changed.push(c); }
-    }
+    for (const c of this.survey(list, type, at).cells) if (c.type !== ti) { c.type = ti; c.stamp = this.now; changed.push(c); }
     if (changed.length) this.rebuildLots();
     return changed;
   }
+  /** Paint every cell whose centre lies in a world rectangle. */
+  paintRect(x0, z0, x1, z1, type) { return this.paintCells(this.cellsInRect(x0, z0, x1, z1), type, { at: { x: (x0 + x1) / 2, z: (z0 + z1) / 2 } }); }
 
-  paintRect(x0, z0, x1, z1, type) {
-    const cells = this.cellsInRect(x0, z0, x1, z1);
-    return this.paintCells(cells.map((c) => ({ cx: c.cx, cz: c.cz })), type);
+  /**
+   * What a brush really paints: { cells, refused }. Waterfront only sticks close to open water. Where people
+   * already live or work, another use of the same zone takes a plot whole or leaves it alone, so that a change
+   * of use converts houses instead of cutting plots in two: whole if the brush covers half of it, or if its
+   * middle is on it, so that pointing at a house is always enough.
+   */
+  survey(list, type, at = null) {
+    this.ensure();
+    const rec = ZONE_BY_INDEX[Math.max(0, zoneIndexOf(type))], cells = new Set(), refused = [], hit = new Map();
+    for (const wc of list) for (const c of (wc && this.buckets.get(this.key(wc.cx | 0, wc.cz | 0))) || []) {
+      if (wc.x != null && Math.abs(c.x - wc.x) + Math.abs(c.z - wc.z) > 0.01) continue;
+      if (rec && rec.quay && !this.isQuay(c)) { refused.push(c); continue; }
+      cells.add(c);
+    }
+    if (rec) {
+      const turns = (c) => { const lot = c && c.lot >= 0 ? this.lots[c.lot] : null; return lot && lot.buildingId != null && lot.type !== rec.id && zoneOf(lot.type) === rec.zone ? lot : null; };
+      for (const c of cells) { const lot = turns(c); if (lot) hit.set(lot, (hit.get(lot) || 0) + 1); }
+      const under = turns(at && this.cellAt(at.x, at.z));
+      if (hit.has(under)) hit.set(under, Infinity);
+      for (const [lot, n] of hit) for (const c of lot._cells) if (n * 2 >= lot._cells.length) cells.add(c); else cells.delete(c);
+    }
+    return { cells: [...cells], refused };
+  }
+
+  /** Waterfront ground: a cell of a plot whose front or back comes close enough to open water. */
+  isQuay(cell) {
+    for (let k = 0; k < DEPTH; k++) { const c = cell.frame.cells[cell.i * DEPTH + k]; if (c && this.world.coast.isQuay(c.x, c.z)) return true; }
+    return false;
   }
 
   clear() {
     const changed = [];
     for (const c of this.cells) if (c.type) { c.type = 0; c.stamp = this.now; changed.push(c); }
-    this.paint.clear();
     if (changed.length) this.rebuildLots();
     return changed;
   }
@@ -633,7 +644,7 @@ export class ZoneGrid {
         const keep = [], used = new Uint8Array(L);
         for (const among of this._back ? [this._back, null] : [null]) for (let p = 0; p < L;) {
           const old = used[p] ? null : prevFrom(posts[p], among);
-          let ok = old && old.type === rec.id && p + old.posts.length <= L;
+          let ok = old && zoneOf(old.type) === rec.zone && p + old.posts.length <= L;
           if (ok) for (let q = 0; q < old.posts.length; q++) if (used[p + q] || !same(posts[p + q], old.posts[q]) || (colDepth[i + p + q] < old.depth && old.buildingId == null)) { ok = false; break; }
           if (ok) { keep.push({ p, w: old.posts.length, d: Math.min(old.depth, ...old.posts.map((_, q) => colDepth[i + p + q])), old }); used.fill(1, p, p + old.posts.length); p += old.posts.length; } else p++;
         }
@@ -724,12 +735,8 @@ export class ZoneGrid {
   }
 
   _makeLot(fr, i0, w, d, T, byKey, old) {
-    const cellsOut = [], oriented = [], seen = new Set();
-    for (let i = i0; i < i0 + w; i++) for (let k = 0; k < d; k++) {
-      const c = fr.cells[i * DEPTH + k];
-      oriented.push(c);
-      if (!seen.has(c.key)) { seen.add(c.key); cellsOut.push({ cx: c.cx, cz: c.cz }); }
-    }
+    const oriented = [];
+    for (let i = i0; i < i0 + w; i++) for (let k = 0; k < d; k++) oriented.push(fr.cells[i * DEPTH + k]);
     // true outline: one point per column boundary along the kerb and along the rear, plus whatever open
     // ground is left between the end columns and the next obstacle
     const front = [], back = [], DM = d * this.cell;
@@ -750,7 +757,7 @@ export class ZoneGrid {
     const terrain = this.world.terrain;
     const lot = old || { id: 'lot' + this._nextLot++, buildingId: null };
     lot.key = key;
-    lot.cells = cellsOut;
+    lot.cells = oriented.map(({ cx, cz, x, z }) => ({ cx, cz, x, z }));
     lot._cells = oriented;
     lot.x = env.x; lot.z = env.z; lot.y = terrain && terrain.getHeight ? terrain.getHeight(env.x, env.z) : 0;
     lot.w = Math.round(env.w * 100) / 100; lot.d = Math.round(env.d * 100) / 100;

@@ -46,7 +46,7 @@ const CSS = `
 const LAYERS = [
   ['wind', 'Wind'], ['city', 'Town'], ['traffic', 'Traffic'], ['zones', 'Zones'], ['water', 'Water'], ['rain', 'Rain'], ['birds', 'Birds'], ['crickets', 'Crickets'], ['events', 'Events'], ['ui', 'UI'], ['master', 'Master'],
 ];
-const ZONE_LABEL = { ind: 'smithy', com: 'market', res: 'cottages', office: 'guild', construction: 'shipwrights', park: 'well' };
+const ZONE_LABEL = { ind: 'smithy', com: 'market', res: 'cottages', quay: 'waterfront', construction: 'shipwrights', park: 'well' };
 const EVENT_COLORS = { cannon: '#ff7a4a', pipe: '#ffb02e', conch: '#7fd6c8', bell: '#fff1b8', thunder: '#d8e6ff', carpass: '#8fe3ff' };
 
 export class Overlay {

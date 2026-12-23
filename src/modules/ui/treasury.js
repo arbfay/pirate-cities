@@ -1,13 +1,8 @@
 import { h, svg, setText, setClass, fmtMoney } from './dom.js';
 import { icon } from './icons.js';
-import { ZONE_COLORS } from './catalog.js';
+import { ZONES, ZONE_IDS } from '../../shared/zoneCatalog.js';
 
-const TAXED = [
-  { id: 'residential', label: 'Homes', icon: 'house', color: ZONE_COLORS['res-low'] },
-  { id: 'commercial', label: 'Shops', icon: 'shop', color: ZONE_COLORS['com-low'] },
-  { id: 'industrial', label: 'Workshops', icon: 'industry', color: ZONE_COLORS.ind },
-  { id: 'office', label: 'Offices', icon: 'office', color: ZONE_COLORS.office },
-];
+const TAXED = ZONE_IDS.map((id) => ({ id, label: ZONES[id].name, icon: ZONES[id].icon, color: ZONES[id].color }));
 const MAX = 30;       // per cent; what the simulation accepts
 const DODGE = 12;     // from here on people start to dodge the taxman (economy.js, recomputeRates)
 
@@ -20,7 +15,7 @@ function advice(rates) {
   return 'Lower taxes please the town and draw settlers; higher ones fill the treasury.';
 }
 
-/** Treasury dropdown, opened from the money in the top bar: a tax slider per trade and the weekly accounts. */
+/** Treasury dropdown, opened from the money in the top bar: a tax slider per zone and the weekly accounts. */
 export function createTreasury(hud) {
   const { world, tooltip } = hud, eco = world.economy;
   const sim = () => world.simulation && world.simulation.api;
@@ -46,7 +41,7 @@ export function createTreasury(hud) {
       setClass(row, 'is-steep', v > DODGE);
     } };
   });
-  const hint = h('div.fc-set-hint'), mood = h('b');
+  const hint = h('div.fc-set-hint'), mood = h('b'), paid = h('b');
 
   const account = (label, value) => {
     const v = h('span.v'), el = h('div.fc-account', h('span.k', label), v);
@@ -57,6 +52,7 @@ export function createTreasury(hud) {
     account('Taxes', () => TAXED.reduce((n, t) => n + ((eco.taxes && eco.taxes[t.id]) || 0), 0)),
     account('Pub excise', () => port('excise')),
     account('Customs duties', () => port('duties')),
+    account('Grain from abroad', () => cost('grain')),
     account('Public buildings', () => cost('services')),
     account('Streets', () => cost('roads')),
     account('Parks', () => cost('parks')),
@@ -68,7 +64,7 @@ export function createTreasury(hud) {
 
   const el = h('div.fc-panel.fc-settings.fc-treasury', { role: 'dialog', 'aria-label': 'Treasury' },
     h('div.fc-set-head', svg(icon('coin')), h('h3', 'Treasury'), h('button.fc-info-close', { 'aria-label': 'Close treasury', onClick: () => close() }, svg(icon('close')))),
-    h('div.fc-set-section', h('div.fc-set-label', 'Taxes', h('span', 'per week')), rows.map((r) => r.el), hint, h('div.fc-set-label', 'Effect on happiness', mood)),
+    h('div.fc-set-section', h('div.fc-set-label', 'Taxes', h('span', 'per week')), rows.map((r) => r.el), hint, h('div.fc-set-label', 'Effect on happiness', mood), h('div.fc-set-label', 'Paid by a town in this mood', paid)),
     h('div.fc-set-section', h('div.fc-set-label', 'Accounts', h('span', 'per week')), h('div.fc-accounts', accounts.map((a) => a.el), net.el)),
   );
   hud.root.appendChild(el);
@@ -79,6 +75,9 @@ export function createTreasury(hud) {
     const m = Math.round((eco.taxMood || 0) * 100);
     setText(mood, m ? `${m > 0 ? '+' : '−'}${Math.abs(m)} %` : 'none');
     setClass(mood, 'is-pos', m > 0); setClass(mood, 'is-neg', m < 0);
+    const share = eco.spirit == null ? 1 : eco.spirit;
+    setText(paid, `${Math.round(share * 100)} %`);
+    setClass(paid, 'is-neg', share < 0.9);
   }
   function open() {
     tooltip.pin(null); tooltip.hide(true);

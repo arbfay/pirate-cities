@@ -1,12 +1,12 @@
 import { h, svg, setText, clear, fmtInt, fmtPct, fmtMoney } from './dom.js';
 import { icon } from './icons.js';
-import { ZONE_COLORS, ZONE_LABELS, ZONE_SHORT, ROAD_TYPES, SERVICES } from './catalog.js';
+import { ROAD_TYPES, SERVICES, useRows } from './catalog.js';
+import { ZONES, USES, isHome, otherUse } from '../../shared/zoneCatalog.js';
 import { PARK_STYLES, PARK_IDS } from '../../shared/parkCatalog.js';
 import { periodOf } from './tooltip.js';
 import { thumb } from './thumbs.js';
 import { streetName, districtName, buildingName, debugId } from './names.js';
 
-const ZONE_ICON = { 'res-low': 'house', 'res-high': 'apartments', 'com-low': 'shop', 'com-high': 'tower', ind: 'industry', office: 'office' };
 const SERVICE_ORDER = Object.keys(SERVICES).filter(id => SERVICES[id].radius);
 
 /**
@@ -90,16 +90,16 @@ export function createInfoPanel(hud) {
   }
 
   function describeBuilding(b) {
-    const type = b.type || 'res-low';
-    const zoneLabel = ZONE_LABELS[type] || b.typeLabel || b.name || type;
+    const type = b.type, use = USES[type];
+    const zoneLabel = (use && use.one) || b.typeLabel || b.name || type;
     const level = Math.max(1, Math.min(5, b.level || 1));
     const built = b.state !== 'construction';
     const happiness = num(b.happiness) ? b.happiness : null;
-    const isRes = type.startsWith('res');
+    const isRes = isHome(type), chip = use ? use.color : '#4fc3f7';
     const fields = [];
     const res = b.residents || 0, jobs = b.jobs || 0;
-    if (isRes) fields.push({ k: 'Residents', v: fmtInt(res), icon: 'people', small: b.households ? `${fmtInt(b.households)} households` : num(b.capacity) ? `/ ${fmtInt(b.capacity)}` : null, bar: num(b.capacity) && b.capacity > 0 ? res / b.capacity : null, barColor: ZONE_COLORS[type] });
-    else fields.push({ k: 'Jobs', v: fmtInt(jobs), icon: 'jobs', small: num(b.workers) ? `${fmtInt(b.workers)} filled` : null, bar: jobs && num(b.workers) ? b.workers / jobs : null, barColor: ZONE_COLORS[type] || '#4fc3f7' });
+    if (isRes) fields.push({ k: 'Residents', v: fmtInt(res), icon: 'people', small: b.households ? `${fmtInt(b.households)} households` : num(b.capacity) ? `/ ${fmtInt(b.capacity)}` : null, bar: num(b.capacity) && b.capacity > 0 ? res / b.capacity : null, barColor: chip });
+    else fields.push({ k: 'Jobs', v: fmtInt(jobs), icon: 'jobs', small: num(b.workers) ? `${fmtInt(b.workers)} filled` : null, bar: jobs && num(b.workers) ? b.workers / jobs : null, barColor: chip });
     if (happiness != null) fields.push({ k: 'Happiness', v: fmtPct(happiness), icon: 'happiness', cls: happyCls(happiness), bar: happiness, barColor: happyColor(happiness) });
     if (isRes && jobs) fields.push({ k: 'Jobs', v: fmtInt(jobs), icon: 'jobs' });
     if (!isRes && res) fields.push({ k: 'Residents', v: fmtInt(res), icon: 'people' });
@@ -115,8 +115,9 @@ export function createInfoPanel(hud) {
     const district = districtName(b.x, b.z);
     return {
       __view: true, kind: 'building', entity: b,
-      icon: ZONE_ICON[type] || 'tower', thumb: ZONE_LABELS[type] ? type : null, chip: ZONE_COLORS[type] || '#4fc3f7',
-      kindLabel: ZONE_SHORT[type] || zoneLabel,
+      icon: use ? use.icon : 'tower', thumb: use ? type : null, chip,
+      kindLabel: zoneLabel,
+      lot: b.lotId != null ? (world.zones.lots || []).find((l) => l.id === b.lotId) || null : null,
       title: buildingName(b, zoneLabel),
       sub: (built ? `Level ${level}` : 'Under construction') + (district ? ` · ${district}` : '') + debugId(b.id != null ? `#${b.id}` : null, b.lotId != null ? `lot ${b.lotId}` : null),
       level, levelProgress: num(b.levelProgress) ? b.levelProgress : null, // no progress bar unless the simulation tracks it
@@ -206,10 +207,9 @@ export function createInfoPanel(hud) {
   }
 
   function describeLot(l) {
-    const type = l.type || 'res-low';
-    const short = (s) => s.replace('Low Density ', 'Low ').replace('High Density ', 'High ');
+    const type = l.type, use = USES[type] || USES.cottage;
     const fields = [
-      { k: 'Zone', v: ZONE_LABELS[type] ? short(ZONE_LABELS[type]) : type, icon: ZONE_ICON[type] || 'zone' },
+      { k: 'Zone', v: ZONES[use.zone].name, icon: ZONES[use.zone].icon },
       { k: 'Size', v: num(l.w) && num(l.d) ? `${Math.round(l.w)} × ${Math.round(l.d)}` : '—', small: 'm', icon: 'ruler' },
       { k: 'Cells', v: fmtInt(l.cells ? l.cells.length : 0), icon: 'grid' },
       { k: 'Status', v: l.buildingId != null ? 'Occupied' : 'Vacant', icon: 'crane', cls: l.buildingId != null ? 'is-good' : 'is-warn' },
@@ -218,8 +218,8 @@ export function createInfoPanel(hud) {
     if (road) fields.push({ k: 'Frontage', v: streetName(road), icon: 'road', small: (ROAD_TYPES[road.type] || {}).label || road.type || 'Road', span: true });
     const district = districtName(l.x, l.z);
     return {
-      __view: true, kind: 'lot', entity: l, icon: 'zone', thumb: ZONE_LABELS[type] ? type : null, chip: ZONE_COLORS[type] || '#4fc3f7', kindLabel: 'Zoned lot',
-      title: `${ZONE_LABELS[type] ? short(ZONE_LABELS[type]) : type} lot`,
+      __view: true, kind: 'lot', entity: l, icon: 'zone', thumb: use.id, chip: use.color, kindLabel: 'Zoned plot', lot: l,
+      title: use.name,
       sub: `${road ? streetName(road) : 'No road access'}${district ? ` · ${district}` : ''}${debugId(l.id != null ? `lot ${l.id}` : null, l.roadSegmentId != null ? `road ${l.roadSegmentId}` : null)}`,
       fields, services: coverageAt(l.x, l.z), focus: num(l.x) && num(l.z) ? { x: l.x, z: l.z, size: Math.max(l.w || 16, l.d || 16) * 2 } : null,
     };
@@ -242,6 +242,12 @@ export function createInfoPanel(hud) {
     }
     svcRow.appendChild(chips);
     svcRow.classList.add('is-on');
+  }
+
+  /** The same ground for the zone's other purpose. */
+  function changeUse(lot, use) {
+    const paint = () => world.zones.api.paint(lot.cells, use.id);
+    if (world.history) world.history.run(`Change to ${use.name.toLowerCase()}`, paint); else paint();
   }
 
   function render(v) {
@@ -281,7 +287,7 @@ export function createInfoPanel(hud) {
       const api = world.parks.api, p = v.entity, act = (label, ic, title, desc, fn, to = foot) => { const b = h('button.fc-btn', { 'aria-label': title, onClick: () => { fn(); refresh(); } }, svg(icon(ic)), label); hud.tooltip.attach(b, { icon: ic, title, desc }); to.appendChild(b); };
       act('Shuffle', 'refresh', 'Another layout', 'Draw the paths, trees and beds again. Free, and your own additions stay.', () => change('Park layout', () => api.restyle(p.id)));
       act('Decorate', 'decor', 'Decorate', 'Stand palms, benches, stalls or cannon in it.', () => hud.selectTool('decor', { type: 'bench' }));
-      const styles = h('div.fc-park-styles', h('span', 'Change to'));
+      const styles = h('div.fc-info-change', h('span', 'Change to'));
       foot.appendChild(styles);
       for (const id of PARK_IDS) if (id !== p.style) {
         const d = PARK_STYLES[id], cost = Math.max(0, Math.round(p.area * (d.cost - PARK_STYLES[p.style].cost * 0.5) / 10) * 10);
@@ -292,6 +298,12 @@ export function createInfoPanel(hud) {
       const b = h('button.fc-btn.danger', { onClick: () => hud.selectTool('bulldoze', { target: { kind: v.kind, id: v.entity && v.entity.id } }) }, svg(icon('bulldoze')), 'Demolish');
       hud.tooltip.attach(b, { icon: 'bulldoze', title: 'Demolish', key: '5', desc: 'Select this for demolition and recover half the cost.' });
       foot.appendChild(b);
+    }
+    if (v.lot && otherUse(v.lot.type)) {
+      const next = USES[otherUse(v.lot.type)], standing = v.kind === 'building';
+      const b = h('button.fc-btn', { 'aria-label': `Change to ${next.name}`, onClick: () => { changeUse(v.lot, next); refresh(); } }, svg(icon(next.icon)), next.name);
+      hud.tooltip.attach(b, () => ({ icon: next.icon, color: next.color, title: `Change to ${next.name}`, desc: `${next.description}${standing ? ' The house stays, but is empty until it has been rebuilt inside.' : ''}`, rows: useRows(next.id, world.economy) }));
+      foot.appendChild(h('div.fc-info-change', h('span', 'Change to'), b));
     }
     foot.style.display = foot.childElementCount ? '' : 'none';
     el.classList.add('is-open');
@@ -309,7 +321,8 @@ export function createInfoPanel(hud) {
   /** Re-read the live entity (called on sim ticks while open). */
   function refresh() {
     if (!current || !current.entity) return;
-    const v = describe({ kind: current.kind, entity: current.entity });
+    const lot = current.kind === 'lot' && world.zones.lots.find((l) => l.id === current.entity.id);     // plots are made anew when a zone is painted
+    const v = describe({ kind: current.kind, entity: lot || current.entity });
     if (v) render(v);
   }
 

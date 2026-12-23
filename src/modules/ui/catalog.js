@@ -7,35 +7,40 @@ import { LOCAL_IDS, SERVICE_TYPES } from '../../shared/portServices.js';
  */
 import { PARK_STYLES, DECOR } from '../../shared/parkCatalog.js';
 import { ROAD_BUILD_COST, ROAD_UPKEEP } from '../../shared/roadPrices.js';
+import { ZONES, USES, USE_IDS, SERVES, capacityOf } from '../../shared/zoneCatalog.js';
 
-/** Cities: Skylines II style zone colour chips (light/dark density). */
-export const ZONE_COLORS = {
-  'res-low': '#8fd95a',
-  'res-high': '#2ea86f',
-  'com-low': '#62c6ff',
-  'com-high': '#2b6fdc',
-  ind: '#f1b634',
-  office: '#b57cf0',
-};
+/** What land can be zoned for (shared/zoneCatalog.js), by use id. */
+export const ZONE_COLORS = Object.fromEntries(USE_IDS.map((u) => [u, USES[u].color]));
+export const ZONE_LABELS = Object.fromEntries(USE_IDS.map((u) => [u, USES[u].name]));
 
-export const ZONE_LABELS = {
-  'res-low': 'Low Density Residential',
-  'res-high': 'High Density Residential',
-  'com-low': 'Low Density Commercial',
-  'com-high': 'High Density Commercial',
-  ind: 'Industrial',
-  office: 'Office',
+const pct = (v) => `${Math.round((v || 0) * 100)} %`;
+/** The plot the yields in the menu are quoted for: 24 × 32 m. */
+const PLOT = 12;
+/** What a use does for the town, as it stands. */
+const EFFECT = {
+  cottage: (e) => [{ k: 'Townspeople in cottages', v: pct(e.population > 0 ? e.uses.cottage.residents / e.population : 0) }],
+  lodging: (e) => [{ k: 'Out of work', v: pct(e.unemployment), cls: e.unemployment > 0.15 ? 'upkeep' : '' }],
+  shop: (e) => [{ k: 'Town supplied', v: pct(e.needs.supplied) }],
+  trade: (e) => [{ k: 'Cargo shipped', v: pct(e.needs.cargo) }],
+  craft: (e) => [{ k: 'Building goes faster by', v: pct(e.needs.builders * SERVES.builders) }, { k: 'Upkeep saved', v: pct(e.needs.builders * SERVES.repairs) }],
+  curing: (e) => [{ k: 'Cargo shipped', v: pct(e.needs.cargo) }],
+  fishing: (e) => [{ k: 'Town fed on fish', v: pct(e.needs.fed) }, { k: 'Spent on grain', v: `−⁠ƒ${Math.round(e.grain || 0).toLocaleString('en-US')}`, cls: 'upkeep', per: true }],
+  wharf: (e) => [{ k: 'Cargo shipped', v: pct(e.needs.cargo) }],
 };
-
-/** Compact density-last labels for tight rows (selection-panel kind line). */
-export const ZONE_SHORT = {
-  'res-low': 'Residential · Low',
-  'res-high': 'Residential · High',
-  'com-low': 'Commercial · Low',
-  'com-high': 'Commercial · High',
-  ind: 'Industrial',
-  office: 'Office',
-};
+/** The figures that tell two uses of the same ground apart, for the menu and the panel of a plot. */
+export function useRows(id, eco, { plot = true } = {}) {
+  const use = USES[id], lo = capacityOf(id, PLOT, 1), hi = capacityOf(id, PLOT, 5), rate = (eco.taxRate && eco.taxRate[use.zone]) || 0;
+  const worth = eco.uses ? eco.uses[id].worth : 1, tax = (n) => Math.round(n * use.tax * rate * worth);
+  return [
+    ...(plot ? [
+      { k: `${use.zone === 'homes' ? 'People' : 'Jobs'} on 24 × 32 m`, v: `${lo} to ${hi}` },
+      { k: `Tax from it at ${Math.round(rate * 1000) / 10} %`, v: `⁠ƒ${tax(lo)} to ƒ${tax(hi)}`, cls: 'free', per: true },
+    ] : []),
+    ...(worth < 0.95 ? [{ k: 'Earns, of its full worth', v: pct(worth), cls: 'upkeep' }] : []),
+    ...(eco.needs ? EFFECT[id](eco) : []),
+    { k: 'Demand', v: pct(eco.demandByUse && eco.demandByUse[id]) },
+  ];
+}
 
 /**
  * `capacity` = vehicles per hour both directions (a reference figure for the player). `cost` (ƒ/m to build)
@@ -67,7 +72,7 @@ export const INFO_VIEWS = {
     return [id, { label, icon, color, desc, service: id, stat: 'coverage.' + id,
       legend: { low: 'Unserved', high: 'Served', stops: ['#1b1b2f', color] } }];
   })),
-  zoning: { label: 'Zoning', icon: 'zone', color: '#8fd95a', desc: 'Show all zoned lots and their density.', legend: { chips: Object.entries(ZONE_LABELS).map(([id, label]) => ({ id, label, color: ZONE_COLORS[id] })) } },
+  zoning: { label: 'Zoning', icon: 'zone', color: '#8fd95a', desc: 'Every plot by what it is zoned for.', legend: { chips: Object.entries(ZONE_LABELS).map(([id, label]) => ({ id, label, color: ZONE_COLORS[id] })) } },
 };
 
 export const CATEGORIES = [
@@ -86,8 +91,11 @@ export const CATEGORIES = [
   },
   {
     id: 'zoning', label: 'Zoning', icon: 'chart', key: '2', color: '#8fd95a',
-    desc: 'Paint zones next to roads. Buildings grow where there is demand.',
-    items: Object.entries(ZONE_LABELS).map(([id, label]) => ({ id, tool: 'zone', label, icon: zoneIcon(id), color: ZONE_COLORS[id], cost: 0, desc: zoneDesc(id), options: { type: id } })),
+    desc: 'Each zone has two uses: one serves the town, the other earns more while the town is well served. Paint again to change your mind.',
+    items: USE_IDS.map((id) => {
+      const u = USES[id];
+      return { id, tool: 'zone', group: ZONES[u.zone].name, label: u.name, note: u.note, need: id, icon: u.icon, color: u.color, cost: 0, desc: u.description, rows: (world) => useRows(id, world.economy), options: { type: id } };
+    }),
   },
   {
     id: 'services', label: 'Services', icon: 'citadel', key: '3', color: '#4fc3f7',
@@ -122,20 +130,6 @@ export const CATEGORIES = [
 ];
 
 function hexOf(c) { return '#' + c.toString(16).padStart(6, '0'); }
-export function zoneIcon(id) {
-  return { 'res-low': 'house', 'res-high': 'apartments', 'com-low': 'shop', 'com-high': 'tower', ind: 'industry', office: 'office' }[id] || 'zone';
-}
-function zoneDesc(id) {
-  return {
-    'res-low': 'Small villas and family homes on quiet streets.',
-    'res-high': 'Apartment blocks. Dense housing, needs good transit and services.',
-    'com-low': 'Corner shops, cafés and small stores serving the neighbourhood.',
-    'com-high': 'Market halls and trading houses. Heavy traffic and high tax income.',
-    ind: 'Workshops and warehouses provide jobs and produce pollution.',
-    office: 'Merchant guilds employ educated citizens without polluting the district.',
-  }[id];
-}
-
 export const SHORTCUTS = [
   { group: 'Camera', keys: [['W', 'A', 'S', 'D'], ['Arrows']], desc: 'Pan the camera' },
   { group: 'Camera', keys: [['Q'], ['E']], desc: 'Rotate left / right' },

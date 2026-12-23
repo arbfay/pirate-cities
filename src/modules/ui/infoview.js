@@ -1,6 +1,7 @@
 import { h, svg, setText, setClass, clear, fmtPct, fmtInt, fmtMoney } from './dom.js';
 import { icon } from './icons.js';
 import { INFO_VIEWS, SERVICES, ZONE_LABELS } from './catalog.js';
+import { USES } from '../../shared/zoneCatalog.js';
 import { viewThumb } from './thumbs.js';
 
 /**
@@ -110,7 +111,7 @@ export function createInfoView(hud) {
       push('Pollution', num(eco.pollution) ? fmtPct(eco.pollution) : null, num(eco.pollution) ? pctCls(eco.pollution, true) : '');
     } else if (id === 'pollution') {
       const lots = (world.zones && world.zones.lots) || [];
-      if (lots.length) push('Industrial lots', fmtInt(lots.filter((l) => l.type === 'ind').length));
+      if (lots.length) push('Plots that smoke', fmtInt(lots.filter((l) => USES[l.type] && USES[l.type].smoke > 0.3).length));
     } else if (id === 'happiness') {
       push('Unemployment', num(eco.unemployment) ? fmtPct(eco.unemployment) : null, num(eco.unemployment) ? pctCls(eco.unemployment, true) : '');
       push('Skilled crews', num(eco.education) ? fmtPct(eco.education) : null, num(eco.education) ? pctCls(eco.education) : '');
@@ -154,7 +155,7 @@ export function createInfoView(hud) {
     const lots = (world.zones && world.zones.lots) || [];
     for (const c of lg.chips || []) {
       const n = lots.length ? lots.filter((l) => l.type === c.id).length : null;
-      chips.appendChild(h('span.fc-legend-chip', h('i.fc-chip', { style: { '--chip': c.color } }), h('span.txt', (ZONE_LABELS[c.id] || c.label).replace('Low Density ', 'Low ').replace('High Density ', 'High ')), n != null ? h('b', fmtInt(n)) : null));
+      chips.appendChild(h('span.fc-legend-chip', h('i.fc-chip', { style: { '--chip': c.color } }), h('span.txt', ZONE_LABELS[c.id] || c.label), n != null ? h('b', fmtInt(n)) : null));
     }
   }
   let lastRowsKey = '';

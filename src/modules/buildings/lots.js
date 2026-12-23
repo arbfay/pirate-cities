@@ -9,12 +9,14 @@
 import { SimplexNoise } from '../../shared/noise.js';
 
 const SIZES = {
-  'res-low': { w: [16, 16, 24], d: [16, 24] },
-  'res-high': { w: [24, 32], d: [24, 32] },
-  'com-low': { w: [16, 24, 24], d: [16, 24] },
-  'com-high': { w: [32], d: [32] },
-  office: { w: [32, 32, 40], d: [32] },
-  ind: { w: [32, 40], d: [32, 40] },
+  cottage: { w: [16, 16, 24], d: [16, 24] },
+  lodging: { w: [24, 32], d: [24, 32] },
+  shop: { w: [16, 24, 24], d: [16, 24] },
+  trade: { w: [32], d: [32] },
+  craft: { w: [32], d: [32] },
+  curing: { w: [32], d: [32] },
+  fishing: { w: [16, 24], d: [16, 24] },
+  wharf: { w: [32], d: [32] },
 };
 
 function obbCorners(l) {
@@ -75,11 +77,11 @@ export function defaultTypeFor(world, seed = 7) {
     const n = noise.noise2D(x / 420, z / 420);
     const m = noise.noise2D(x / 150 + 31, z / 150 - 17);
     const dist = Math.hypot(x, z) / world.half;
-    if (seg.type === 'avenue') return n > 0.3 ? 'office' : n > -0.15 ? 'com-high' : m > 0.2 ? 'com-low' : 'res-high';
-    if (n < -0.5 && dist > 0.2) return 'ind';
-    if (m > 0.55) return 'com-low';
-    if (n > 0.2) return 'res-high';
-    return 'res-low';
+    if (seg.type === 'avenue') return n > -0.15 ? 'trade' : m > 0.2 ? 'shop' : 'lodging';
+    if (n < -0.5 && dist > 0.2) return m > 0 ? 'curing' : 'craft';
+    if (m > 0.55) return 'shop';
+    if (n > 0.2) return 'lodging';
+    return 'cottage';
   };
 }
 

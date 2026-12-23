@@ -6,6 +6,7 @@ import { History } from '../src/core/History.js';
 import { groundKeeper } from '../src/modules/terrain/undo.js';
 import { Economy, taxMood } from '../src/modules/simulation/economy.js';
 import { Milestones, MILESTONES } from '../src/modules/simulation/milestones.js';
+import { ZONE_IDS } from '../src/shared/zoneCatalog.js';
 import { town, CURVE } from './town.mjs';
 
 function undoable() {
@@ -35,7 +36,7 @@ function undoable() {
     return {
       streets: [...net.segments.values()].map((s) => `${s.id} ${s.a} ${s.b} ${s.type} ${s.length.toFixed(3)} ${s.points.length} ${s.lanes.length}`),
       nodes: [...net.nodes.values()].map((n) => `${n.id} ${[...n.segments].sort()}`).sort(),
-      paint: [...grid.paint].sort((a, b) => a[0] - b[0]),
+      paint: grid.cells.filter((c) => c.type).map((c) => `${c.x.toFixed(2)} ${c.z.toFixed(2)} ${c.type}`).sort(),
       plots: grid.lots.filter((l) => l.buildingId != null).map((l) => `${l.id} ${l.buildingId} ${l.width}x${l.depth} ${l.x.toFixed(2)} ${l.z.toFixed(2)}`).sort(),
       houses: [...houses.keys()].sort((a, b) => a - b),
       services: t.services.list.map((s) => `${s.id} ${s.x.toFixed(2)} ${s.z.toFixed(2)}`).sort(),
@@ -60,7 +61,7 @@ function village() {
 const ACTIONS = {
   'a street through the plots': (t) => t.roads.build([{ x: -110, z: 45 }, { x: 110, z: 45 }], 'local'),
   'a demolished street': (t) => t.roads.remove([...t.world.roads.segments.keys()][1]),
-  rezoning: (t) => t.grid.paintRect(-90, -50, 40, 50, 'com-low'),
+  rezoning: (t) => t.grid.paintRect(-90, -50, 40, 50, 'shop'),
   'erased zoning': (t) => t.grid.paintRect(-90, -50, 40, 50, null),
   'a church on top of houses': (t) => t.services.place('church', 20, -30, { silent: true }),
   'a demolished house': (t) => t.world.buildings.api.remove(3),
@@ -102,7 +103,7 @@ test('a street that cuts a park in two gives it back whole, with what the player
 test('houses that went up since go only with the ground they stand on', () => {
   const t = village(), settled = t.state();
   t.h.run('street', () => t.roads.build([{ x: 120, z: 0 }, { x: 220, z: 0 }], 'avenue'));
-  t.h.run('zoning', () => t.grid.paintRect(110, -40, 230, 40, 'res-low'));
+  t.h.run('zoning', () => t.grid.paintRect(110, -40, 230, 40, 'cottage'));
   t.grow();
   const grown = t.houses.size;
   assert.ok(grown > settled.houses.length);
@@ -137,7 +138,7 @@ test('money comes back, but taxes paid in the meantime stay; a refund has to be 
 
 test('one drag is one step, nothing done is no step, and a new action ends the redo', () => {
   const t = village(), before = t.state(), drag = {};
-  for (let x = -100; x < 60; x += 16) t.h.run('brush', () => t.grid.paintRect(x, -30, x + 16, 0, 'ind'), { stroke: drag });
+  for (let x = -100; x < 60; x += 16) t.h.run('brush', () => t.grid.paintRect(x, -30, x + 16, 0, 'craft'), { stroke: drag });
   t.h.run('nothing', () => t.services.place('church', 0, 0, { silent: true }));
   assert.equal(t.h.peek().undo, 'brush');
   t.h.undo();
@@ -181,18 +182,19 @@ test('the ground goes back too, except where a newer house stands, and that wait
 
 test('taxes: every rate can be set, and the books and the mood follow', () => {
   const t = town(), e = t.world.economy, eco = new Economy(t.world, t.events, t.model, () => 0.5);
-  Object.assign(e, { population: 1000, jobFill: 1, jobsByClass: { commercial: 100, industrial: 100, office: 100, services: 0 } });
+  Object.assign(e, { population: 1000, jobFill: 1 });
+  for (const u of Object.values(e.uses)) u.taxed = 100;
   eco.recomputeRates();
   const even = { ...e.taxes }, net = e.net;
   assert.ok(Math.abs(e.taxMood) < 1e-9, '10 % is neutral');
-  for (const k of ['residential', 'commercial', 'industrial', 'office']) {
+  for (const k of ZONE_IDS) {
     assert.equal(eco.setTax(k, 0.12), true);
     assert.ok(e.taxes[k] > even[k] * 1.19, `${k} pays more`);
   }
   assert.ok(e.net > net && e.taxMood < 0);
-  eco.setTax('residential', 5);
-  assert.equal(e.taxRate.residential, 0.3, 'there is a limit');
-  assert.ok(taxMood({ residential: 0, commercial: 0, industrial: 0, office: 0 }) > 0.2);
+  eco.setTax('homes', 5);
+  assert.equal(e.taxRate.homes, 0.3, 'there is a limit');
+  assert.ok(taxMood({ homes: 0, market: 0, workshops: 0, waterfront: 0 }) > 0.2);
   assert.ok(Math.abs(Object.values(e.costs).reduce((a, b) => a + b, 0) + e.port.theft - e.expenses) < 1, 'the costs shown add up');
 });
 

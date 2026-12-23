@@ -30,7 +30,7 @@ export async function showcase(ctx) {
       }
       builtCity = true;
       if (zones && typeof zones.paintRect === 'function') {
-        const types = ['res-low', 'res-high', 'com-low', 'com-high', 'ind', 'office'];
+        const types = ['cottage', 'lodging', 'shop', 'trade', 'craft', 'curing'];
         for (let gx = -2; gx < 2; gx++) for (let gz = -2; gz < 2; gz++) {
           const t = types[Math.floor(rng() * types.length)];
           zones.paintRect(gx * 96 + 14, gz * 96 + 14, gx * 96 + 82, gz * 96 + 82, t);
@@ -69,7 +69,7 @@ export async function showcase(ctx) {
     Object.assign(eco, {
       money: 1284350, population: 24812, households: 9860, jobs: 11240, workers: 12980,
       income: 86400, expenses: 61150, happiness: 0.81,
-      demand: { residential: 0.82, commercial: 0.46, industrial: 0.28, office: 0.61 },
+      demand: { homes: 0.82, market: 0.46, workshops: 0.28, waterfront: 0.61 },
       congestion: 0.34, landValue: 0.58, pollution: 0.22,
     });
     eco.coverage = Object.assign(eco.coverage || {}, { granary: 0.91, well: 0.86 });
@@ -111,7 +111,7 @@ export async function showcase(ctx) {
     events.emit('entity:selected', { kind: 'lot', id: realLot.id, entity: realLot });
   } else {
     const building = {
-      id: 1207, lotId: 88, type: 'res-high', level: 3, levelProgress: 0.62, x: 20, y: 0, z: 0, yaw: 0, w: 24, d: 32, height: 38, floors: 12,
+      id: 1207, lotId: 88, type: 'lodging', level: 3, levelProgress: 0.62, x: 20, y: 0, z: 0, yaw: 0, w: 24, d: 32, height: 38, floors: 12,
       residents: 214, households: 96, capacity: 240, jobs: 0, happiness: 0.84, landValue: 18600, taxes: 3120, state: 'built', progress: 1,
     };
     world.selection = { kind: 'building', id: building.id };

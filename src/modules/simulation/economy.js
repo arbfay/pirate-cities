@@ -1,18 +1,25 @@
 /**
  * Economy, population and demand model.
  *
+ *  - Land is zoned for one of eight uses (shared/zoneCatalog.js): four zones with a choice in each between a use that
+ *    serves the town and one that earns more. What the first kind does is kept in `economy.needs`, all 0..1:
+ *      supplied   share of the town the shops and taverns keep supplied       → happiness
+ *      fed        share of the town the fishermen feed                        → counts as grain in every home
+ *      builders   how busy the builders' yards can be kept                    → faster building, sooner improvements
+ *      cargo      share of the export trade the warehouses can ship           → what trading houses and curing sheds earn
  *  - Occupancy is per building and counted in **whole households**: every game hour each finished
- *    home draws for arrivals at a rate proportional to its *empty* homes, scaled by residential
- *    demand, happiness and local provisions. A finished house takes its first household within a game
+ *    home draws for arrivals at a rate proportional to its *empty* homes, scaled by the
+ *    demand for homes, happiness and local provisions. A finished house takes its first household within a game
  *    hour or two and is full in half a game day, so "the house is finished" and "someone lives there"
  *    are never far apart. Households leave again when the city is unhappy or jobless.
- *  - Vacancy (which drives residential demand down) is measured only over homes that have already had
+ *  - Vacancy (which drives the demand for homes down) is measured only over homes that have already had
  *    SETTLE_HOURS to fill. Without that, a street of freshly finished houses reads as 100 % oversupply,
  *    demand collapses to 0, the move-in rate collapses with it and the city never populates.
- *  - Jobs come from commercial / industrial / office buildings plus service-building staff.
- *  - Happiness blends service coverage, parks, tax pressure, unemployment, traffic and pollution — held
- *    at its seed value until the first residents arrive.
- *  - RCI demand reacts to the balance of jobs vs. workers, customers vs. shops and education.
+ *  - Jobs come from the market, workshops and waterfront plus service-building staff.
+ *  - Happiness blends service coverage, shops, who lives here, parks, tax pressure, unemployment, traffic and
+ *    pollution — what settlers expect of a new town until somebody lives there.
+ *  - Demand is kept per use (`demandByUse`): how far the town is from having enough of it. A zone's own figure
+ *    (`demand`) is the larger of its two.
  *  - Money flows continuously (per game minute); income / expenses are quoted **per game week**
  *    (`economy.period === 'week'`, ARCHITECTURE §4; the HUD labels flows from `economy.period`) and
  *    a budget report closes every Monday 00:00 from the same hourly loop that accumulates it.
@@ -21,37 +28,13 @@
  */
 import { clamp, clamp01, lerp, damp } from '../../shared/math.js';
 import { LOCAL_IDS } from './services.js';
+import { USES, USE_IDS, ZONES, ZONE_IDS, SERVES, zoneOf, capacityOf } from '../../shared/zoneCatalog.js';
 import { MONTHS } from './clock.js';
 import { roadUpkeep } from '../../shared/roadPrices.js';
 
-export const ZONE_CLASSES = ['residential', 'commercial', 'industrial', 'office'];
+/** What a building holds when its record does not say. */
+const estimateCapacity = (b) => capacityOf(b.type, (b.w || 16) * (b.d || 16) / 64, b.level);
 
-/** Map a building / zone type id to its economic class. */
-export function zoneClass(type) {
-  if (!type) return null;
-  const t = String(type).toLowerCase();
-  if (t.startsWith('res')) return 'residential';
-  if (t.startsWith('com')) return 'commercial';
-  if (t.startsWith('ind')) return 'industrial';
-  if (t.startsWith('off')) return 'office';
-  return null;
-}
-
-/** Estimate capacity when the building record does not carry it. */
-function estimateCapacity(b, cls) {
-  const floors = b.floors || Math.max(1, Math.round((b.height || 10) / 3.4));
-  const area = (b.w || 16) * (b.d || 16) * floors;
-  switch (cls) {
-    case 'residential': return Math.max(2, Math.round(area / (String(b.type).includes('high') ? 34 : 48)));
-    case 'commercial': return Math.max(2, Math.round(area / 55));
-    case 'industrial': return Math.max(3, Math.round(area / 80));
-    case 'office': return Math.max(4, Math.round(area / 22));
-    default: return 0;
-  }
-}
-
-// weekly taxable base per capita / per job, in ƒ (at a 10 % rate → ƒ1.7 per resident per week)
-const TAX_BASE = { residential: 19.1, commercial: 45.5, industrial: 38.1, office: 57.7 };
 // a building's taxable base grows 5 % per level above 1 (level 5 → +20 %): better-off households,
 // more productive businesses — and the one level-up reward that industry gets whatever its job count
 export const LEVEL_TAX_BONUS = 0.05;
@@ -70,14 +53,29 @@ const MAX_MOVE_IN_PER_HOUR = 2;    // households per building per hour (a tower 
 const SETTLE_HOURS = 18;           // a just-finished home counts as pipeline, not oversupply, for its first day
 const TARGET_OCCUPANCY = 0.94;     // natural vacancy: a healthy city is never 100 % full
 const HOUSEHOLD_SIZES = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 5]; // drawn per move-in, mean 2.38 ≈ HOUSEHOLD_SIZE
-// A founding village is self-employed (shops, farms, trades). Without this floor a residential-only
+// A founding village is self-employed (shops, farms, trades). Without this floor a town of nothing but homes
 // start is 100 % unemployed, happiness falls to the clamp and the first residents move straight out.
-function informalJobs(pop) { return Math.min(45, 10 + pop * 0.08); }
+function informalJobs(pop) { return Math.min(40, 10 + pop * 0.1); }
 
 /** What the tax rates do to happiness: 10 % is neutral, 15 % → −0.11, 5 % → +0.11. */
 export function taxMood(rates) {
-  return (0.10 - (rates.residential * 2 + rates.commercial + rates.industrial + rates.office) / 5) * 2.2;
+  return (0.10 - (rates.homes * 2 + rates.market + rates.workshops + rates.waterfront) / 5) * 2.2;
 }
+
+// --- what the uses of land do for the town ---------------------------------------------------------
+const FED_AT_MOST = 0.6;           // nobody lives on fish alone
+/** Jobs of each use a balanced town wants per inhabitant (they add up to nearly everybody who works). */
+const WANTED = { shop: 1 / SERVES.shop, trade: 0.09, craft: 0.08, curing: 0.13, fishing: FED_AT_MOST / SERVES.fishing };
+const DOCKHANDS = 0.4;             // warehouse workers it takes to ship what one merchant or curer turns over
+const EXPORTS = ['trade', 'curing'];
+const COMPANY = 0.08;              // settled families lift the mood by this much, a town of lodgers lowers it
+const SUPPLIES = 0.25;             // happiness between a town without shops and one that lacks nothing
+const GRAIN = 1.5;                 // ƒ a week for the grain one person eats: it comes by ship, fish and garden greens do not
+const NEW_TOWN = 0.72;             // how settlers picture a town nobody lives in (World starts it there too)
+const JOBLESS_TAX = 0.2;           // what somebody without work still pays of the tax on homes
+/** How readily they pack up when life turns sour: a family has more to lose than a lodger. */
+const RESTLESS = { cottage: 0.7, lodging: 1.5 };
+const THIRST = { cottage: 0.7, lodging: 1.7 };   // what they drink, and the trouble it makes, against the average
 
 const SLOT = Object.fromEntries(LOCAL_IDS.map((id, index) => [id, index]));
 
@@ -87,16 +85,28 @@ export function departureRate(hardship, water, grain, relief) {
   return (hardship + shortage) * (1 - 0.5 * relief);
 }
 
+/**
+ * What a use earns against its full worth. An exporter sells half when no warehouse can ship the rest; shops, builders,
+ * fishermen and warehouses live off what the town needs of them (`economy.busy`), and stand idle once it has enough.
+ */
+export const worth = (e, use) => (EXPORTS.includes(use) ? 0.5 + 0.5 * e.needs.cargo : use in e.busy ? 0.4 + 0.6 * e.busy[use] : 1);
+/** What people pay and get done, by how content they are: all of it from 70 % up, little more than half of it below 25 %. */
+export const spirit = (happiness) => 0.55 + 0.45 * clamp01((happiness - 0.25) / 0.45);
+/** Do strangers want to settle here? Not in a miserable town, nor in one where every third man has no work. */
+export const welcome = (happiness, unemployment) => clamp01((happiness - 0.25) / 0.3) * (1 - clamp01((unemployment - 0.12) / 0.2));
+const perUse = (make) => Object.fromEntries(USE_IDS.map((u) => [u, make(u)]));
+const perZone = (make) => Object.fromEntries(ZONE_IDS.map((z) => [z, make(z)]));
+
 // Weekly rates. Gold in a hide remains available to spend. The watch deters theft
 // of the exposed balance, and the rate scales up as the settlement grows.
 export function portAccounts(e, storage) {
   const gold = Math.max(0, e.money);
   const protectedGold = Math.min(gold, storage);
   const exposed = gold - protectedGold;
-  const theft = exposed * 0.005 * Math.min(1, e.population / 400) * (1 - 0.8 * e.coverage.watch);
-  const excise = e.population * e.coverage.pub * 0.32;
-  const tradeJobs = (e.jobsByClass.commercial + e.jobsByClass.industrial) * e.jobFill;
-  const duties = tradeJobs * e.coverage.customs * (0.65 + e.education * 0.55);
+  const theft = exposed * 0.005 * Math.min(1, e.population / 100) * (1 - 0.8 * e.coverage.watch);
+  const excise = e.population * e.thirst * e.coverage.pub * 1.3;
+  const goods = USE_IDS.reduce((sum, u) => sum + (e.uses[u] ? e.uses[u].jobs * USES[u].duty * worth(e, u) : 0), 0) * e.jobFill * e.spirit;
+  const duties = goods * e.coverage.customs * (0.65 + e.education * 0.55);
   return { protectedGold, storage, exposed, theft, excise, duties };
 }
 
@@ -118,13 +128,22 @@ export class Economy {
       landValue: 0.3,
       amenity: 0,
       residentialCapacity: 0,
-      jobsByClass: { commercial: 0, industrial: 0, office: 0, services: 0 },
+      /** Per use: buildings, people living there, jobs, both weighted by level for the taxman, share of its full tax it pays, ƒ a week. */
+      uses: perUse(() => ({ built: 0, residents: 0, jobs: 0, taxed: 0, worth: 1, pays: 0 })),
+      needs: { supplied: 0, fed: 0, builders: 0, cargo: 0 },
+      busy: { shop: 1, craft: 1, fishing: 1, wharf: 1 },
+      food: 0,                   // grain, fish or greens on the table, 0..1
+      grain: 0,                  // ƒ a week for the grain that has to be bought
+      demandByUse: perUse(() => 0),
+      thirst: 1,
+      spirit: 1,                 // what a town in this mood pays and gets done, 0.55..1
       coverage: Object.fromEntries(LOCAL_IDS.map((id) => [id, 0])),
       budget: null,
       milestone: null,
       alerts: [],
     });
-    if (!e.taxRate) e.taxRate = { residential: 0.1, commercial: 0.1, industrial: 0.1, office: 0.1 };
+    if (!e.taxRate) e.taxRate = perZone(() => 0.1);
+    for (const u of USE_IDS) e.demandByUse[u] = e.demand[zoneOf(u)] || 0;
     this._occ = new Map(); // building id → { occ, cls, cap, cov: Float32Array(LOCAL_IDS.length), covVersion, seen }
     this._hourlyNet = 0;
     this._minuteInHour = 0;
@@ -133,7 +152,7 @@ export class Economy {
     this._weekStart = null;
     this._lastReport = null;
     this._prevReport = null;
-    this._demandTarget = { ...e.demand };
+    this._demandTarget = { ...e.demandByUse };
     this._happinessTarget = e.happiness;
     this._buildingSource = null;
     this._lastBuildingsVersion = -1;
@@ -147,7 +166,7 @@ export class Economy {
   }
 
   _emptyPeriod() {
-    return { income: 0, expenses: 0, taxes: { residential: 0, commercial: 0, industrial: 0, office: 0 }, services: 0, parks: 0, roads: 0, admin: 0, excise: 0, duties: 0, theft: 0, hours: 0 };
+    return { income: 0, expenses: 0, taxes: perZone(() => 0), services: 0, parks: 0, grain: 0, roads: 0, admin: 0, excise: 0, duties: 0, theft: 0, hours: 0 };
   }
   hoursInPeriod() { return HOURS_PER_WEEK; }
 
@@ -165,7 +184,7 @@ export class Economy {
   }
 
   setTax(type, rate) {
-    const cls = ZONE_CLASSES.includes(type) ? type : zoneClass(type);
+    const cls = ZONES[type] ? type : zoneOf(type);
     if (!cls) return false;
     const r = clamp(Number(rate) || 0, 0, 0.3);
     this.world.economy.taxRate[cls] = r;
@@ -207,31 +226,32 @@ export class Economy {
     // ---------- 1. sync buildings & occupancy ----------
     let resCap = 0, pop = 0, households = 0;
     let settledCap = 0, settledPop = 0; // only homes older than SETTLE_HOURS count towards vacancy
-    const jobs = { commercial: 0, industrial: 0, office: 0, services: svc.totalWorkers() };
-    // the same totals weighted by each building's level tax factor (see LEVEL_TAX_BONUS)
-    let taxPop = 0;
-    const taxJobs = { commercial: 0, industrial: 0, office: 0 };
+    const uses = perUse(() => ({ built: 0, residents: 0, jobs: 0, taxed: 0, worth: 1, pays: 0 }));   // `taxed` counts heads by level, see LEVEL_TAX_BONUS
     const pollutionSources = [];
     const seenTag = this.hourCount;
     const sumCov = this._sumCov; sumCov.fill(0);
     const sumCovCap = this._sumCovCap; sumCovCap.fill(0);
     let covWeight = 0, capWeight = 0;
-    let industrialNearHomes = 0, customsJobs = 0, unpatrolled = 0;
+    let smokeNearHomes = 0, customsJobs = 0, unpatrolled = 0;
+
+    // what the boats bring in stands in for part of the grain everywhere in town, and cottages have their gardens
+    const larder = (grain, use) => 1 - (1 - grain) * (1 - e.needs.fed) * (use === 'cottage' ? 1 - SERVES.garden : 1);
 
     // move-in / move-out rates for this hour (per empty home / per resident household)
     const happy = e.happiness;
-    const demandRes = e.demand.residential;
     const provisions = this._provisionFactor(e);
-    const moveInRate = FILL_PER_HOUR * (0.25 + 0.75 * demandRes) * lerp(0.55, 1, happy) * provisions * this._newCityBonus;
-    const moveOutRate = (happy < 0.35 ? (0.35 - happy) * 0.3 : 0) / HOURS_PER_DAY;
-    const unemploymentOut = (e.unemployment > 0.18 ? (e.unemployment - 0.18) * 0.15 : 0) / HOURS_PER_DAY;
+    const moveIn = (use) => FILL_PER_HOUR * (0.25 + 0.75 * e.demandByUse[use]) * lerp(0.55, 1, happy) * welcome(happy, e.unemployment) * provisions * this._newCityBonus;
+    const moveInRate = { cottage: moveIn('cottage'), lodging: moveIn('lodging') * 1.4 };    // a room is quickly let
+    const moveOutRate = Math.max(0, 0.45 - happy) * 0.35 / HOURS_PER_DAY;
+    const unemploymentOut = Math.max(0, e.unemployment - 0.15) * 0.4 / HOURS_PER_DAY;
     const leaveRate = moveOutRate + unemploymentOut;
 
     for (let i = 0; i < buildings.length; i++) {
       const b = buildings[i];
       if (!b || b.state === 'construction' || b.state === 'abandoned') continue;
-      const cls = zoneClass(b.type);
+      const cls = zoneOf(b.type), use = uses[b.type];
       if (!cls) continue;
+      use.built++;
       let st = this._occ.get(b.id);
       if (!st) {
         st = { occ: 0, hh: 0, homes: 0, cls, cap: 0, cov: new Float32Array(LOCAL_IDS.length), covVersion: -1, seen: 0, since: seenTag, x: b.x, z: b.z };
@@ -243,8 +263,8 @@ export class Economy {
         st.x = b.x; st.z = b.z; st.covVersion = sVersion;
         for (let k = 0; k < LOCAL_IDS.length; k++) st.cov[k] = svc.rawCoverageAt(b.x, b.z, LOCAL_IDS[k]);
       }
-      if (cls === 'residential') {
-        const cap = Number.isFinite(b.residents) && b.residents > 0 ? b.residents : estimateCapacity(b, cls);
+      if (cls === 'homes') {
+        const cap = Number.isFinite(b.residents) && b.residents > 0 ? b.residents : estimateCapacity(b);
         st.cap = cap;
         resCap += cap;
         // how many households the building holds, and how many of them a healthy market fills
@@ -253,13 +273,13 @@ export class Economy {
         const wanted = homes <= 2 ? homes : Math.max(2, Math.round(homes * TARGET_OCCUPANCY));
         if (st.hh > homes) { st.occ *= homes / st.hh; st.hh = homes; } // capacity shrank (level change)
         const water = st.cov[SLOT.well] * svc.strain.well;
-        const grain = st.cov[SLOT.granary] * svc.strain.granary;
+        const grain = larder(st.cov[SLOT.granary] * svc.strain.granary, b.type);
         const relief = st.cov[SLOT.church] * svc.strain.church;
         const localUtil = 0.36 + 0.32 * (water + grain);
         const free = wanted - st.hh;
         if (free > 0) {
           // expected arrivals this hour, resolved into WHOLE households
-          const expected = free * moveInRate * localUtil;
+          const expected = free * moveInRate[b.type] * localUtil;
           let n = Math.floor(expected);
           if (this.rng() < expected - n) n++;
           if (n > MAX_MOVE_IN_PER_HOUR) n = MAX_MOVE_IN_PER_HOUR;
@@ -271,7 +291,7 @@ export class Economy {
             st.occ += size;
           }
         }
-        const departures = departureRate(leaveRate, water, grain, relief);
+        const departures = departureRate(leaveRate, water, grain, relief) * RESTLESS[b.type];
         if (departures > 0 && st.hh > 0) {
           const expected = st.hh * departures;
           let n = Math.floor(expected);
@@ -284,13 +304,14 @@ export class Economy {
           }
         }
         pop += st.occ;
-        taxPop += st.occ * levelTaxFactor(b.level);
+        use.residents += st.occ;
+        use.taxed += st.occ * levelTaxFactor(b.level);
         households += st.hh;
         if (seenTag - st.since >= SETTLE_HOURS) { settledCap += cap; settledPop += st.occ; }
         const w = st.occ;
         if (w > 0) {
           covWeight += w;
-          unpatrolled += w * st.cov[SLOT.pub] * (1 - st.cov[SLOT.watch] * svc.strain.watch);
+          unpatrolled += w * THIRST[b.type] * st.cov[SLOT.pub] * (1 - st.cov[SLOT.watch] * svc.strain.watch);
           for (let k = 0; k < LOCAL_IDS.length; k++) sumCov[k] += st.cov[k] * w;
         }
         if (cap > 0) {
@@ -298,12 +319,12 @@ export class Economy {
           for (let k = 0; k < LOCAL_IDS.length; k++) sumCovCap[k] += st.cov[k] * cap;
         }
       } else {
-        const cap = Number.isFinite(b.jobs) && b.jobs > 0 ? b.jobs : estimateCapacity(b, cls);
+        const cap = Number.isFinite(b.jobs) && b.jobs > 0 ? b.jobs : estimateCapacity(b);
         st.cap = cap;
-        jobs[cls] += cap;
-        if (cls !== 'office') customsJobs += cap * st.cov[SLOT.customs];
-        taxJobs[cls] += cap * levelTaxFactor(b.level);
-        if (cls === 'industrial') pollutionSources.push(b);
+        use.jobs += cap;
+        use.taxed += cap * levelTaxFactor(b.level);
+        customsJobs += cap * st.cov[SLOT.customs];
+        if (USES[b.type].smoke) pollutionSources.push(b);
       }
     }
     if (bVersion !== this._lastBuildingsVersion || this._buildingSource) {
@@ -312,7 +333,7 @@ export class Economy {
     }
 
     // ---------- 2. population, jobs, employment ----------
-    const totalJobs = jobs.commercial + jobs.industrial + jobs.office + jobs.services;
+    const tradeJobs = USE_IDS.reduce((sum, u) => sum + uses[u].jobs, 0), totalJobs = tradeJobs + svc.totalWorkers();
     const workers = pop * WORKING_SHARE;
     // informal work keeps a founding village from reading as 100 % unemployed (see informalJobs)
     const employed = Math.min(workers, totalJobs + informalJobs(pop)) * 0.98;
@@ -320,35 +341,38 @@ export class Economy {
     e.households = households;
     e.residentialCapacity = resCap;
     e.jobs = totalJobs;
-    e.jobsByClass = jobs;
-    // average level tax factor per class (1 = everything at level 1)
-    const avgFactor = (weighted, plain) => (plain > 0 ? weighted / plain : 1);
-    e.levelTaxFactor = {
-      residential: avgFactor(taxPop, pop),
-      commercial: avgFactor(taxJobs.commercial, jobs.commercial),
-      industrial: avgFactor(taxJobs.industrial, jobs.industrial),
-      office: avgFactor(taxJobs.office, jobs.office),
-    };
+    e.uses = uses;
     e.workers = Math.round(workers);
     e.employed = Math.round(employed);
     e.unemployment = workers > 1 ? clamp01(1 - employed / workers) : 0;
     e.jobFill = totalJobs > 0 ? clamp01(employed / totalJobs) : 0;
     // pioneers settle a brand-new city fast, then the market normalises
-    this._newCityBonus = pop < 60 ? 2.6 : pop < 400 ? 1.6 : pop < 1500 ? 1.25 : 1;
+    this._newCityBonus = pop < 40 ? 2.6 : pop < 150 ? 1.6 : pop < 500 ? 1.25 : 1;
     const inhabited = pop >= 1;
+    const share = (use) => (pop > 0 ? uses[use].residents / pop : 0), crew = (use) => uses[use].jobs * e.jobFill;
+    e.thirst = inhabited ? share('cottage') * THIRST.cottage + share('lodging') * THIRST.lodging : 1;
+    const exporting = EXPORTS.reduce((sum, u) => sum + crew(u), 0);
+    const enough = (needed, have) => (have > 0 ? clamp01(needed / have) : 1);
+    e.busy = { shop: enough(pop, crew('shop') * SERVES.shop), craft: enough(WANTED.craft * pop + 4, crew('craft')), fishing: enough(FED_AT_MOST * pop, crew('fishing') * SERVES.fishing), wharf: enough(exporting * DOCKHANDS, crew('wharf')) };
+    e.needs = {
+      supplied: inhabited ? clamp01(crew('shop') * SERVES.shop / pop) : 0,
+      fed: inhabited ? Math.min(FED_AT_MOST, crew('fishing') * SERVES.fishing / pop) : 0,
+      builders: clamp01(crew('craft') / (WANTED.craft * pop + 4)),
+      cargo: exporting > 0 ? clamp01(crew('wharf') / (exporting * DOCKHANDS)) : 0,
+    };
 
     // ---------- 3. service coverage & strain ----------
+    const hungry = pop * (1 - e.needs.fed) * (1 - SERVES.garden * share('cottage'));      // those who live on bought grain, counted whole
     const cov = e.coverage;
     const demandByType = {};
     // weighted by residents; before anyone has moved in, by the capacity that is waiting for them —
     // otherwise a brand-new city reads coverage 0 everywhere and the move-in rate is throttled by the
     // very provisions the player already built.
-    const tradeJobs = jobs.commercial + jobs.industrial;
     const covOf = k => LOCAL_IDS[k] === 'customs' ? (tradeJobs ? customsJobs / tradeJobs : 0)
       : covWeight > 0 ? sumCov[k] / covWeight : capWeight > 0 ? sumCovCap[k] / capWeight : 0;
     for (let k = 0; k < LOCAL_IDS.length; k++) {
       const id = LOCAL_IDS[k];
-      const eligible = id === 'guild' ? pop * 0.15 : id === 'customs' ? tradeJobs * e.jobFill : pop;
+      const eligible = id === 'guild' ? pop * 0.15 : id === 'customs' ? tradeJobs * e.jobFill : id === 'granary' ? hungry : id === 'pub' ? pop * e.thirst : pop;
       demandByType[id] = covOf(k) * eligible;
     }
     const efficiency = e.money < 0 ? 0.6 : 1;
@@ -357,25 +381,29 @@ export class Economy {
       const id = LOCAL_IDS[k];
       cov[id] = clamp01(covOf(k) * svc.strain[id]);
     }
+    e.food = pop > 0 ? 1 - (1 - cov.granary) * hungry / pop : cov.granary;
+    e.grain = hungry * cov.granary * GRAIN;
 
     // ---------- 4. pollution, congestion, education, land value ----------
-    const indShare = pop > 0 ? jobs.industrial / (pop + jobs.industrial) : 0;
+    const smoky = USE_IDS.reduce((sum, u) => sum + uses[u].jobs * USES[u].smoke, 0), smokeShare = pop > 0 ? smoky / (pop + smoky) : 0;
     if (pollutionSources.length && pop > 0) {
       let hit = 0, n = 0;
       for (const st of this._occ.values()) {
-        if (st.cls !== 'residential' || st.occ < 1) continue;
+        if (st.cls !== 'homes' || st.occ < 1) continue;
         n++;
+        let worst = 0;
         for (let i = 0; i < pollutionSources.length; i++) {
           const s = pollutionSources[i];
           const dx = s.x - st.x, dz = s.z - st.z;
-          if (dx * dx + dz * dz < 120 * 120) { hit += st.occ; break; }
+          if (dx * dx + dz * dz < 120 * 120 && USES[s.type].smoke > worst) worst = USES[s.type].smoke;
         }
+        hit += st.occ * worst;
       }
-      industrialNearHomes = n ? hit / pop : 0;
+      smokeNearHomes = n ? hit / pop : 0;
     }
-    // city-wide part of the pollution index; the "industry next door" part depends on where you stand
-    const pollutionBase = indShare * 0.35;
-    e.pollution = clamp01(pollutionBase + industrialNearHomes * 0.6);
+    // city-wide part of the pollution index; the "smoke next door" part depends on where you stand
+    const pollutionBase = smokeShare * 0.5;
+    e.pollution = clamp01(pollutionBase + smokeNearHomes * 0.6);
     const traffic = this.world.traffic;
     if (traffic && typeof traffic.congestion === 'number') e.congestion = clamp01(traffic.congestion);
     else {
@@ -390,58 +418,68 @@ export class Economy {
     }
     // Local land value: the city formula above evaluated with the coverage and industry found at one
     // spot. Its resident-weighted average is the city value, so the two never disagree on balance.
-    this._lv = inhabited ? { happiness: e.happiness, pollutionBase, sources: pollutionSources.map((s) => ({ x: s.x, z: s.z })) } : null;
+    this._lv = inhabited ? { happiness: e.happiness, pollutionBase, sources: pollutionSources.map((s) => ({ x: s.x, z: s.z, smoke: USES[s.type].smoke })) } : null;
     for (const b of buildings) {
       if (!b) continue;
       const st = this._occ.get(b.id);
       b.landValue = this.landValueAt(b.x, b.z, st && st.covVersion === sVersion ? st.cov : null, st ? this._amenityOf(st) : null);
     }
 
-    // ---------- 5. happiness (held at its seed value until someone lives here) ----------
+    // ---------- 5. happiness (what people expect of the place, until someone lives here) ----------
     const tr = e.taxRate, taxPressure = -taxMood(tr);
     e.disorder = 0;
     if (inhabited) {
-      const util = (cov.well + cov.granary) / 2;
+      const util = (cov.well + e.food) / 2, town = clamp01(pop / 60);      // nobody expects shops of a landing place
       const care = (cov.watch + cov.church + cov.guild + cov.pub) / 4;
       e.disorder = clamp01(unpatrolled * svc.strain.pub / pop);
       const target = clamp(
-        0.42 + 0.28 * util + 0.18 * care - 0.035 * e.disorder - taxPressure - 0.5 * e.unemployment - 0.15 * e.congestion - 0.22 * e.pollution + 0.08 * (e.landValue - 0.3) + PARK_CHEER * e.amenity,
+        0.42 + 0.28 * util + 0.18 * care - 0.035 * e.disorder - taxPressure - 0.5 * e.unemployment - 0.15 * e.congestion - 0.22 * e.pollution + 0.08 * (e.landValue - 0.3) + PARK_CHEER * e.amenity
+          + town * (SUPPLIES * (e.needs.supplied - 0.5) + COMPANY * (share('cottage') - share('lodging'))),
         0.05, 0.98,
       );
       this._happinessTarget = target;
       e.happiness = damp(e.happiness, target, 0.12, 1);
-    }
+    } else e.happiness = damp(e.happiness, NEW_TOWN, 0.02, 1);         // nobody is left to give it a bad name
 
     // ---------- 6. demand ----------
     // vacancy only counts homes that have HAD time to fill: a street of houses finished this morning
     // is a pipeline, not oversupply (measuring it raw collapsed demand to 0 and starved the loop).
     const vacancy = settledCap > 0 ? clamp01(1 - settledPop / settledCap) : 0;
     const openJobs = Math.max(0, totalJobs - employed);
-    const idealCom = 0.13 * pop + 20;
-    const idealInd = 0.16 * pop * (1 - 0.5 * e.education) + 15;
-    const idealOff = 0.10 * pop * (0.3 + e.education) + 5;
-    const bootstrap = pop < 600 ? 0.18 : 0;
-    const dT = this._demandTarget;
-    let res = 0.18 + bootstrap + 0.65 * clamp01(openJobs / (totalJobs * 0.6 + 40)) + 0.35 * (e.happiness - 0.5) - 0.9 * Math.max(0, vacancy - 0.12) - taxPressure * 0.5;
+    const bootstrap = pop < 200 ? 0.18 : 0;
+    const target = this._demandTarget;
+    const homes = 0.18 + bootstrap + 0.65 * clamp01(openJobs / (totalJobs * 0.6 + 15)) - 0.9 * Math.max(0, vacancy - 0.12) - taxPressure * 0.5;
     // a full city reads "demand high", never "100 % forever"
-    res = Math.min(res, settledCap > 0 && vacancy < 0.03 ? 0.85 : 0.92);
-    dT.residential = clamp01(res);
-    dT.commercial = clamp01(Math.min(0.92, 0.1 + bootstrap * 0.5 + 0.9 * clamp01((idealCom - jobs.commercial) / (idealCom + 40)) + 0.35 * e.unemployment - (tr.commercial - 0.1) * 2));
-    dT.industrial = clamp01(Math.min(0.92, 0.08 + bootstrap * 0.6 + 0.9 * clamp01((idealInd - jobs.industrial) / (idealInd + 40)) + 0.45 * e.unemployment * (1 - e.education) - (tr.industrial - 0.1) * 2));
-    dT.office = clamp01(Math.min(0.92, 0.04 + bootstrap * 0.2 + 0.9 * clamp01((idealOff - jobs.office) / (idealOff + 40)) + 0.35 * e.unemployment * e.education - (tr.office - 0.1) * 2));
-    const d = e.demand;
-    for (const k of ZONE_CLASSES) d[k] = damp(d[k], dT[k], 0.25, 1);
+    const most = settledCap > 0 && vacancy < 0.03 ? 0.85 : 0.92;
+    // families go where life is good, lodgers where there is work
+    target.cottage = clamp01(Math.min(most, homes + 0.5 * (e.happiness - 0.5)));
+    target.lodging = clamp01(Math.min(most, homes + 0.2 * (e.happiness - 0.5) + 0.1 * clamp01(openJobs / (totalJobs * 0.3 + 10))));
+    const reach = worth(e, 'curing'), skilled = 0.35 + 0.65 * Math.min(1, e.education / 0.5);
+    const wanted = {
+      shop: WANTED.shop * pop + 4,
+      trade: WANTED.trade * pop * skilled * reach + 2,
+      craft: WANTED.craft * pop + 4,
+      curing: WANTED.curing * pop * reach + 4,
+      fishing: WANTED.fishing * pop + 3,
+      wharf: DOCKHANDS * (uses.trade.jobs + uses.curing.jobs) + 2,
+    };
+    for (const u in wanted) {
+      const idle = 0.35 * e.unemployment * (u === 'trade' ? e.education : 1);
+      target[u] = clamp01(Math.min(0.92, 0.08 + bootstrap * 0.5 + 0.9 * clamp01((wanted[u] - uses[u].jobs) / (wanted[u] + 8)) * (u === 'fishing' ? 1 - 0.4 * e.food : 1) + idle - (tr[zoneOf(u)] - 0.1) * 2));
+    }
+    for (const u of USE_IDS) e.demandByUse[u] = damp(e.demandByUse[u], target[u], 0.25, 1);
+    for (const z of ZONE_IDS) e.demand[z] = Math.max(...ZONES[z].uses.map((u) => e.demandByUse[u]));
 
     // ---------- 7. money ----------
     this.recomputeRates();
     const hpm = this.hoursInPeriod();
     const p = this._period;
     p.income += e.income / hpm; p.expenses += e.expenses / hpm; p.hours++;
-    for (const k of ZONE_CLASSES) p.taxes[k] += this._taxes[k] / hpm;
+    for (const k of ZONE_IDS) p.taxes[k] += this._taxes[k] / hpm;
     p.excise += e.port.excise / hpm;
     p.duties += e.port.duties / hpm;
     p.theft += e.port.theft / hpm;
-    p.services += this._serviceCost / hpm; p.parks += this._parkCost / hpm; p.roads += this._roadCost / hpm; p.admin += ADMIN_COST / hpm;
+    p.services += this._serviceCost / hpm; p.parks += this._parkCost / hpm; p.roads += this._roadCost / hpm; p.admin += ADMIN_COST / hpm; p.grain += e.grain / hpm;
     if (servicesDirty) this._lastServicesVersion = sVersion;
 
     this.events.emit('economy:changed', e);
@@ -449,7 +487,7 @@ export class Economy {
 
   /**
    * Land value 0..1 at one spot: city happiness, the watch / church / guild coverage there and
-   * industry within 120 m. Same weights as the city-wide `economy.landValue`. Until someone lives in
+   * smoke within 120 m. Same weights as the city-wide `economy.landValue`. Until someone lives in
    * the city that value is still its seed, so this returns it unchanged.
    * `rawCov` (optional) is a cached per-service raw coverage array in LOCAL_IDS order.
    */
@@ -465,7 +503,7 @@ export class Economy {
     let near = 0;
     for (const s of lv.sources) {
       const dx = s.x - x, dz = s.z - z;
-      if (dx * dx + dz * dz < 120 * 120) { near = 1; break; }
+      if (s.smoke > near && dx * dx + dz * dz < 120 * 120) near = s.smoke;
     }
     const pollution = clamp01(lv.pollutionBase + near * 0.6);
     return clamp01(0.25 + 0.3 * lv.happiness + 0.25 * (covAt('watch') * 0.5 + covAt('church') * 0.3 + covAt('guild') * 0.2) + PARK_VALUE * (amenity != null ? amenity : this._amenityAt(x, z)) - 0.35 * pollution);
@@ -488,7 +526,7 @@ export class Economy {
     if (!parks || !parks.api || !parks.list.length || !(pop > 0)) return 0;
     let sum = 0;
     for (const st of this._occ.values()) {
-      if (st.cls !== 'residential' || st.occ < 1) continue;
+      if (st.cls !== 'homes' || st.occ < 1) continue;
       sum += this._amenityOf(st) * st.occ;
     }
     return clamp01(sum / pop);
@@ -497,40 +535,42 @@ export class Economy {
   _provisionFactor(e) {
     const c = e.coverage;
     // cities without provisions still grow, just slowly (no building is ever completely dead)
-    return 0.3 + 0.7 * clamp01((c.granary + c.well) * 0.5 + 0.1);
+    return 0.3 + 0.7 * clamp01((Math.max(e.food, c.granary) + c.well) * 0.5 + 0.1);
   }
 
   /** Weekly income / expense rates from the current state (cheap; called hourly and on setTax). */
   recomputeRates() {
     const e = this.world.economy;
     const tr = e.taxRate;
-    const jb = e.jobsByClass;
     const fill = e.jobFill || 0;
-    const lf = e.levelTaxFactor || {};
-    const lvl = (k) => (Number.isFinite(lf[k]) ? lf[k] : 1);
     // high taxes shrink the taxable base a little (evasion / businesses leaving)
     const elasticity = (r) => 1 - clamp01((r - 0.12) / 0.18) * 0.45;
-    this._taxes = {
-      residential: e.population * lvl('residential') * TAX_BASE.residential * tr.residential * elasticity(tr.residential),
-      commercial: jb.commercial * fill * lvl('commercial') * TAX_BASE.commercial * tr.commercial * elasticity(tr.commercial),
-      industrial: jb.industrial * fill * lvl('industrial') * TAX_BASE.industrial * tr.industrial * elasticity(tr.industrial),
-      office: jb.office * fill * lvl('office') * TAX_BASE.office * tr.office * elasticity(tr.office),
-    };
+    e.spirit = e.population > 0 ? spirit(e.happiness) : 1;
+    this._taxes = perZone(() => 0);
+    for (const u of USE_IDS) {
+      const def = USES[u], use = e.uses[u], rate = tr[def.zone];
+      use.worth = e.spirit * worth(e, u) * (def.zone === 'homes' ? 1 - (1 - JOBLESS_TAX) * e.unemployment : 1);     // of what the catalogue says
+      use.pays = use.taxed * def.tax * rate * elasticity(rate) * use.worth * (def.zone === 'homes' ? 1 : fill);
+      this._taxes[def.zone] += use.pays;
+    }
     let roadCost = 0;
     const segs = this.world.roads.segments;
     if (segs && segs.size) for (const s of segs.values()) roadCost += (s.length || 0) * roadUpkeep(s.type); // ƒ/m/week, shared/roadPrices.js
+    // builders' yards keep streets and public buildings in repair for less
+    const repair = 1 - SERVES.repairs * e.needs.builders;
+    roadCost *= repair;
     this._roadCost = roadCost;
-    this._serviceCost = this.services.weeklyUpkeep();
+    this._serviceCost = this.services.weeklyUpkeep() * repair;
     e.port = portAccounts(e, this.services.capacity.hide);
-    const income = e.port.duties + e.port.excise + this._taxes.residential + this._taxes.commercial + this._taxes.industrial + this._taxes.office;
+    const income = e.port.duties + e.port.excise + ZONE_IDS.reduce((sum, z) => sum + this._taxes[z], 0);
     this._parkCost = e.parkUpkeep = this.world.parks && this.world.parks.api ? this.world.parks.api.weeklyUpkeep() : 0;
-    const expenses = this._serviceCost + this._parkCost + roadCost + ADMIN_COST + e.port.theft;
+    const expenses = this._serviceCost + this._parkCost + roadCost + ADMIN_COST + e.port.theft + e.grain;
     e.income = Math.round(income);
     e.expenses = Math.round(expenses);
     e.net = e.income - e.expenses;
     e.taxes = this._taxes;
     e.taxMood = taxMood(tr);
-    e.costs = { services: this._serviceCost, parks: this._parkCost, roads: roadCost, admin: ADMIN_COST };
+    e.costs = { services: this._serviceCost, parks: this._parkCost, roads: roadCost, admin: ADMIN_COST, grain: e.grain };
     this._hourlyNet = (income - expenses) / this.hoursInPeriod();
   }
 
@@ -546,8 +586,8 @@ export class Economy {
       income: Math.round(p.income),
       expenses: Math.round(p.expenses),
       net: Math.round(p.income - p.expenses),
-      taxes: Object.fromEntries(ZONE_CLASSES.map((k) => [k, Math.round(p.taxes[k])])),
-      services: Math.round(p.services), parks: Math.round(p.parks),
+      taxes: Object.fromEntries(ZONE_IDS.map((k) => [k, Math.round(p.taxes[k])])),
+      services: Math.round(p.services), parks: Math.round(p.parks), grain: Math.round(p.grain),
       excise: Math.round(p.excise), duties: Math.round(p.duties), theft: Math.round(p.theft),
       roads: Math.round(p.roads),
       admin: Math.round(p.admin),

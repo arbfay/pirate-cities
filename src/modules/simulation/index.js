@@ -76,7 +76,7 @@ export const api = {
       residentialCapacity: e.residentialCapacity,
       unemployment: +e.unemployment.toFixed(3), jobFill: +e.jobFill.toFixed(3), happiness: +e.happiness.toFixed(3),
       education: +e.education.toFixed(3), pollution: +e.pollution.toFixed(3), congestion: +e.congestion.toFixed(3), landValue: +e.landValue.toFixed(3),
-      demand: { ...e.demand }, taxRate: { ...e.taxRate }, jobsByClass: { ...e.jobsByClass },
+      demand: { ...e.demand }, taxRate: { ...e.taxRate }, demandByUse: { ...e.demandByUse }, needs: { ...e.needs }, uses: structuredClone(e.uses),
       coverage: { ...e.coverage }, port: { ...e.port }, disorder: e.disorder, services: services.stats(), serviceBuildings: services.list.length,
       milestone: e.milestone, budget: e.budget, alerts: e.alerts.map((a) => a.key),
       minuteTicks: minuteCounter,

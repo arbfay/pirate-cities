@@ -8,10 +8,11 @@ import { RECIPES, makeBuilder } from '../src/modules/simulation/recipes.js';
 import { SERVICES, INFO_VIEWS } from '../src/modules/ui/catalog.js';
 import { thumb, viewThumb } from '../src/modules/ui/thumbs.js';
 import { icon } from '../src/modules/ui/icons.js';
+import { USES } from '../src/shared/zoneCatalog.js';
 
 function port() {
   const e = { money: 500000, population: 0, happiness: 0.65,
-    demand: { residential: 0.8, commercial: 0.5, industrial: 0.5, office: 0.5 } };
+    demand: { homes: 0.8, market: 0.5, workshops: 0.5, waterfront: 0.5 } };
   const world = {
     size: 2048, half: 1024, inBounds: (x, z) => Math.max(Math.abs(x), Math.abs(z)) <= 1024,
     terrain: { isWater: () => false, getHeight: () => 0 },
@@ -67,17 +68,17 @@ test('wells open pub kitchens and removal restores partial trade without rebuild
   const { api, services } = port();
   const pub = api.place('pub', 0, 0);
   assert.equal(pub.siteFactor, 0.4);
-  assert.equal(api.stats().pub.capacity, 880);
+  assert.equal(api.stats().pub.capacity, 220);
   const well = api.place('well', 60, 0);
   assert.equal(api.canPlace('pub', 0, 40).siteFactor, 1);
   assert.equal(pub.efficiency, 1);
   assert.equal(api.coverageAt(0, 0, 'pub'), 1);
   assert.equal(api.coverageAt(400, 0, 'well'), 0);
-  services.updateStrain({ pub: 4400 });
+  services.updateStrain({ pub: 1100 });
   assert.equal(api.coverageAt(0, 0, 'pub'), 0.5);
   services.updateStrain({});
   api.remove(well.id);
-  assert.equal(api.stats().pub.capacity, 880);
+  assert.equal(api.stats().pub.capacity, 220);
   assert.ok(Math.abs(api.coverageAt(0, 0, 'pub') - 0.4) < 1e-6);
 });
 
@@ -120,9 +121,9 @@ test('hourly settlement, pub disorder, local duties and apprentices feed the wee
   api.place('pub', 0, 60);
   api.place('customs', 0, -60);
   world.buildings.list.push(
-    { id: 'home', type: 'res-low', residents: 600, x: 0, z: 0 },
-    { id: 'shop', type: 'com-low', jobs: 80, x: 100, z: 0 },
-    { id: 'works', type: 'ind', jobs: 80, x: 810, z: 0 },
+    { id: 'home', type: 'lodging', residents: 150, x: 0, z: 0 },
+    { id: 'shop', type: 'shop', jobs: 20, x: 100, z: 0 },
+    { id: 'works', type: 'shop', jobs: 20, x: 810, z: 0 },
   );
   for (let i = 0; i < 48; i++) economy.hour();
   assert.ok(e.population > 0 && e.port.excise > 0 && e.disorder > 0);
@@ -133,7 +134,7 @@ test('hourly settlement, pub disorder, local duties and apprentices feed the wee
   for (let i = 48; i < 168; i++) economy.hour();
   assert.equal(e.disorder, 0);
   assert.ok(e.education > before);
-  assert.ok(e.port.duties > 80 * e.jobFill * (0.65 + before * 0.55));
+  assert.ok(e.port.duties > 20 * USES.shop.duty * e.jobFill * (0.65 + before * 0.55));
   api.remove(watch.id);
   world.time.totalDays = 7;
   economy.hour();
@@ -142,5 +143,5 @@ test('hourly settlement, pub disorder, local duties and apprentices feed the wee
   assert.ok(e.budget.excise > 0 && e.budget.duties > 0 && e.budget.theft > 0);
   const tax = Object.values(e.budget.taxes).reduce((sum, amount) => sum + amount, 0);
   assert.ok(Math.abs(e.budget.income - tax - e.budget.excise - e.budget.duties) <= 3);
-  assert.ok(Math.abs(e.budget.expenses - e.budget.services - e.budget.admin - e.budget.theft) <= 2);
+  assert.ok(Math.abs(e.budget.expenses - e.budget.services - e.budget.admin - e.budget.theft - e.budget.grain) <= 2);
 });

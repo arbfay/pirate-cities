@@ -1,15 +1,10 @@
+import { ZONE_IDS } from '../../shared/zoneCatalog.js';
 import { h, svg, setText, setClass, fmtInt, fmtMoney, fmtPct, fmtDate, fmtClock, fmtSigned, clamp01 } from './dom.js';
 import { icon, ICONS } from './icons.js';
 import { periodOf } from './tooltip.js';
 
-const TIERS = [[0, 'Founding'], [120, 'Tiny Village'], [1000, 'Large Village'], [4000, 'Tiny Town'], [11000, 'Busy Town'], [24000, 'Great Town'], [50000, 'Big City'], [100000, 'Grand City'], [150000, 'Metropolis'], [250000, 'Megalopolis']];
-/** Milestone name: the simulation's if it has one, otherwise the population tier. */
-export function milestoneName(eco) {
-  if (eco.milestone && eco.milestone.name) return eco.milestone.name;
-  let t = TIERS[0][1];
-  for (const [min, name] of TIERS) if ((eco.population || 0) >= min) t = name;
-  return t;
-}
+/** Name of the milestone the town has reached. */
+export const milestoneName = (eco) => (eco.milestone && eco.milestone.name) || 'Founding';
 export function dayPhase(hour) {
   if (hour < 5) return 'Night';
   if (hour < 7) return 'Dawn';
@@ -132,7 +127,7 @@ export function createTopBar(hud) {
           { k: 'Theft', v: fmtMoney(-eco.port.theft), cls: 'upkeep' },
           { k: 'Hidden gold', v: `${fmtMoney(Math.min(Math.max(0, eco.money), eco.port.storage))} / ${fmtMoney(eco.port.storage)}` },
         ] : []),
-        { k: 'Tax rate', v: `${['residential', 'commercial', 'industrial', 'office'].map((k) => Math.round((tax[k] || 0) * 1000) / 10).join(' · ')} %` },
+        { k: 'Tax rate', v: `${ZONE_IDS.map((k) => Math.round((tax[k] || 0) * 1000) / 10).join(' · ')} %` },
       ],
     };
   });
@@ -158,7 +153,7 @@ export function createTopBar(hud) {
   const meterFill = h('i');
   const happyIcon = h('div.fc-stat-icon', svg(icon('happiness')));
   const happyEl = h('div.fc-stat.happy', happyIcon, h('div.fc-stat-body', happyV, h('div.fc-meter', meterFill)));
-  tooltip.attach(happyEl, () => ({ icon: 'happiness', color: '#6fe08c', title: 'Happiness', desc: 'Average citizen well-being. Services, parks, low taxes and short commutes raise it; pollution, crime and unemployment lower it.', rows: [{ k: 'City average', v: fmtPct(eco.happiness), cls: eco.happiness > 0.65 ? 'free' : eco.happiness > 0.4 ? '' : 'upkeep' }], progress: eco.happiness }));
+  tooltip.attach(happyEl, () => ({ icon: 'happiness', color: '#6fe08c', title: 'Happiness', desc: 'Public buildings, food, shops, families in cottages, parks and low taxes raise it. Smoke, brawls and idle hands lower it. Unhappy people pay less, and leave.', rows: [{ k: 'City average', v: fmtPct(eco.happiness), cls: eco.happiness > 0.65 ? 'free' : eco.happiness > 0.4 ? '' : 'upkeep' }, { k: 'Taxes they pay', v: fmtPct(eco.spirit ?? 1), cls: (eco.spirit ?? 1) < 0.9 ? 'upkeep' : 'free' }], progress: eco.happiness }));
 
   const bellBadge = h('span.fc-badge');
   const bellBtn = h('button.fc-ibtn.fc-bell', { 'aria-label': 'Notifications', onClick: () => hud.toasts.centre.toggle() }, svg(icon('bell')), bellBadge);

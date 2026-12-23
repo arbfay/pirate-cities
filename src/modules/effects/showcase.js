@@ -1,11 +1,11 @@
 /**
  * effects showcase — ?showcase=effects&seed=7  (add &weather=rain|snow, --time 21 for night)
  *
- * A small industrial district on a real road grid (roads.api — asphalt, kerbs, markings: the wet look,
+ * A small quarter of workshops on a real road grid (roads.api — asphalt, kerbs, markings: the wet look,
  * puddles and splashes are judged on production road surfaces), a row of houses to the north and two
  * construction sites in the middle row. The hero plant (twin brick stacks, level 4) and the two sites are
  * always built by the showcase itself so the plume and the dust are judged on real stack geometry. When the buildings module is present the blocks are zoned
- * (ind / res-low / office) and grown with buildings.api.fastForward so every emitter comes from real
+ * (craft / cottage / trade) and grown with buildings.api.fastForward so every emitter comes from real
  * world.buildings records; otherwise the district is dressed with PBR stand-ins (CC0 ambientCG / Poly
  * Haven sets: brick and concrete halls with clerestories, tanks, stacks, paved forecourts, tiled-roof
  * houses, steel-frame construction sites) so the effects are still judged on plausible geometry.
@@ -46,7 +46,7 @@ export async function showcase(ctx) {
   } else log('roads api not available — no road grid');
 
   // ---------------- 2. production buildings when the buildings module is here ----------------
-  const blockType = (bx, bz) => (bz > 0 ? 'ind' : bz < -80 ? (bx < 10 ? 'res-low' : 'office') : null);
+  const blockType = (bx, bz) => (bz > 0 ? 'craft' : bz < -80 ? (bx < 10 ? 'cottage' : 'trade') : null);
   let production = false;
   const zones = world.zones?.api, bapi = world.buildings?.api;
   if (roadsBuilt && zones && typeof zones.paintRect === 'function' && bapi && typeof bapi.fastForward === 'function') {

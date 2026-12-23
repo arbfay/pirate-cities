@@ -183,11 +183,11 @@ export function computeMixState({ world, cameraY, groundY, gust, override, water
   const altitude = Math.max(0, num(cameraY, 60) - num(groundY, 0));
   const altN = smooth01((altitude - 15) / 900);
   const population = Math.max(0, num(override?.population ?? world.economy?.population, 0));
-  // Workers make city noise too: an office/industrial district with few residents is still loud.
+  // Workers make city noise too: a quarter of workshops with few residents is still loud.
   const jobs = Math.max(0, num(override?.jobs ?? world.economy?.jobs, 0));
   const rawVehicles = override?.vehicles ?? countOf(world.traffic?.vehicles);
   const vehicles = Math.max(0, num(rawVehicles, 0));
-  const urban = 1 - Math.exp(-(population + 0.75 * jobs) / 9000);   // 0 … 1, saturating ~25 k people present
+  const urban = 1 - Math.exp(-(population + 0.75 * jobs) / 2300);   // 0 … 1, saturating around 6,000 people present
   const traffic = 1 - Math.exp(-vehicles / 110);              // 0 … 1 saturating around 350 vehicles
   const rushAM = Math.exp(-Math.pow((hour - 8.2) / 1.6, 2));
   const rushPM = Math.exp(-Math.pow((hour - 17.6) / 1.9, 2));

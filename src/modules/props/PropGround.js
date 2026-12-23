@@ -15,6 +15,7 @@
  */
 import { makeRng, hash2, hashString } from '../../shared/random.js';
 import { SimplexNoise } from '../../shared/noise.js';
+import { isHome } from '../../shared/zoneCatalog.js';
 
 export class GroundCover {
   constructor(scatter) {
@@ -164,7 +165,7 @@ export class GroundCover {
     for (const lot of lots) {
       const f = lot.frontage;
       if (!f || !lot.buildingId) continue;
-      const res = lot.type === 'res-low' || lot.type === 'res-high';
+      const res = isHome(lot.type);
       const rng = makeRng(hash2(sc.world.seed, hashString('propsy:' + lot.id)));
       const n = Math.round((res ? 34 : 12) * D);
       for (let i = 0; i < n; i++) {

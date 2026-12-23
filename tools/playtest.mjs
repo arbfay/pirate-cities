@@ -384,9 +384,9 @@ try {
   // ---------- 6. zoning ----------
   await key('Escape'); await key('Escape');
   const zCat = await clickSel('.fc-cat[aria-label="Zoning"]');
-  const zItem = await clickSel('.fc-item[aria-label="Low Density Residential"]');
+  const zItem = await clickSel('.fc-item[aria-label="Cottages"]');
   const stz = await state();
-  record('6a. zoning tool', 'clicked Zoning → Low Density Residential', { categoryButton: zCat, itemCard: zItem, tool: stz.tool, type: stz.toolType }, await shot('zone-tool-armed'), stz.tool === 'zone' ? 'ok' : 'blocker');
+  record('6a. zoning tool', 'clicked Zoning → Cottages', { categoryButton: zCat, itemCard: zItem, tool: stz.tool, type: stz.toolType }, await shot('zone-tool-armed'), stz.tool === 'zone' ? 'ok' : 'blocker');
   if (stz.tool !== 'zone') addBlocker('ui/toolbar', 'The Zoning HUD button does not arm the zone tool', `world.tool.active="${stz.tool}"`, 'Check catalog zoning items → hud.selectTool.');
 
   const zr = await page.evaluate(([a, b, dir]) => {

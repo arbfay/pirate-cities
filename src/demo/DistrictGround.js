@@ -4,10 +4,10 @@
  * Nothing in the module stack owns the ground *inside* a block: terrain paints landscape, roads pave the
  * corridor, zoning hands lots to buildings, and whatever is left between them stays meadow. In a haven that
  * middle ground is where everybody works, so every block gets a programme by land use:
- *   office / com-high   a cobbled square with market stalls
- *   com-low             a market court, half cobbles and half mud
- *   res-high            trodden courts round a green core
- *   res-low             untouched — cottages keep their gardens
+ *   trade               a cobbled square with market stalls
+ *   shop                a market court, half cobbles and half mud
+ *   lodging             trodden courts round a green core
+ *   cottage             untouched — cottages keep their gardens
  *   workshops           a shipyard: a hull in frame, spars, casks, cordage, tar on the fire
  *
  * The surface conforms to the terrain and carries a short skirt so it catches contact shadow instead of
@@ -72,7 +72,7 @@ export function buildDistrictGround(ctx, gfx, g) {
       const key = `${i},${j}`;
       if (g.PARKS.has(key)) continue;                         // laid out by the parks module
       const taken = g.LANDMARK.has(key), type = taken ? 'civic' : g.blockType(i, j);
-      if (type === 'res-low') continue;
+      if (type === 'cottage') continue;
       const u0 = g.COLS[i], u1 = g.COLS[i + 1];
       const v1 = g.COAST_V + g.ROWS[j], v0 = g.COAST_V + g.ROWS[j + 1];
       const prog = programme(type, i, j);
@@ -144,12 +144,12 @@ export function buildDistrictGround(ctx, gfx, g) {
 /** Ground programme per land use: `stone` = share still cobbled, `fine` = dressed setts rather than field stone, `turf` = grass behind the houses. */
 function programme(type, i, j) {
   switch (type) {
-    case 'office':
-    case 'com-high': return { stone: 0.46, fine: true, park: ((i + j) % 3) !== 2, core: 0, turf: 0.34 };
-    case 'com-low': return { stone: 0.24, fine: false, park: true, core: 0, turf: 0.42 };
+    case 'trade': return { stone: 0.46, fine: true, park: ((i + j) % 3) !== 2, core: 0, turf: 0.34 };
+    case 'shop': return { stone: 0.24, fine: false, park: true, core: 0, turf: 0.42 };
     case 'civic': return { stone: 0.42, fine: true, park: ((i + j) % 2) === 0, core: 0, turf: 0.40 };
-    case 'res-high': return { stone: 0.12, fine: false, park: ((i * 3 + j) % 3) !== 1, core: 17, turf: 0.62 };
-    case 'ind': return { stone: 0.06, fine: false, park: true, core: 0, turf: 0.25 };
+    case 'lodging': return { stone: 0.12, fine: false, park: ((i * 3 + j) % 3) !== 1, core: 17, turf: 0.62 };
+    case 'craft':
+    case 'curing': return { stone: 0.06, fine: false, park: true, core: 0, turf: 0.25 };
     default: return null;
   }
 }

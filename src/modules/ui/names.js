@@ -13,13 +13,16 @@ const SUFFIX = {
   path: ['Walk', 'Path', 'Promenade', 'Trail'],
 };
 const DISTRICTS = ['Old Town', 'Harbourside', 'The Citadel', 'North Bastion', 'Spice Market', 'Olive Grove', 'The Narrows', 'Customs Quarter', 'Old Quay', 'The Arsenal', 'Fortuna Hill', 'Merchant Quarter', 'Saltmarsh', 'East Gate', 'The Shipyards', 'Cypress Hill'];
-const RES_LOW = ['{S} Cottage', 'The {S}s', '{S} House', '{S} Villa', 'Little {S}'];
-const RES_HIGH = ['{S} Court', '{S} Residences', '{S} Heights', '{S} Gardens', '{S} Terrace'];
-const COM_LOW = ['{S} Tavern', '{S} Bakery', '{S} Fishmonger', '{S} Café', '{S} Apothecary', '{S} Inn', '{S} Vintners', '{S} Grocer'];
-const COM_HIGH = ['{S} Exchange', '{S} Market', '{S} Trading House', '{S} Arcade', '{S} Emporium'];
-const IND = ['{S} Works', '{S} Foundry', '{S} Mill', '{S} Forge', '{S} Ropewalk', '{S} Cooperage'];
-const OFFICE = ['{S} Guild', '{S} Counting House', '{S} Chartmakers', '{S} Merchants', '{S} Exchange', '{S} Company'];
-const BY_ZONE = { 'res-low': RES_LOW, 'res-high': RES_HIGH, 'com-low': COM_LOW, 'com-high': COM_HIGH, ind: IND, office: OFFICE };
+const BY_USE = {
+  cottage: ['{S} Cottage', 'The {S}s', '{S} House', '{S} Croft', 'Little {S}'],
+  lodging: ['{S} Lodgings', '{S} Rooms', 'The {S} Berths', '{S} Court', '{S} House'],
+  shop: ['{S} Tavern', '{S} Bakery', '{S} Fishmonger', '{S} Chandlery', '{S} Apothecary', '{S} Inn', '{S} Vintners', '{S} Grocer'],
+  trade: ['{S} Exchange', '{S} Trading House', '{S} Counting House', '{S} Company', '{S} Chartmakers', '{S} Factors'],
+  craft: ['{S} Forge', '{S} Sawpit', '{S} Joinery', '{S} Smithy', '{S} Ropewalk', '{S} Cooperage'],
+  curing: ['{S} Smokehouse', '{S} Curing Shed', '{S} Boucan', '{S} Packing House', '{S} Drying Lofts'],
+  fishing: ['{S} Landing', '{S} Nets', '{S} Boats', 'The {S} Huts', '{S} Slip'],
+  wharf: ['{S} Warehouse', '{S} Stores', '{S} Wharf', '{S} Bond', '{S} Slipway'],
+};
 
 /** 32-bit FNV-1a of a string → unsigned int. */
 export function hash(str) {
@@ -61,7 +64,7 @@ export function streetName(seg) {
 export function buildingName(b, zoneLabel) {
   if (!b) return zoneLabel || 'Building';
   if (b.name) return b.name;
-  const list = BY_ZONE[b.type];
+  const list = BY_USE[b.type];
   if (!list) return zoneLabel || 'Building';
   const hsh = hash(`b:${b.id ?? ''}:${Math.round(b.x || 0)}:${Math.round(b.z || 0)}`);
   return pick(list, hsh >>> 4).replace('{S}', pick(STEMS, hsh));

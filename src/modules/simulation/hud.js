@@ -4,6 +4,7 @@
  */
 import { SERVICE_IDS, SERVICE_TYPES } from './services.js';
 import { fmt } from './economy.js';
+import { ZONES, ZONE_IDS } from '../../shared/zoneCatalog.js';
 
 const CSS = `
 #sim-hud { position: absolute; left: 18px; top: 92px; width: 332px; max-height: calc(100vh - 220px); overflow-y: auto; scrollbar-width: none; color: #e8edf2; font: 12px/1.35 'Inter', 'Segoe UI', system-ui, sans-serif;
@@ -53,7 +54,7 @@ const CSS = `
 #sim-hud .note b { display: block; font-size: 11.5px; } #sim-hud .note span { color: #9fb1c4; font-size: 11px; }
 `;
 
-const RCI = [['residential', 'R', '#6fe3a1'], ['commercial', 'C', '#5b9cff'], ['industrial', 'I', '#ffb84d'], ['office', 'O', '#5ee0d8']];
+const DEMANDS = ZONE_IDS.map((z) => [z, ZONES[z].name[0], ZONES[z].color]);
 
 export function createSimHud(ctx, api, opts = {}) {
   const { uiRoot, world } = ctx;
@@ -93,7 +94,7 @@ export function createSimHud(ctx, api, opts = {}) {
   const $ = (s) => el.querySelector(s);
   $('.hd').addEventListener('click', () => { el.classList.toggle('collapsed'); $('.caret').textContent = el.classList.contains('collapsed') ? '▸' : '▾'; });
   const rci = $('.rci');
-  for (const [key, letter, color] of RCI) {
+  for (const [key, letter, color] of DEMANDS) {
     const col = document.createElement('div');
     col.className = 'col';
     col.innerHTML = `<b style="background:${color}" data-k="${key}"></b><span>${letter}</span>`;
@@ -134,7 +135,7 @@ export function createSimHud(ctx, api, opts = {}) {
     $('.unemp').textContent = (e.unemployment * 100).toFixed(1) + '%';
     $('.happy').textContent = Math.round(e.happiness * 100) + '%';
     $('.edu').textContent = `skilled crews ${Math.round(e.education * 100)}%`;
-    for (const [key] of RCI) rci.querySelector(`[data-k="${key}"]`).style.height = Math.max(3, e.demand[key] * 100).toFixed(0) + '%';
+    for (const [key] of DEMANDS) rci.querySelector(`[data-k="${key}"]`).style.height = Math.max(3, e.demand[key] * 100).toFixed(0) + '%';
     const st = api.services.stats();
     let upkeep = 0;
     for (const id of SERVICE_IDS) {
@@ -153,12 +154,11 @@ export function createSimHud(ctx, api, opts = {}) {
     const row = (k, v, cls = '') => `<div class="k ${cls}">${k}</div><div class="v ${cls}">${v}</div>`;
     const inc = b ? b.income : e.income, exp = b ? b.expenses : e.expenses;
     $('.bud').innerHTML =
-      row('Residential tax', 'ƒ' + fmt(tx.residential || 0)) + row('Commercial tax', 'ƒ' + fmt(tx.commercial || 0)) +
-      row('Industrial tax', 'ƒ' + fmt(tx.industrial || 0)) + row('Office tax', 'ƒ' + fmt(tx.office || 0)) +
+      ZONE_IDS.map((z) => row(`${ZONES[z].name} tax`, 'ƒ' + fmt(tx[z] || 0))).join('') +
       row('Excise & duties', 'ƒ' + fmt((b || e.port).excise + (b || e.port).duties)) +
       row('Theft', '−ƒ' + fmt((b || e.port).theft)) +
       row('Services', '−ƒ' + fmt(b ? b.services : upkeep)) + row('Parks', '−ƒ' + fmt(b ? b.parks : e.parkUpkeep || 0)) +
-      row('Roads & admin', '−ƒ' + fmt(b ? b.roads + b.admin : exp - upkeep - (e.parkUpkeep || 0) - e.port.theft)) +
+      row('Grain', '−ƒ' + fmt(b ? b.grain : e.grain)) + row('Roads & admin', '−ƒ' + fmt(b ? b.roads + b.admin : exp - upkeep - (e.parkUpkeep || 0) - e.port.theft - e.grain)) +
       row('Net', (inc - exp >= 0 ? '+' : '−') + 'ƒ' + fmt(Math.abs(inc - exp)), 'tot ' + (inc - exp >= 0 ? 'pos' : 'neg'));
   };
   render();

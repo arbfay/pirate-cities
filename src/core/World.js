@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeRng } from '../shared/random.js';
 import { LandRegister } from './LandRegister.js';
+import { Coast } from './Coast.js';
 
 /**
  * Shared world state. This is the contract between modules — see ARCHITECTURE.md.
@@ -53,6 +54,8 @@ export class World {
     this.roads = { version: 0, nodes: new Map(), segments: new Map(), api: null };
     /** Who holds which ground: streets, public buildings, parks, landmarks (see LandRegister). */
     this.land = new LandRegister(this);
+    /** How far it is to open water (see Coast). */
+    this.coast = new Coast(this);
     /** Undo and redo of what the player does (see History); null in a world without a player. */
     this.history = null;
     /** Zoning — filled by the zoning module. */
@@ -81,9 +84,9 @@ export class World {
       expenses: 0,
       net: 0,
       period: 'week',   // all flows are per game week (ARCHITECTURE §4)
-      taxRate: { residential: 0.1, commercial: 0.1, industrial: 0.1, office: 0.1 },
+      taxRate: { homes: 0.1, market: 0.1, workshops: 0.1, waterfront: 0.1 },
       happiness: 0.72,
-      demand: { residential: 0.6, commercial: 0.35, industrial: 0.4, office: 0.2 },
+      demand: { homes: 0.6, market: 0.35, workshops: 0.4, waterfront: 0.3 },
       cityName: 'Porto Corallo',
     };
 
