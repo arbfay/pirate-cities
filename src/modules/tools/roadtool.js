@@ -13,6 +13,8 @@
  */
 import { PAL, arc } from './gfx.js';
 import { roadBuildCost } from '../../shared/roadPrices.js';
+import { isArea } from '../../shared/areaKinds.js';
+import { STREETS, bill, settle, times, inWords } from '../../shared/materials.js';
 
 const SNAP_NODE_R = 13;
 const SNAP_SEG_R = 9;
@@ -71,12 +73,12 @@ export function createRoadTool(env) {
     return Math.hypot(pts[1].x - pts[0].x, pts[1].z - pts[0].z);
   }
 
-  /** A public building or landmark whose plot the street would cut into. Parks and houses give way instead. */
+  /** A public building or landmark whose plot the street would cut into. Parks, fields and houses give way instead. */
   function holder(a, b, type) {
     const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, half = Math.max(0, widthOf(type) / 2 - 1), nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
     for (const k of half ? [-half, 0, half] : [0]) {
       const c = world.land.at(b.x + nx * k, b.z + nz * k);
-      if (c && c.kind !== 'park' && c.kind !== 'farm') return c.entity && c.entity.name ? `the ${c.entity.name.toLowerCase()} stands in the way` : 'this ground is taken';
+      if (c && !isArea(c.kind)) return c.entity && c.entity.name ? `the ${c.entity.name.toLowerCase()} stands in the way` : 'this ground is taken';
     }
     return null;
   }
@@ -105,7 +107,8 @@ export function createRoadTool(env) {
         maxSlope = Math.max(maxSlope, Math.abs(samples[i + win].y - samples[i].y) / d);
       }
     }
-    const cost = Math.round(length * costPerM(evalType));
+    const needs = bill(world.economy && world.economy.stock, times(STREETS[evalType] || STREETS.local, length));
+    const cost = Math.round(length * costPerM(evalType)) + needs.cost;
     const money = world.economy ? world.economy.money : Infinity;
     let reason = null;
     if (out) reason = 'outside the map';
@@ -114,7 +117,7 @@ export function createRoadTool(env) {
     else if (maxSlope > MAX_SLOPE) reason = 'too steep';
     else if (held) reason = held;
     else if (cost > money) reason = 'not enough funds';
-    return { samples, length, cost, slope: maxSlope, ok: !reason, reason };
+    return { samples, length, cost, needs, slope: maxSlope, ok: !reason, reason };
   }
 
   // ---------------------------------------------------------------- snapping
@@ -224,6 +227,7 @@ export function createRoadTool(env) {
       const made = api.build(pts.map((q) => ({ x: q.x, z: q.z })), S.type, { curve: S.curve === 'bezier' ? 'bezier' : 'straight' });
       if (made && made.segments && made.segments.length && world.economy) {
         world.economy.money -= ev.cost;
+        settle(world.economy, ev.needs);
         events.emit('economy:changed', world.economy);
       }
       return made;
@@ -426,7 +430,7 @@ export function createRoadTool(env) {
       chip.set({
         value: `${ev.length.toFixed(0)} m`,
         title: valid ? `ƒ${fmt(ev.cost)}` : (ev.reason || (staged && staged.reason) || 'blocked'),
-        sub: `${label(type)} · ${mode}`,
+        sub: [label(type), mode, inWords(ev.needs.use)].filter(Boolean).join(' · '),
         tone: valid ? 'accent' : 'bad',
       });
       const at = staged && ev.samples.length ? ev.samples[Math.floor(ev.samples.length * 0.55)] : cursor;

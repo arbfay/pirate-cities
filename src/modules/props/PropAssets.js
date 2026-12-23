@@ -20,6 +20,7 @@ import {
 import { makeTree, makeHaloQuad, makeShrub } from './PropGeometry.js';
 import { makeGroundQuad, makeGrassTuft, makeRock } from './PropDressing.js';
 import * as pirate from './PirateProps.js';
+import * as work from './WorkProps.js';
 
 const SHARED = '/assets/shared/';
 
@@ -190,6 +191,11 @@ export class PropAssets {
     this.mat('canvas', S({ color: 0xffffff, roughness: 0.95, side: THREE.DoubleSide }));   // awnings, tinted per stall
     this.mat('thatch', S({ ...reed, color: new THREE.Color(1.15, 1.0, 0.78), roughness: 1 }));
     this.mat('leaf_dry', S({ color: 0x6f4a22, roughness: 0.92, side: THREE.DoubleSide }));   // tobacco hung up to cure
+    this.mat('log', S({ map: bark, color: 0xb9a68c, roughness: 0.92 }));
+    this.mat('dyewood', S({ map: this.materials.get('wood').map, color: new THREE.Color(1.9, 0.72, 0.52), roughness: 0.8 }));   // heartwood of logwood
+    this.mat('block', S({ color: 0x8d8574, roughness: 0.94, flatShading: true }));
+    this.mat('dark', new THREE.MeshBasicMaterial({ color: 0x060504 }));
+    this.mat('ore', S({ color: 0x3f6b58, roughness: 0.78 }));       // copper, gone green
     this.mat('rope', S({ color: 0x8f7a54, roughness: 0.95 }));
     this.mat('sack', S({ color: 0xa8946c, roughness: 0.98 }));
     this.mat('cork', S({ color: 0x8a5f3a, roughness: 0.9 }));
@@ -407,6 +413,13 @@ export class PropAssets {
     W('cookfire', pirate.makeCookfire(), { maxDist: 170, cap: 60 });
     W('field_hut', pirate.makeFieldHut(), { maxDist: 520, cap: 60 });
     W('drying_shed', pirate.makeDryingShed(), { maxDist: 520, cap: 60 });
+    W('log_pile', work.makeLogPile(), { maxDist: 420, cap: 80 });
+    W('saw_pit', work.makeSawPit(), { maxDist: 300, cap: 60 });
+    W('dye_pile', work.makeDyePile(), { maxDist: 320, cap: 90 });
+    W('block_stack', work.makeBlockStack(), { maxDist: 420, cap: 90 });
+    W('sheerlegs', work.makeSheerlegs(), { maxDist: 620, cap: 60 });
+    W('mine_head', work.makeMineHead(), { maxDist: 520, cap: 40 });
+    W('ore_heap', work.makeOreHeap(), { maxDist: 360, cap: 60 });
     W('scarecrow', pirate.makeScarecrow(), { maxDist: 170, cap: 60 });
     W('stall', pirate.makeStall(), { maxDist: 220, cap: 160, tintMat: 'canvas' });
     W('duckboard', pirate.makeDuckboard(), { maxDist: 130, cap: 1100, cast: false });

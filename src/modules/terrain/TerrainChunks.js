@@ -108,7 +108,8 @@ export class TerrainChunks {
       _box.min.set(c.x0, c.minH, c.z0); _box.max.set(c.x1, c.maxH, c.z1);
       const dist = _box.distanceToPoint(cp);
       let lod = dist < d[0] ? 0 : dist < d[1] ? 1 : dist < d[2] ? 2 : 3;
-      if (lod === 0 && cp.y - c.maxH > d[0] * 0.9) lod = 1;
+      if (c.fine) lod = Math.max(0, lod - 1);
+      else if (lod === 0 && cp.y - c.maxH > d[0] * 0.9) lod = 1;
       if (lod !== c.lod) {
         c.lod = lod;
         c.mesh.geometry = this._geometry(c, lod);
@@ -121,6 +122,9 @@ export class TerrainChunks {
       for (const c of s.children) c.mesh.visible = !allFar;
     }
   }
+
+  /** Benches six metres high do not survive a four-metre grid: draw the chunks around them one step finer than the rest. */
+  keepFine(x0, z0, x1, z1) { for (const c of this.chunks) if (c.x0 < x1 && c.x1 > x0 && c.z0 < z1 && c.z1 > z0) c.fine = true; }
 
   /** A junction and its connecting roads often edit the same chunk in one tick. */
   rebuildRegions(regions) {

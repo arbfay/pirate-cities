@@ -13,6 +13,7 @@
  * The surface conforms to the terrain and carries a short skirt so it catches contact shadow instead of
  * reading as a decal. Where the cobbles have sunk, the mud shows through (gfx.js, patchCourt).
  */
+import { isArea } from '../shared/areaKinds.js';
 import { hash2 } from '../shared/random.js';
 import { SimplexNoise } from '../shared/noise.js';
 import { pavedField, mergeInto, Bucket, Kit } from './gfx.js';
@@ -34,7 +35,7 @@ export function buildDistrictGround(ctx, gfx, g) {
   const nz = new SimplexNoise(((world.seed | 0) ^ 0x7c3a) >>> 0);
   const wear = (x, z) => 0.5 + 0.32 * nz.noise2D(x * 0.017, z * 0.017) + 0.14 * nz.noise2D(x * 0.061 + 4.7, z * 0.061 - 2.3);
 
-  /** true if the cell (centre in local u,v) is clear of roads and water */
+  /** true if the cell (centre in local u,v) is clear of roads, water and ground that is being worked */
   const OFFS = [[0, 0], [-1, -1], [1, 1], [-1, 1], [1, -1]];
   const clear = (u, v, r = STEP * 0.52) => {
     for (let k = 0; k < OFFS.length; k++) {
@@ -42,6 +43,8 @@ export function buildDistrictGround(ctx, gfx, g) {
       if (!world.inBounds(p.x, p.z)) return false;
       if (terrain.isWater && terrain.isWater(p.x, p.z)) return false;
       if (onRoad(p.x, p.z)) return false;
+      const c = world.land.at(p.x, p.z);
+      if (c && c.kind !== 'park' && isArea(c.kind)) return false;             // fields, woods and quarries
     }
     return true;
   };

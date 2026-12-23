@@ -9,7 +9,8 @@
  *     setInfoView, stats, internals
  *
  * Records: { id, lotId, type, level, x, y, z, yaw, w, d, height, floors, residents, jobs, state, progress,
- *            seed, age, stacks:[{x,y,z,r}] }   (stacks in world coordinates — effects)
+ *            seed, age, stacks:[{x,y,z,r}], owed: { timber, stone } | null }   (stacks in world coordinates — effects;
+ *            owed: what a house going up still waits for)
  * Events out: building:added, building:removed, building:levelup, building:completed.
  * Events in:  zones:changed (lots removed / rezoned → buildings removed), entity:selected, infoview:changed.
  *
@@ -27,6 +28,7 @@ import { portArchitecture } from './port.js';
 import { recipeFor } from './levelRecipe.js';
 import { USES, USE_IDS, SERVES, zoneOf } from '../../shared/zoneCatalog.js';
 import { generateLots, defaultTypeFor } from './lots.js';
+import { houseNeeds, lessOf, times } from '../../shared/materials.js';
 import { FACADE_UNIFORMS } from './facadeShader.js';
 import { fromLocal, holds, inRect, rectPoly } from '../../shared/plots.js';
 
@@ -47,6 +49,10 @@ const DAY = 86400;
 const BUILDERS = SERVES.builders;
 /** Another use for a house that already stands takes this share of building it anew. */
 const CONVERT = 0.6;
+/** … and this share of its timber and stone. */
+const REFIT = 0.3;
+/** A house that waits for timber or stone gets as far as its frame; and with so many waiting nobody starts another. */
+const FRAME = 0.3, WAITING = 6;
 /** Mean time (game hours) an empty lot waits for a builder at demand 1. */
 const MEAN_FILL_HOURS = 10;
 /**
@@ -247,6 +253,11 @@ function siteLevel(lot, main) {
   return { y, plinth };
 }
 
+/** The town's timber and stone (simulation/yard.js); null where nobody keeps count. */
+const yard = () => { const s = ctxRef.world.simulation && ctxRef.world.simulation.api; return (s && s.yard) || null; };
+const needsOf = (b, level = b.level) => houseNeeds((b.w * b.d) / 64, level);
+const owing = (owed) => (owed.timber || owed.stone ? owed : null);
+
 function emit(ev, b) { ctxRef.events.emit(ev, b); }
 function bump() { ctxRef.world.buildings.version++; }
 
@@ -366,6 +377,7 @@ function convert(e, lot) {
   Object.assign(b, { type: lot.type, state: 'construction', progress: Math.min(standing, 1 - CONVERT), builtAt: null });
   e.minCap = null;
   e.duration = buildSeconds(b.type, b.level);
+  if (yard() && !b.owed) b.owed = owing(yard().take(times(needsOf(b), REFIT)));
   if (standsOn(lot, e.site)) { applyRecipe(e); remount(e); bump(); } else resite(e, lot, null);
 }
 
@@ -404,7 +416,7 @@ function reconcile(lots) {
 const homes = () => (ctxRef.world.simulation && ctxRef.world.simulation.api) || null;
 const keeper = {
   nextId: () => nextId,
-  look: () => { const was = new Map(); was.next = nextId; for (const [id, e] of entries) was.set(id, { e, site: e.site, state: e.b.state, type: e.b.type, progress: e.b.progress, duration: e.duration, level: e.b.level, minCap: e.minCap }); return was; },
+  look: () => { const was = new Map(); was.next = nextId; for (const [id, e] of entries) was.set(id, { e, site: e.site, state: e.b.state, type: e.b.type, progress: e.b.progress, owed: e.b.owed, duration: e.duration, level: e.b.level, minCap: e.minCap }); return was; },
   diff(before, last) {
     const known = new Map(((last && last.gone) || []).map((w) => [w.e.b.id, w])), gone = [], moved = [], turned = [];
     const knownTurn = new Map(((last && last.turned) || []).map((w) => [w.e.b.id, w]));
@@ -438,9 +450,9 @@ const keeper = {
       emit('building:added', b);
     }
     for (const was of moved) if (entries.get(was.e.b.id) === was.e) resite(was.e, was.site, was.e.b.level === was.level ? was.minCap : undefined);
-    for (const { e, type, state, progress, duration, minCap, level, home } of turned) {
+    for (const { e, type, state, progress, owed, duration, minCap, level, home } of turned) {
       if (entries.get(e.b.id) !== e) continue;
-      Object.assign(e.b, { type, state, progress });
+      Object.assign(e.b, { type, state, progress, owed });
       Object.assign(e, { duration, minCap: e.b.level === level ? minCap : null });
       applyRecipe(e);
       remount(e);
@@ -485,8 +497,11 @@ function growthStep(dt) {
     return Number.isFinite(v) ? v : landValue;
   };
   // new buildings on empty lots
-  const boost = starterBoost(lots.length - entries.size);
+  const boost = starterBoost(lots.length - entries.size), store = yard();
+  let waiting = 0;
+  if (store) for (const e of entries.values()) if (e.b.owed) waiting++;
   for (const lot of lots) {
+    if (waiting >= WAITING) break;
     if (lot.buildingId != null || byLot.has(lot.id)) continue;
     if (!TYPES.includes(lot.type)) continue;
     const p = (hours / MEAN_FILL_HOURS) * demandFor(lot.type) * growthRate * boost * builders;
@@ -497,15 +512,17 @@ function growthStep(dt) {
     let level = 1;
     if (rng() < lv * 0.9) level++;
     if (rng() < lv * 0.35) level++;
-    spawn(lot, { level });
+    const b = spawn(lot, { level });
+    if (b && store && b.state === 'construction' && (b.owed = owing(store.take(needsOf(b))))) waiting++;
   }
   // construction progress and ageing (age counts from completion: MATURE_AGE is "finished for 14 h")
   for (const e of entries.values()) {
     const b = e.b;
     if (b.state === 'built') b.age += dt;
     if (b.state === 'construction') {
-      const before = Math.floor(b.progress * CONSTRUCTION_STEPS);
-      b.progress = Math.min(1, b.progress + (dt * constructionSpeed * builders) / e.duration);
+      if (b.owed && (!store || store.deliver(b.owed))) b.owed = null;
+      const before = Math.floor(b.progress * CONSTRUCTION_STEPS), most = b.owed ? Math.max(FRAME, b.progress) : 1;
+      b.progress = Math.min(most, b.progress + (dt * constructionSpeed * builders) / e.duration);
       if (b.progress >= 1) complete(e);
       else if (Math.floor(b.progress * CONSTRUCTION_STEPS) !== before) remount(e);
     }
@@ -525,7 +542,9 @@ function growthStep(dt) {
       if (b.state !== 'built' || b.level >= 5 || b.age < MATURE_AGE) continue;
       const lv = Number.isFinite(b.landValue) ? b.landValue : landValueAt(b.x, b.z);
       const q = (chance * (0.4 + 0.6 * lv)) / (1 + 0.8 * (b.level - 1));
-      if (rng() < q) setLevel(b.id, b.level + 1);
+      if (rng() >= q) continue;
+      if (store) { const more = lessOf(needsOf(b, b.level + 1), needsOf(b)); if (!store.spare(more)) continue; store.take(more); }
+      setLevel(b.id, b.level + 1);
     }
   }
 }

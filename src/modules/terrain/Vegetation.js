@@ -268,6 +268,8 @@ const SKY_FLOOR = /* glsl */`
 #if NUM_HEMI_LIGHTS > 0
 {
   vec3 skyFill = mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, 0.68);
+  // light that has been through leaves is not the blue of the open sky
+  skyFill = mix(vec3(dot(skyFill, vec3(0.30, 0.59, 0.11))) * vec3(1.06, 1.02, 0.80), skyFill, 0.25);
   reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * skyFill);
   // ...and a MINIMUM-ALBEDO floor. The measured black pixels sit at rgb (1,3,4)/255 on a near-zero
   // albedo texel (baked AO in the atlas), so a floor proportional to albedo alone can never lift
@@ -353,7 +355,7 @@ function makeLeafMaterial(tex, tint, windUniforms, engine, translucency = 0.55, 
 #endif` + SKY_FLOOR)
       .replace('#include <alphatest_fragment>', STOCHASTIC_ALPHATEST);
   };
-  m.customProgramCacheKey = () => 'fable-leaf-v15';
+  m.customProgramCacheKey = () => 'fable-leaf-v15-warm';
   engine.registerMaterial(m);
   return m;
 }
@@ -365,7 +367,7 @@ function makeBarkMaterial(tex, windUniforms, engine) {
     windPatch(shader, windUniforms, 0.32, [0, 6]);
     shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>' + SKY_FLOOR);
   };
-  m.customProgramCacheKey = () => 'fable-bark-v9';
+  m.customProgramCacheKey = () => 'fable-bark-v9-warm';
   engine.registerMaterial(m);
   return m;
 }
@@ -447,7 +449,7 @@ vec3 objectTangent = vec3( tangent.xyz );
 }
 #endif`);
   };
-  m.customProgramCacheKey = () => 'fable-impostor-v13';
+  m.customProgramCacheKey = () => 'fable-impostor-v13-warm';
   engine.registerMaterial(m);
   return m;
 }
@@ -668,7 +670,7 @@ export class Vegetation {
       let r = val * (1 + 0.16 * hueS) * (1 - 0.16 * old), g = val * (1 + 0.02 * hueS) * (1 - 0.10 * old), b = val * (1 - 0.22 * hueS) * (1 - 0.20 * old);
       if (species === 0 && rng() < 0.07) { r *= 1.18; g *= 0.96; b *= 0.68; }
       if (species === 2) { r *= 0.95; b *= 1.04; }
-      trees.push({ x: px, y: h - 0.12, z: pz, sxz, sy, yaw: rng.range(0, Math.PI * 2), kind, species, horizon, deep: old, alive: 1, r, g, b });
+      trees.push({ x: px, y: h - 0.12, z: pz, sxz, sy, yaw: rng.range(0, Math.PI * 2), kind, species, horizon, deep: old, alive: 1, size: 1, r, g, b });
     };
     // in-map trees (full LOD chain)
     const deep = { v: 0 };
@@ -799,7 +801,7 @@ export class Vegetation {
     // pass 1: impostors directly, near trees collected so the caps keep the NEAREST ones
     for (let i = 0; i < trees.length; i++) {
       const t = trees[i];
-      if (!t.alive) continue;
+      if (!t.alive || t.size < 0.04) continue;
       const dx = t.x - cx, dy = t.y + 6 - cy, dz = t.z - cz;
       const d2 = dx * dx + dy * dy + dz * dz;
       _sphere.center.set(t.x, t.y + 7 * t.sy, t.z);
@@ -849,9 +851,9 @@ export class Vegetation {
     const k = c[lod]++;
     const arr = kd.meshes[lod][0].instanceMatrix.array;
     const o = k * 16;
-    const cs = Math.cos(t.yaw) * t.sxz, sn = Math.sin(t.yaw) * t.sxz;
+    const cs = Math.cos(t.yaw) * t.sxz * t.size, sn = Math.sin(t.yaw) * t.sxz * t.size;
     arr[o] = cs; arr[o + 1] = 0; arr[o + 2] = -sn; arr[o + 3] = 0;
-    arr[o + 4] = 0; arr[o + 5] = t.sy; arr[o + 6] = 0; arr[o + 7] = 0;
+    arr[o + 4] = 0; arr[o + 5] = t.sy * t.size; arr[o + 6] = 0; arr[o + 7] = 0;
     arr[o + 8] = sn; arr[o + 9] = 0; arr[o + 10] = cs; arr[o + 11] = 0;
     arr[o + 12] = t.x; arr[o + 13] = t.y; arr[o + 14] = t.z; arr[o + 15] = 1;
     const last = kd.meshes[lod][kd.meshes[lod].length - 1];
@@ -873,7 +875,7 @@ export class Vegetation {
     const c0z = Math.floor((z0 + this.half) / this.cell), c1z = Math.floor((z1 + this.half) / this.cell);
     for (let cz = c0z; cz <= c1z; cz++) for (let cx = c0x; cx <= c1x; cx++) {
       const a = this.grid.get((cx << 12) | cz);
-      if (a) for (const i of a) fn(this.trees[i]);
+      if (a) for (const i of a) fn(this.trees[i], i);
     }
   }
   _markMask(x0, z0, x1, z1, test) {
@@ -945,6 +947,20 @@ export class Vegetation {
     this._forEachTreeIn(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), (t) => { t.y = this.hm.getHeight(t.x, t.z) - 0.12; });
     this._forceUpdate = true;
     this._undergrowthDirty = true;
+  }
+  /**
+   * Woodcutting: `alive` says whether a tree has its ground, `size` how much of it stands there now, 0 (felled) to 1.
+   * Calls fn(tree, index) for every tree with its ground inside the bounds; it returns the size, or null to leave it.
+   */
+  resize({ x0, x1, z0, z1 }, fn) {
+    let n = 0;
+    this._forEachTreeIn(x0, z0, x1, z1, (t, i) => {
+      if (!t.alive) return;
+      const size = fn(t, i);
+      if (size != null && Math.abs(size - t.size) > 0.01) { t.size = size; n++; }
+    });
+    if (n) this._forceUpdate = true;
+    return n;
   }
   aliveCount() { let n = 0; for (const t of this.trees) n += t.alive; return n; }
 
@@ -1024,7 +1040,7 @@ diffuseColor.rgb *= mix(0.84, 1.0, smoothstep(0.0, 0.3, vCardY));`)
           + STOCHASTIC_ALPHATEST)
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>' + SKY_FLOOR);
     };
-    mat.customProgramCacheKey = () => 'fable-undergrowth-v11';
+    mat.customProgramCacheKey = () => 'fable-undergrowth-v11-warm';
     this.engine.registerMaterial(mat);
     const im = new THREE.InstancedMesh(geo, mat, cap);
     im.count = 0;

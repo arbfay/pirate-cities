@@ -3,7 +3,7 @@
  *
  * The town lives on between an action and its undo: houses go up, people move in, taxes are paid. So an
  * entry is no copy of the town but the difference one action made, and undoing it puts only that back.
- * Entries are undone last one first, and undoing one is itself recorded as the entry that redoes it.
+ * What it cost comes back too, in florins, timber and stone. Entries are undone last one first, and undoing one is itself recorded as the entry that redoes it.
  *
  * Every module that owns something the player can change hands in a keeper under its name in ORDER:
  *   look()              what is there now, as references (it runs before every action)
@@ -16,10 +16,13 @@
  *
  * Events: history:changed { undo, redo, did } where did = 'undo' | 'redo' | null.
  */
-const ORDER = ['roads', 'services', 'parks', 'farms', 'zones', 'buildings', 'ground'];
+import { MATERIAL_IDS, nothing, valueOf } from '../shared/materials.js';
+
+const ORDER = ['roads', 'services', 'parks', 'farms', 'woods', 'quarries', 'zones', 'buildings', 'ground'];
 // a street moves the plots, the plots their houses, then parks and fields change shape, and that moves plots again
-const SETTLE = ['zones', 'buildings', 'parks', 'farms', 'zones', 'buildings'];
+const SETTLE = ['zones', 'buildings', 'parks', 'farms', 'woods', 'quarries', 'zones', 'buildings'];
 const DEPTH = 40;
+const holding = ({ stock }) => ({ ...stock });
 
 export class History {
   constructor(world, events) {
@@ -85,23 +88,34 @@ export class History {
     for (const n of ORDER) if (this.keepers[n] && entry.diff[n]) left = this.keepers[n].put(entry.diff[n], entry) || left;
     for (const n of ORDER) if (this.keepers[n] && this.keepers[n].after) this.keepers[n].after();
     economy.money += entry.spent;
+    this._stock(entry.used);
     this.events.emit('economy:changed', economy);
     return left;
   }
 
+  /** Timber and stone come back as well. Redoing something the yard can no longer supply buys the rest. */
+  _stock(used) {
+    const { economy } = this.world, { stock } = economy;
+    if (!stock) return;
+    const short = nothing();
+    for (const m of MATERIAL_IDS) { stock[m] += used[m] || 0; if (stock[m] < 0) { short[m] = -stock[m]; stock[m] = 0; } }
+    economy.money -= Math.round(valueOf(short));
+  }
+
   _start(label) {
-    const entry = { label, spent: 0, since: this.keepers.buildings ? this.keepers.buildings.nextId() : 0, before: {}, diff: {}, kept: false };
+    const entry = { label, spent: 0, used: nothing(), since: this.keepers.buildings ? this.keepers.buildings.nextId() : 0, before: {}, diff: {}, kept: false };
     for (const n of ORDER) if (this.keepers[n]) entry.before[n] = this.keepers[n].look();
     return entry;
   }
 
   _record(entry, action) {
-    const { economy } = this.world, money = economy.money;
+    const { economy } = this.world, money = economy.money, had = holding(economy);
     this._busy = true;
     try { return action(); } finally {
       for (const n of SETTLE) if (this.keepers[n] && this.keepers[n].settle) this.keepers[n].settle();
       this._busy = false;
       entry.spent += money - economy.money;
+      for (const m of MATERIAL_IDS) entry.used[m] += (had[m] || 0) - ((economy.stock && economy.stock[m]) || 0);
       for (const n of ORDER) if (this.keepers[n]) entry.diff[n] = this.keepers[n].diff(entry.before[n], entry.diff[n]);
       this._stamp = this._now();
     }

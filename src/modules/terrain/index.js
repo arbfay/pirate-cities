@@ -249,6 +249,14 @@ export async function init(ctx) {
       return y;
     },
     clearVegetationPolygon: (poly, margin = 0) => vegetation.clearPolygon(poly, margin),
+    /** Cut benches into a hillside, `rise` metres each (Heightmap.terrace). */
+    terrace: (b, rise, depth, wander) => {
+      const m = 8;
+      chunks.keepFine(b.x0 - m, b.z0 - m, b.x1 + m, b.z1 + m);
+      pushDirty(hm.terrace(b, rise, depth, wander), b.x0 - m, b.z0 - m, b.x1 + m, b.z1 + m);
+    },
+    /** Fell trees, or let them grow: fn(tree, index) → its size 0..1, or null to leave it alone. → how many changed */
+    resizeTrees: (bounds, fn) => vegetation.resize(bounds, fn),
     /**
      * Conform the terrain to a road corridor: `points` = dense centreline samples {x,y,z} with the
      * final bed height in y, `width` = full corridor width, `falloff` = blend metres outside.
@@ -299,7 +307,8 @@ export async function init(ctx) {
     /** Tint the ground for info-view overlays (0 off … 1 full). */
     setInfoTint: (v) => { material.userData.uniforms.uInfoTint.value = v; horizonMaterial.userData.uniforms.uInfoTint.value = v; },
     /**
-     * Ink the land chart into the ground: 'land' (soil, woods, rock), 'soil' (while drawing fields) or null. Whoever asks
+     * Ink the land chart into the ground: 'land' (soil, woods, rock, copper), one of 'soil', 'woods', 'rock', 'ore' while the
+     * player draws on it, or null. Whoever asks
      * for it takes away only their own: the tool in hand goes before the chart that is open.
      */
     setLandChart: (kind, by = 'tool') => {
@@ -313,7 +322,8 @@ export async function init(ctx) {
         }
         control2Tex.needsUpdate = true;
       }
-      material.userData.uniforms.uChart.value = kind === 'land' ? 1 : kind === 'soil' ? 2 : 0;
+      if (kind) land.veins().slice(0, 2).forEach((v, i) => material.userData.uniforms.uVeins.value[i].set(v.x, v.z, v.r));
+      material.userData.uniforms.uChart.value = [null, 'land', 'soil', 'woods', 'rock', 'ore'].indexOf(kind || null);
     },
     stats: () => ({ cpuMs: Math.round(cpuMs), timing, trees: vegetation.aliveCount(), chunks: chunks.chunks.length, waterQuads: water.waterQuads.length, minH: hm.minH, maxH: hm.maxH }),
     /** internals for tuning/debugging (not part of the contract) */

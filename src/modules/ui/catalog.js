@@ -7,6 +7,8 @@ import { LOCAL_IDS, SERVICE_TYPES } from '../../shared/portServices.js';
  */
 import { PARK_STYLES, DECOR } from '../../shared/parkCatalog.js';
 import { FARM_USES, FARM_MAX, RAW_LEAF } from '../../shared/farmCatalog.js';
+import { WOOD_USES, WOOD_MAX, QUARRY_USES, QUARRY_MAX, FELLING, REGROWTH } from '../../shared/workCatalog.js';
+import { MATERIALS, STREETS, inWords, times } from '../../shared/materials.js';
 import { ROAD_BUILD_COST, ROAD_UPKEEP } from '../../shared/roadPrices.js';
 import { ZONES, USES, USE_IDS, SERVES, capacityOf } from '../../shared/zoneCatalog.js';
 
@@ -23,7 +25,7 @@ const EFFECT = {
   lodging: (e) => [{ k: 'Out of work', v: pct(e.unemployment), cls: e.unemployment > 0.15 ? 'upkeep' : '' }],
   shop: (e) => [{ k: 'Town supplied', v: pct(e.needs.supplied) }],
   trade: (e) => [{ k: 'Cargo shipped', v: pct(e.needs.cargo) }],
-  craft: (e) => [{ k: 'Building goes faster by', v: pct(e.needs.builders * SERVES.builders) }, { k: 'Upkeep saved', v: pct(e.needs.builders * SERVES.repairs) }],
+  craft: (e) => [...(e.materials && e.materials.logs.timber + e.materials.logs.stone > 0 ? [{ k: 'Of the logs and blocks, sawn', v: pct(e.materials.sawn), cls: e.materials.sawn < 0.7 ? 'upkeep' : '' }] : []), { k: 'Building goes faster by', v: pct(e.needs.builders * SERVES.builders) }, { k: 'Upkeep saved', v: pct(e.needs.builders * SERVES.repairs) }],
   curing: (e) => [{ k: 'Cargo shipped', v: pct(e.needs.cargo) }],
   fishing: (e) => [{ k: 'Town fed on fish', v: pct(e.needs.fish) }, { k: 'Spent on grain', v: `−⁠ƒ${Math.round(e.grain || 0).toLocaleString('en-US')}`, cls: 'upkeep', per: true }],
   wharf: (e) => [{ k: 'Cargo shipped', v: pct(e.needs.cargo) }],
@@ -63,6 +65,25 @@ export function farmRows(id, eco) {
   ];
 }
 
+/** The same for woods and quarries. */
+export function workRows(id, eco) {
+  const wood = WOOD_USES[id], def = wood || QUARRY_USES[id], florins = (v) => `ƒ${Math.round(v).toLocaleString('en-US')}`, stock = eco.stock || {}, m = eco.materials, needs = eco.needs || {};
+  const yard = (what) => (m ? [
+    { k: 'In the town’s yard', v: `${Math.floor(stock[what] || 0).toLocaleString('en-US')} loads` },
+    { k: 'From abroad', v: `${Math.round(m.landed[what])} loads at ${florins(MATERIALS[what].price)}`, cls: m.landed[what] > 1 ? 'upkeep' : '', per: true },
+    ...(m.sawn < 0.95 ? [{ k: 'Sawn in builders’ yards', v: pct(m.sawn), cls: 'upkeep' }] : []),
+  ] : []);
+  const first = {
+    timber: () => [{ k: 'Fells, while trees are plenty', v: `${Math.round(def.holds * FELLING)} loads per 1,000 m²`, per: true }, { k: 'Grows back', v: `${Math.round(def.holds * REGROWTH)} loads per 1,000 m²`, per: true }, ...yard('timber')],
+    dyewood: () => [{ k: 'Sells for, while trees are plenty', v: `${florins(def.worth * FELLING)} per 1,000 m²`, cls: 'free', per: true }, { k: 'What grows back', v: `${florins(def.worth * REGROWTH)} per 1,000 m²`, cls: 'free', per: true }, { k: 'Cargo shipped', v: pct(needs.cargo) }],
+    stone: () => [{ k: 'Gives, in good rock', v: `${def.gives} loads per 1,000 m²`, per: true }, ...yard('stone')],
+    ore: () => [{ k: 'Sells for, in a rich vein', v: `${florins(def.earns)} per 1,000 m²`, cls: 'free', per: true }, { k: 'Cargo shipped', v: pct(needs.cargo) }],
+  }[id]();
+  return [...first, { k: 'Upkeep', v: `−\u2060${florins(def.upkeep)} per 1,000 m²`, cls: 'upkeep', per: true }, { k: 'Hands', v: `${Math.round(def.hands * 10)} per 10,000 m²` }];
+}
+/** What something is built of, next to its price. */
+const builtOf = (need) => (inWords(need) ? [{ k: 'Built of', v: `${inWords(need)}, bought if you have none` }] : []);
+
 /**
  * `capacity` = vehicles per hour both directions (a reference figure for the player). `cost` (ƒ/m to build)
  * and `upkeep` (ƒ/m per week) come from shared/roadPrices.js, the table the tools and economy charge from.
@@ -84,7 +105,7 @@ export const SERVICES = Object.fromEntries(Object.entries(SERVICE_TYPES).map(([i
  * `service` maps to a simulation coverage overlay (world.services.api.setInfoView).
  */
 export const INFO_VIEWS = {
-  land: { label: 'The Land', icon: 'crops', color: '#d8b83c', desc: 'What the ground is good for: rich soil along the river, plain soil that yields a third of it, woods, and rock.', legend: { chips: [{ id: 'soil', label: 'Rich soil', color: '#cfa521' }, { id: 'plain', label: 'Plain soil', color: '#9d9462' }, { id: 'woods', label: 'Woods', color: '#2f6b38' }, { id: 'rock', label: 'Rock', color: '#a9a5b3' }] } },
+  land: { label: 'The Land', icon: 'crops', color: '#d8b83c', desc: 'What the ground is good for: rich soil along the river, plain soil that yields a third of it, woods, rock, and on some maps copper.', legend: { chips: [{ id: 'soil', label: 'Rich soil', color: '#cfa521' }, { id: 'plain', label: 'Plain soil', color: '#9d9462' }, { id: 'woods', label: 'Woods', color: '#2f6b38' }, { id: 'rock', label: 'Rock', color: '#a9a5b3' }, { id: 'copper', label: 'Copper', color: '#3fae94' }] } },
   traffic: { label: 'Traffic Flow', icon: 'traffic', color: '#ff8a65', desc: 'Colour roads by congestion — green free-flowing, red jammed.', legend: { low: 'Free flow', high: 'Jammed', stops: ['#3ddc84', '#ffd54f', '#ff7043', '#d50000'] }, stat: 'congestion', invert: true },
   landvalue: { label: 'Land Value', icon: 'landvalue', color: '#ffd66b', desc: 'Where the city is worth the most. Patrols, parish relief, guilds and happy residents raise values. Nearby workshops lower them.', legend: { low: 'Low', high: 'High', stops: ['#1e3a5f', '#2b8ac6', '#6fe08c', '#ffd66b'] }, stat: 'landValue' },
   pollution: { label: 'Pollution', icon: 'pollution', color: '#b58cff', desc: 'Ground and air pollution from workshops and traffic.', legend: { low: 'Clean', high: 'Toxic', stops: ['#2ea86f', '#c8b560', '#9b6b3f', '#5d2e8c'] }, stat: 'pollution', invert: true },
@@ -106,6 +127,7 @@ export const CATEGORIES = [
       stats: [`${r.lanes ? r.lanes + ' lanes' : 'walk only'}`, `${r.speed} km/h`, `${r.width} m wide`],
       rows: [
         { k: 'Upkeep', v: `−⁠ƒ${Math.round(r.upkeep * 100)} per 100 m`, per: true, cls: 'upkeep' },
+        ...builtOf(times(STREETS[id], 100)).map((r) => ({ ...r, k: 'Built of, per 100 m' })),
         { k: 'Capacity', v: r.capacity ? `${r.capacity.toLocaleString('en-US')} veh/h` : 'Pedestrians only' },
       ],
       options: { type: id, cost: r.cost, upkeep: r.upkeep, capacity: r.capacity },
@@ -121,17 +143,21 @@ export const CATEGORIES = [
   },
   {
     id: 'land', label: 'Land', icon: 'crops', key: '3', color: '#d8b83c',
-    desc: 'Draw fields where the soil is good: one crop feeds the town, the other sells abroad. A street has to reach them.',
-    items: Object.values(FARM_USES).map((f) => ({
+    desc: 'Draw fields on good soil, woodcutting in the woods and quarries in the hills. In each, one use serves the town and the other sells abroad. A street has to come near.',
+    items: [...Object.values(FARM_USES).map((f) => ({
       id: 'farm-' + f.id, thumbId: 'farm:' + f.id, group: 'Fields', tool: 'farm', label: f.name, note: f.note, icon: f.icon, color: hexOf(f.color), cost: f.cost, price: `ƒ${f.cost}/m²`, unit: '/m²', desc: f.description,
       stats: ['Click sows a field', 'Drag for a rectangle', 'Shift paints', `Up to ${FARM_MAX.toLocaleString('en-US')} m²`],
       rows: (world) => farmRows(f.id, world.economy), options: { type: f.id, cost: f.cost },
-    })),
+    })), ...[['wood', 'Woods', WOOD_USES, WOOD_MAX], ['quarry', 'Hills', QUARRY_USES, QUARRY_MAX]].flatMap(([tool, group, uses, max]) => Object.values(uses).map((u) => ({
+      id: `${tool}-${u.id}`, thumbId: `${tool}:${u.id}`, group, tool, label: u.name, note: u.note, icon: u.icon, color: hexOf(u.color), cost: u.cost, price: `ƒ${u.cost}/m²`, unit: '/m²', desc: u.description,
+      stats: ['Click sets a crew to work', 'Drag for a rectangle', 'Shift paints', `Up to ${max.toLocaleString('en-US')} m²`],
+      rows: (world) => workRows(u.id, world.economy), options: { type: u.id, cost: u.cost },
+    })))],
   },
   {
     id: 'services', label: 'Services', icon: 'citadel', key: '4', color: '#4fc3f7',
     desc: 'Provision households, shelter gold and earn duties on trade.',
-    items: Object.entries(SERVICES).map(([id, s]) => ({ id, tool: 'service', label: s.label, icon: s.icon, color: s.color, cost: s.cost, upkeep: s.upkeep, desc: s.desc, stats: [s.radius ? `${s.radius} m radius` : 'Port-wide', `${s.capacity.toLocaleString('en-US')} ${s.unit}`], options: { type: id, cost: s.cost, upkeep: s.upkeep } })),
+    items: Object.entries(SERVICES).map(([id, s]) => ({ id, tool: 'service', label: s.label, icon: s.icon, color: s.color, cost: s.cost, upkeep: s.upkeep, desc: s.desc, stats: [s.radius ? `${s.radius} m radius` : 'Port-wide', `${s.capacity.toLocaleString('en-US')} ${s.unit}`], rows: builtOf(s), options: { type: id, cost: s.cost, upkeep: s.upkeep } })),
   },
   {
     id: 'parks', label: 'Parks', icon: 'grove', key: '5', color: '#7fc56a',
@@ -151,7 +177,7 @@ export const CATEGORIES = [
   },
   {
     id: 'bulldoze', label: 'Demolish', icon: 'mallet', key: '6', tool: 'bulldoze', hue: 'danger', color: '#ff6b6b',
-    desc: 'Demolish roads, buildings, parks, fields and zoning. Refunds 50 % of build cost.', options: { refund: 0.5 },
+    desc: 'Demolish roads, buildings, parks, fields, woodcutting, quarries and zoning. Refunds 50 % of build cost.', options: { refund: 0.5 },
   },
   {
     id: 'info', label: 'Charts', icon: 'compass', key: '7', color: '#b57cf0',
@@ -171,13 +197,13 @@ export const SHORTCUTS = [
   { group: 'Camera', keys: [['Home']], desc: 'Reset the view' },
   { group: 'Tools', keys: [['1']], desc: 'Roads' },
   { group: 'Tools', keys: [['2']], desc: 'Zoning' },
-  { group: 'Tools', keys: [['3']], desc: 'Land: fields' },
+  { group: 'Tools', keys: [['3']], desc: 'Land: fields, woods, quarries' },
   { group: 'Tools', keys: [['4']], desc: 'Services' },
   { group: 'Tools', keys: [['5']], desc: 'Parks and decorations' },
   { group: 'Tools', keys: [['6']], desc: 'Demolish' },
   { group: 'Tools', keys: [['7']], desc: 'Charts' },
   { group: 'Tools', keys: [['<'], ['>']], desc: 'Turn a decoration, or a building placed with Shift' },
-  { group: 'Tools', keys: [['['], [']']], desc: 'Brush size for zones, parks and fields' },
+  { group: 'Tools', keys: [['['], [']']], desc: 'Brush size for zones, parks and the land' },
   { group: 'Tools', keys: [['Ctrl', 'Z']], chord: true, desc: 'Undo (⌘ Z on a Mac)' },
   { group: 'Tools', keys: [['Ctrl', 'Shift', 'Z'], ['Ctrl', 'Y']], chord: true, desc: 'Redo' },
   { group: 'Tools', keys: [['Esc']], desc: 'Cancel tool / close panel' },

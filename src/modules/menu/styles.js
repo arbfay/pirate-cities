@@ -108,6 +108,8 @@ export const CSS = /* css */`
 #fm-place dd i {flex:1;height:11px;border-radius:2px;background:linear-gradient(var(--ink),var(--ink)) 0/var(--w) 100% no-repeat,#54361f2b}
 #fm-place dd span {width:3.1em;text-align:right}
 #fm-place .fm-land-note {font-size:15px;color:#5c4327;min-height:2.4em}
+#fm-place .fm-land-ore {white-space:nowrap}
+#fm-place .fm-land-ore::before {content:'';display:inline-block;width:.6em;height:.6em;margin-right:.35em;border-radius:50%;background:rgb(46,150,122)}
 .fm-land-go {display:grid;grid-template-columns:104px 1fr;gap:10px}
 .fm-land-go .fm-choice {height:52px;padding:0 8px;font-size:17px}
 .fm-land-go .fm-choice::after {content:none}

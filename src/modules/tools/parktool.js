@@ -16,9 +16,9 @@ const money = (v) => `ƒ${Math.round(v).toLocaleString('en-US')}`;
 const tint = (hex) => lin('#' + hex.toString(16).padStart(6, '0'));
 
 /** A park-shaped wash of colour with its outline (also used for selecting and demolishing one). */
-export function drawRegion(env, region, color, { alpha = 0.3, pattern = 0, width = 3, line = null, glow = 1.2 } = {}) {
+export function drawRegion(env, region, color, { alpha = 0.3, pattern = 0, width = 3, line = null, glow = 1.2, lift = 0 } = {}) {
   const { vec, fill, groundY } = env, { window: win, keep } = region, P = (x, z) => ({ x, y: groundY(x, z) + 0.05, z });
-  for (const loop of region.outline) vec.polyline(loop.map((p) => P(p.x, p.z)), { color: line || color, width, alpha: 0.95, glow, closed: true });
+  for (const loop of region.outline) vec.polyline(loop.map((p) => { const q = P(p.x, p.z); q.y += lift; return q; }), { color: line || color, width, alpha: 0.95, glow, closed: true });
   const data = [alpha, pattern, 0.55, 0];
   for (let j = 0; j < win.H - 1; j += 2) for (let i = 0; i < win.W; i++) {
     if (!keep[j * win.W + i]) continue;

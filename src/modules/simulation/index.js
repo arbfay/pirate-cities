@@ -40,6 +40,8 @@ export const api = {
   getSpeed() { return ctx.world.time.speed; },
   setTax(type, rate) { return economy.setTax(type, rate); },
   getTax(type) { return ctx.world.economy.taxRate[type]; },
+  /** Timber and stone: what houses take, what is there (yard.js). */
+  get yard() { return economy ? economy.yard : null; },
   /** Who lives in a building; pass what this returned to move them back in (undo). */
   household(id, back) { return economy ? economy.household(id, back) : null; },
   /** Local land value 0..1 at a world point (services nearby, industry within 120 m, city happiness). */

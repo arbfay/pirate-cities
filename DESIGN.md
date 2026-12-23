@@ -48,25 +48,39 @@ The figures live in one table, [`src/shared/zoneCatalog.js`](src/shared/zoneCata
 
 ## Land
 
-Fields are drawn as areas, the way parks are, on ground that suits them, and have a choice of two uses as well. Woodcutting and quarries will work the same way.
+Fields, woods and quarries are drawn as areas, the way parks are, on ground that suits them, and have a choice of two uses as well.
 
 | Ground | Serves the town | Earns more |
 | --- | --- | --- |
-| **River soil**: flat, within reach of fresh water (in the game now) | Food crops, which feed the town | Tobacco, which goes to the curing sheds and abroad |
+| **River soil**: flat, within reach of fresh water | Food crops, which feed the town | Tobacco, which goes to the curing sheds and abroad |
 | **Woods** | Timber for building | Dye-wood for export |
-| **Rocky hills** | Stone for forts, churches and repairs | A mine where there is ore, which is rare |
-| **Shore** | Fishing huts (in the game now) | Warehouses (in the game now) |
+| **Rocky hills** | Stone for churches, the watch, cobbles and the better houses | Copper, where there is a vein of it, which is rare |
+| **Shore** | Fishing huts | Warehouses |
 
 - A field's yield depends on the soil under it, so the best farmland is also the easiest place to build houses. Flat ground away from the river yields about a third.
 - **Tobacco wears the soil out**, as it did in Virginia, and food crops rest it. The better use of a field therefore changes over time, not only with the needs of the town.
 - **Tobacco needs the rest of the town.** Raw leaf fetches a third of its price. The other two thirds take curing sheds, warehouses and the people to work in them.
 - **Grain gets dearer the more of it a town buys.** A village can live on imports; a town of three thousand pays double. That is what makes farmland worth keeping when the houses want it.
-- Felled woods grow back slowly, and only if some are left standing.
+- **Felled woods grow back slowly, and only if some are left standing.** A crew leaves four trees in ten unless it is told not to, and then lives on what grows: a quarter of what the wood gave at first. A wood that is felled to the last tree is gone.
+- **Stone lasts for ever, copper does not.** A quarry gives the same every week. A vein pays better than anything else on the land for thirty weeks, and one map in three has none.
+- **What was taken stays taken.** Worn soil, felled trees and dug-out copper belong to the ground, so giving an area up and drawing it again brings nothing back.
 - **No sugar.** In 1680 sugar meant plantations worked by enslaved people, and this game should not turn that into a yield to optimise. Tobacco, dye-wood and smoked meat fill its place, and rum arrives by ship.
 
 **The maps changed first.** Woods used to cover 3–4 % of the land, and every town started on the flattest dry spot. Each map is now measured as it is made, so that between 25 and 40 % of its dry land is wooded, and the player chooses where to land. The game looks for up to five places that differ: the best river soil, the thickest woods, the most rock, the widest level ground by the sea, and one far upriver. The figures shown there are the ones the fields will use.
 
-The figures for fields are in [`src/shared/farmCatalog.js`](src/shared/farmCatalog.js).
+The figures for fields are in [`src/shared/farmCatalog.js`](src/shared/farmCatalog.js), those for woods and quarries in [`src/shared/workCatalog.js`](src/shared/workCatalog.js).
+
+## Timber and stone
+
+The town is built of what the land gives, and has a yard with a stock of both.
+
+- **A town without woods can grow, but slowly.** Ships land some 420 loads a week and are paid for every one. The settlers bring enough for some forty houses.
+- **Builders' yards are the workshop for it.** They saw logs and dress stone; without them four loads in ten are lost.
+- **Building waits, it does not stop.** A house that is owed timber stands as a frame until it comes, and when six are waiting no new ones start. Public buildings and streets never wait: they buy what the yard lacks, so the player's own click always does something.
+- **Prices did not go up.** Public buildings and cobbled streets cost less gold than before by as much as their timber and stone would cost to buy.
+- **Everything needs repair**, which keeps a finished town in need of a wood and a quarry. It is also what setbacks will draw on.
+
+Prices, stocks and what everything is made of are in [`src/shared/materials.js`](src/shared/materials.js).
 
 ## Crown and pirates
 
@@ -99,12 +113,12 @@ A setback should cost a week or two, never a town, and the first year is quiet.
 | --- | --- | --- |
 | 1 | Four zones with two uses each; food from fishing; shipping through warehouses; town sizes a 1680 port could have | **Done** |
 | 2 | Maps with real forests, choosing where to land, farms and food | **Done** |
-| 3 | Woodcutting, quarries and building materials; workshops that use them | Next |
-| 4 | Saving and loading. It waits until here because steps 1–3 change what a saved town contains | |
+| 3 | Woodcutting, quarries and building materials; workshops that use them | **Done** |
+| 4 | Saving and loading. It waited until here because steps 1–3 changed what a saved town contains | Next |
 | 5 | Ships with offers, the Crown and the pirates, charters | |
 | 6 | Setbacks | |
 
 ## Open questions
 
-- **Goods in a warehouse, or flows per week?** Flows are simpler to read; stock makes shortages and raids matter. Food is a flow for now: what the fields give beyond the town's needs goes to waste. Current plan: stock for timber and stone in step 3, and granaries that keep food when bad harvests arrive in step 6.
-- **Does the balance hold in play?** In simulated towns the mix wins: on the same ground, a mixed town took in ƒ14,200 a week, one of only earning uses ƒ9,100 and one of only serving uses ƒ3,500. Two hectares of each crop raised the mixed town to ƒ15,700; four of only one crop brought less. A town three times the size with neither fishermen nor fields made ƒ34,000, and with twelve hectares of food crops ƒ43,400. People play differently from simulations, so the numbers will need another look.
+- **Goods in a warehouse, or flows per week?** Flows are simpler to read; stock makes shortages and raids matter. Food is a flow for now: what the fields give beyond the town's needs goes to waste. Timber and stone are a stock since step 3. Current plan: granaries keep food when bad harvests arrive in step 6.
+- **Does the balance hold in play?** In simulated towns the mix wins: on the same ground, a mixed town took in ƒ14,200 a week, one of only earning uses ƒ9,100 and one of only serving uses ƒ3,500. Two hectares of each crop raised the mixed town to ƒ15,700; four of only one crop brought less. A town three times the size with neither fishermen nor fields made ƒ34,000, and with twelve hectares of food crops ƒ43,400. Per 100 plots, a hectare of timber or half a hectare of stone was worth about ƒ1,200 and ƒ800 a week while the town was building and little once it had stopped; a hectare of dye-wood or tobacco brought ƒ1,100 a week in the first weeks and ƒ400 to ƒ500 in the long run; a hectare of copper ƒ2,700, until it was gone. An eager beginner on open ground had 46 houses after four days without a wood and 58 with one. People play differently from simulations, so the numbers will need another look.

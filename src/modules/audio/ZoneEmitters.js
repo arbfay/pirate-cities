@@ -6,7 +6,8 @@
  *   com          market talk by day; after dark the taverns strike up a tune
  *   res          neighbours, hens, dogs, and a cockerel at first light
  *   quay         the waterfront: low voices under snapping sails and flags
- *   construction mallets and mauls in bursts, sawing, a block squealing (buildings in state 'construction')
+ *   construction mallets and mauls in bursts, sawing, a block squealing (buildings in state 'construction', and
+ *                wherever a crew is felling trees or cutting stone)
  *   park         a well: trickling water, the windlass complaining; wells also raise bird activity
  * Sources: world.zones.lots (type) + world.buildings.list (type, state). A simulated lot list can be
  * supplied when those modules are not present (the showcase labels this honestly).
@@ -66,6 +67,8 @@ export function collectZoneSources(world, target, simulatedLots, radius = 330) {
       add({ x: sv.x, z: sv.z, type: cat }, Math.max(1, ((sv.w || 24) * (sv.d || 24)) / 256) * 0.9);
     }
   }
+  // axes in the woods and mauls in the quarries, as long as there is something to do
+  for (const works of [world.woods, world.quarries]) for (const a of works?.list || []) if (works.api && works.api.wants(a) > 0) add({ x: a.x, z: a.z, state: 'construction' }, Math.min(6, a.area / 900));
   const lots = (world.zones?.lots && world.zones.lots.length) ? world.zones.lots : (simulatedLots || []);
   for (const lot of lots) {
     if (!lot || lotsWithBuilding.has(lot.id)) continue;

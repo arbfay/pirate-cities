@@ -1,12 +1,12 @@
 /**
- * Areas — ground the player draws instead of building on: parks, fields. What they have in common lives here: taking
+ * Areas — ground the player draws instead of building on: parks, fields, woods and quarries. What they have in common lives here: taking
  * and holding ground, growing into a neighbour of the same type, giving way to streets, undo. No rendering, so it
  * runs in node for the tests.
  *
  * Area: { id, kind, [key], name, seed, x, z, area, bounds, outline, region }
  *
  * A subclass says what it is through `is` and fills in the hooks:
- *   is = { kind, key, types, refund, min, max, noun, suits?, change? }   `key` names the field that holds an area's type; `types`
+ *   is = { kind, key, types, refund, min, max, noun, suits?, level?, pocket?, change? }   `key` names the field that holds an area's type; `types`
  *                                                               is the catalogue: { name, cost (per m²), … } by type
  *   _laid(area, change)   its ground is new or has changed: lay it out, draw it. change = 'added' | 'grown' | 'trimmed' | 'changed'
  *   _gone(area)           it is no more
@@ -47,13 +47,17 @@ export class Areas {
   }
   _pay(sum) { if (sum) { this.world.economy.money += sum; this.events.emit('economy:changed', this.world.economy); } }
 
+  /** What an area of this type may lie on: `suits` can ask for the type as well. */
+  _is(type) { const { suits } = this.is; return suits && suits.length > 2 ? { ...this.is, suits: (x, z) => suits(x, z, type) } : this.is; }
+
   // ------------------------------------------------------------------ taking ground
   /** The ground for one gesture: { a, b } a dragged rectangle, { points, r } a brush stroke, { x, z } fill the block. */
-  region(shape) {
+  region(shape, type) {
+    const is = this._is(type);
     if (shape.region) return shape.region;
-    if (shape.a) return sweepRect(this.world, shape.a, shape.b, this.is);
-    if (shape.points) return sweepBrush(this.world, shape.points, shape.r || 7, this.is);
-    return fillBlock(this.world, shape.x, shape.z, this.is);
+    if (shape.a) return sweepRect(this.world, shape.a, shape.b, is);
+    if (shape.points) return sweepBrush(this.world, shape.points, shape.r || 7, is);
+    return fillBlock(this.world, shape.x, shape.z, is);
   }
 
   /**
@@ -61,8 +65,8 @@ export class Areas {
    * next door, which would simply grow, as far as one may, and `whole` what it would then hold. `area` is what is added.
    */
   survey(shape, type, { free = false } = {}) {
-    const { min, max, types } = this.is, region = this.region(shape), big = region.area > max;
-    let joins = region.cells && !big ? this._neighbour(region, type) : null, whole = joins && joinRegions(this.world, joins.region, region, { ...this.is, ignore: joins.id });
+    const { min, max, types } = this.is, region = this.region(shape, type), big = region.area > max;
+    let joins = region.cells && !big ? this._neighbour(region, type) : null, whole = joins && joinRegions(this.world, joins.region, region, { ...this._is(type), ignore: joins.id });
     if (!whole || (whole.area > max && !region.reason)) joins = whole = null;      // not really touching, or the neighbour is as large as it gets: a new one beside it
     const area = whole ? whole.area - joins.area : region.area || 0;
     const cost = Math.round(area * types[type].cost / 10) * 10, out = { ok: false, region, area, cost, joins, whole };
@@ -146,7 +150,7 @@ export class Areas {
     const road = this.world.land.syncRoads();
     for (const area of [...this.list]) {
       if (!area.region.cells.some((k) => road[k])) { this._spared(area); continue; }
-      const old = area.region.cells, next = regionOf(this.world, old, { ...this.is, ignore: area.id });
+      const old = area.region.cells, next = regionOf(this.world, old, { ...this._is(area[this.is.key]), ignore: area.id });
       if (next.reason) {
         this.events.emit('notification', { kind: 'info', title: `${area.name} is gone`, text: 'The new street left too little of it. Half of what it cost was paid back.' });
         this.remove(area.id, { refund: true });
@@ -155,7 +159,7 @@ export class Areas {
       this._settle(area, next, 'trimmed');
       for (let kept = new Set(next.cells), rest = old; ;) {
         rest = rest.filter((k) => !kept.has(k));
-        const other = rest.length > this.is.min ? regionOf(this.world, rest, this.is) : { reason: 'nothing left' };
+        const other = rest.length > this.is.min ? regionOf(this.world, rest, this._is(area[this.is.key])) : { reason: 'nothing left' };
         if (other.reason || !this.create({ region: other }, area[this.is.key], { free: true, silent: true, from: area })) break;
         kept = new Set(other.cells);
       }

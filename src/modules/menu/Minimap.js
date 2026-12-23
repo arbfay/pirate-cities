@@ -31,7 +31,7 @@ function ramp(h, out) {
 }
 
 /** What the land offers, on top of the relief: [least, colour, strength at 1]. */
-export const LAND_INK = { soil: [0.5, [196, 176, 74], 0.62], woods: [0.4, [44, 74, 40], 0.78], stone: [0.35, [142, 134, 126], 0.6] };
+export const LAND_INK = { soil: [0.5, [196, 176, 74], 0.62], woods: [0.4, [44, 74, 40], 0.78], stone: [0.35, [142, 134, 126], 0.6], ore: [0.3, [46, 150, 122], 0.95] };
 const wash = (c, v, [least, ink, most]) => {
   const t = v <= least ? 0 : Math.min(1, 0.45 + (v - least) / (1 - least)) * most;
   for (let k = 0; k < 3; k++) c[k] += (ink[k] - c[k]) * t;
@@ -41,7 +41,7 @@ const wash = (c, v, [least, ink, most]) => {
  * Paint a relief chart of `source` into `canvas`.
  * @param {HTMLCanvasElement} canvas
  * @param {{sample(x,z,lod):number}} source
- * @param {{ grid?:number, showFrame?:boolean, viewHalf?:number, lod?:number, land?:object }} [opts] `land` inks in soil, woods and stone
+ * @param {{ grid?:number, showFrame?:boolean, viewHalf?:number, lod?:number, land?:object }} [opts] `land` inks in soil, woods, stone and copper
  */
 export function paintRelief(canvas, source, opts = {}) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -84,6 +84,7 @@ export function paintRelief(canvas, source, opts = {}) {
           wash(c, opts.land.stone(x, z), LAND_INK.stone);
           wash(c, opts.land.soil(x, z), LAND_INK.soil);
           wash(c, opts.land.woods(x, z), LAND_INK.woods);
+          if (opts.land.ore) wash(c, opts.land.ore(x, z), LAND_INK.ore);
         }
       }
       const hl = H[j * Gx + (i > 0 ? i - 1 : i)];

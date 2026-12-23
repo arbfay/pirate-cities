@@ -448,6 +448,26 @@ export class Heightmap {
   }
 
   /**
+   * Cut a hillside into benches `rise` metres high: level steps with a steep face between them. Only cuts away.
+   * `depth(x, z)` is how many metres inside the quarry a spot lies (the cut fades in over the first few), below 0 outside.
+   */
+  terrace({ x0, x1, z0, z1 }, rise, depth, wander = () => 0) {
+    const { N, spacing, half, data } = this;
+    const i0 = clamp(Math.floor((x0 + half) / spacing), 0, N - 1), i1 = clamp(Math.ceil((x1 + half) / spacing), 0, N - 1);
+    const j0 = clamp(Math.floor((z0 + half) / spacing), 0, N - 1), j1 = clamp(Math.ceil((z1 + half) / spacing), 0, N - 1);
+    if (i1 < i0 || j1 < j0) return null;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = -half + i * spacing, z = -half + j * spacing, w = smoothstep(0.5, 6, depth(x, z));
+      if (w <= 0) continue;
+      const k = j * N + i, off = wander(x, z), h = (data[k] - off) / rise, step = Math.floor(h);
+      data[k] = lerp(data[k], Math.min(data[k], (step + smoothstep(0.7, 1, h - step)) * rise + off), w);
+      if (data[k] < this.minH) this.minH = data[k];
+    }
+    this.version++;
+    return { i0, i1, j0, j1 };
+  }
+
+  /**
    * Conform the terrain to a corridor: `points` = dense centreline samples {x,y,z} carrying the final
    * bed height in `y`, `width` = full corridor width, `falloff` = metres of smooth blend outside it.
    * Heights are interpolated along the polyline (no terraces), every grid point is touched once.

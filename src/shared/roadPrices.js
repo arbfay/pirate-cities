@@ -3,13 +3,14 @@
  *
  *  - ROAD_BUILD_COST: ₡ per metre, paid when a road is built (tools/roadtool); bulldozing refunds
  *    a share of it (tools/entitytool). Shown in the road catalog (ui/catalog).
+ *    Cobbles take stone and boardwalks timber on top of that: STREETS in shared/materials.js.
  *  - ROAD_UPKEEP: ₡ per metre per game week, charged by simulation/economy and shown in the catalog.
  *
  * Build prices were cut 3x (local 180 → 60 ₡/m): at the old prices the starting cash bought only a
  * 2x2-block grid after power and water, and a metre of low-density street took longer to repay
  * than a game lasts.
  */
-export const ROAD_BUILD_COST = Object.freeze({ local: 60, avenue: 140, path: 20 });
+export const ROAD_BUILD_COST = Object.freeze({ local: 60, avenue: 133, path: 17 });
 export const ROAD_UPKEEP = Object.freeze({ local: 0.30, avenue: 0.64, path: 0.07 });
 
 /** ₡ per metre to build `type` (unknown types price as a local road). */

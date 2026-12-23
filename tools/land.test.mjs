@@ -7,6 +7,7 @@ import { makeGroundControl } from '../src/modules/terrain/GroundControl.js';
 import { makeLand, landOf, describeLanding, GOOD_SOIL } from '../src/modules/terrain/Land.js';
 import { plantField } from '../src/modules/farms/layout.js';
 import { FARM_USES, FARM_IDS, FARM_MIN, FARM_MAX, FARM_CHANGE, RAW_LEAF, WORN_YIELD, otherCrop } from '../src/shared/farmCatalog.js';
+import { WOOD_IDS, QUARRY_IDS } from '../src/shared/workCatalog.js';
 import { ZONES, ZONE_IDS, SERVES, capacityOf } from '../src/shared/zoneCatalog.js';
 import { Economy, grainPrice, leafWorth } from '../src/modules/simulation/economy.js';
 import { CATEGORIES, INFO_VIEWS, farmRows } from '../src/modules/ui/catalog.js';
@@ -204,6 +205,7 @@ test('worn soil stays worn when a field is pulled down and sown again, and rests
   const plan = farms.survey(at(-120), 'tobacco', free);
   assert.ok(plan.worn > 0.99 && Math.abs(plan.gives - farms.harvest('tobacco', plan.area, plan.soil, plan.worn)) < 1e-9, 'and the label says so before you pay');
   assert.equal(farms.survey(at(-30), 'tobacco', free).worn, 0, 'the ground next to it is fresh');
+  for (const dx of [2, 5]) { const f = farms.survey({ a: { x: -120 + dx, z: 14 + dx }, b: { x: -70 + dx, z: 70 + dx } }, 'tobacco', free); assert.ok(f.worn > 0.98, `a field drawn ${dx} m further on finds it as worn: ${f.worn}`); }
   const again = farms.create(at(-120), 'tobacco', free);
   assert.ok(again.worn > 0.99);
   farms.remove(again.id);
@@ -389,10 +391,10 @@ test('the books show the fields', () => {
   assert.equal(e.income, Math.round(Object.values(e.taxes).reduce((a, b) => a + b, 0) + e.port.excise + e.port.duties + e.farms.sold));
 });
 
-test('the Land menu shows both crops with a picture, an icon and figures; the chart is there', () => {
+test('the Land menu shows what fields, woods and hills are good for, with a picture, an icon and figures; the chart is there', () => {
   const t = town(), cat = CATEGORIES.find((c) => c.id === 'land');
   new Economy(t.world, t.events, t.model, () => 0.5);
-  assert.deepEqual(cat.items.map((i) => i.options.type), FARM_IDS);
+  assert.deepEqual(cat.items.map((i) => i.options.type), [...FARM_IDS, ...WOOD_IDS, ...QUARRY_IDS]);
   for (const i of cat.items) {
     assert.ok(hasThumb(i.thumbId) && ICONS[i.icon] && i.desc && i.price);
     assert.ok(i.rows(t.world).every((r) => r.k && !/NaN|undefined/.test(r.v)), JSON.stringify(i.rows(t.world)));

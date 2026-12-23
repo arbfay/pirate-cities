@@ -99,8 +99,12 @@ export class Milestones {
     check('unemployment', pop >= 80 && e.unemployment > 0.15, 'warning', 'High unemployment', `${Math.round(e.unemployment * 100)} % of the workforce is out of work, pays little and starts to leave. Zone workshops, a market or the waterfront.`);
     // structural shortage: more jobs than a fully occupied housing stock could ever staff
     check('jobs', pop >= 80 && e.jobs > 30 && e.unemployment < 0.05 && e.jobs > e.residentialCapacity * 0.62 * 1.25, 'info', 'Not enough hands', 'Workshops, warehouses and fields are short of people. Lodging houses bring workers quickest.');
+    const m = e.materials, wait = m ? m.owed : { timber: 0, stone: 0 };
+    check('timber', wait.timber > 12, 'warning', 'Builders wait for timber', 'Houses stand half finished. Set woodcutters to work near a street, or wait for the ships: they land only so much a week.');
+    check('stone', wait.stone > 5, 'warning', 'Builders wait for stone', 'The better houses stand on stone. Open a quarry where the hills are bare rock, or wait for the ships.');
+    check('saw', m && m.logs.timber + m.logs.stone > 60 && m.sawn < 0.5, 'info', 'Good timber goes to waste', 'Without builders’ yards to saw it, four loads in ten are lost to the axe.');
     check('shops', pop >= 120 && e.needs.supplied < 0.4, 'info', 'Nothing in the shops', 'People walk miles for bread and candles. Zone shops and taverns to lift their mood.');
-    check('cargo', e.uses.trade.jobs + e.uses.curing.jobs > 40 && e.needs.cargo < 0.4, 'info', 'Casks pile up', 'Trading houses and curing sheds earn half their worth until warehouses can ship their goods.');
+    check('cargo', e.uses.trade.jobs + e.uses.curing.jobs + (e.works ? e.works.hands : 0) > 40 && e.needs.cargo < 0.4, 'info', 'Casks pile up', 'Trading houses and curing sheds earn half their worth until warehouses can ship their goods.');
     check('leaf', e.farms.leaf > 2 && e.farms.cured * e.needs.cargo < 0.4, 'info', 'Raw leaf sells cheap', 'Tobacco fetches a third of its price until curing sheds have dried it and warehouses ship it.');
     check('happiness', pop >= 50 && e.happiness < 0.45, 'warning', 'The town is in a bad mood', 'Unhappy people pay less and move away. Look at water, food, shops, taxes and smoke near homes.');
     check('deficit', e.net < 0 && e.money < 60000, 'warning', 'Budget deficit', `The city loses ƒ${fmt(-e.net)} a ${e.period || 'week'}. Raise taxes or cut services.`);

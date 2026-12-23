@@ -1,5 +1,7 @@
 import { clamp01, smoothstep } from '../../shared/math.js';
 import { SERVICE_TYPES, SERVICE_IDS, LOCAL_IDS, PROVISIONS } from '../../shared/portServices.js';
+import { AREA_KINDS, isArea } from '../../shared/areaKinds.js';
+import { bill, settle } from '../../shared/materials.js';
 import { fromLocal, inPoly, inRect, rectPoly, sharedArea } from '../../shared/plots.js';
 export { SERVICE_TYPES, SERVICE_IDS, LOCAL_IDS, PROVISIONS };
 
@@ -15,7 +17,7 @@ export function falloff(dist, radius) {
 const SETBACK = 2.5;      // metres of forecourt between the street and the front wall
 const MAX_FALL = 8;       // metres the ground may drop across a plot before it counts as a cliff
 const CELL = 8;
-const HOLDER = { park: 'a park is laid out here', landmark: 'this ground is taken' };
+const HOLDER = { landmark: 'this ground is taken' };
 
 export class ServicesModel {
   constructor(world, events, economyRef) {
@@ -137,14 +139,17 @@ export class ServicesModel {
     if (land.water) return no('cannot build on water');
     if (land.claims.length) {
       const c = land.claims[0];
-      return no(HOLDER[c.kind] || `${c.entity && c.entity.name ? 'the ' + c.entity.name.toLowerCase() : 'another building'} stands here`);
+      return no(HOLDER[c.kind] || (isArea(c.kind) && AREA_KINDS[c.kind].blocks) || `${c.entity && c.entity.name ? 'the ' + c.entity.name.toLowerCase() : 'another building'} stands here`);
     }
     if (land.road && !opts.ignoreRoads) return no('a street runs through it');
     if (land.hi - land.lo > MAX_FALL) return no('the ground is too steep');
     const clears = opts.ignoreBuildings ? [] : this._inTheWay(plot.poly);
-    if (!opts.free && this.economy.money < def.cost) return no('not enough money', plot, clears);
+    if (!opts.free && this.economy.money < def.cost + this.billFor(def).cost) return no('not enough money', plot, clears);
     return { ok: true, type: id, def, siteFactor: this.siteFactor(id, plot.x, plot.z), site: plot, clears };
   }
+
+  /** What its timber and stone come to: from the yard, or bought. */
+  billFor(def) { return bill(this.economy.stock, def); }
 
   /**
    * Place a service building: takes its plot, pulls down the houses on it, levels the ground and deducts the
@@ -185,7 +190,7 @@ export class ServicesModel {
       rec.y = level(site.poly, Math.max(Number.isFinite(site.y) ? site.y - 0.12 : -Infinity, mean - 0.6), 5);
       rec.flattened = true;
     }
-    if (!opts.free) this.economy.money -= def.cost;
+    if (!opts.free) { const b = this.billFor(def); this.economy.money -= def.cost + b.cost; settle(this.economy, b); }
     this.list.push(rec);
     this._byId.set(rec.id, rec);
     this._refresh(def.id);
