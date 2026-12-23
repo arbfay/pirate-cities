@@ -278,6 +278,39 @@ export class ParksModel {
   }
   _plotted(d) { return ((this.world.services && this.world.services.list) || []).some((s) => s.plot && inPoly(s.plot.poly, d.x, d.z) && inRect(s, d.x, d.z, 0.5)); }
 
+  // ------------------------------------------------------------------ undo (see core/History)
+  keeper() {
+    const facts = (p) => ({ park: p, region: p.region, style: p.style, seed: p.seed, name: p.name, cleared: p.cleared.slice() });
+    return {
+      look: () => ({ parks: this.list.map(facts), decor: this.decor.slice() }),
+      diff: (before) => {
+        const had = new Set(before.parks.map((w) => w.park)), stood = new Set(before.decor);
+        const added = this.list.filter((p) => !had.has(p)), decorAdded = this.decor.filter((d) => !stood.has(d)), decorGone = before.decor.filter((d) => this.get(d.id) !== d);
+        const changed = before.parks.filter((w) => this.get(w.park.id) !== w.park || w.region !== w.park.region || w.style !== w.park.style || w.seed !== w.park.seed || w.cleared.length !== w.park.cleared.length);
+        return added.length || changed.length || decorAdded.length || decorGone.length ? { added, changed, decorAdded, decorGone } : null;
+      },
+      put: ({ added, changed, decorAdded, decorGone }) => {
+        for (const d of decorAdded) if (this.get(d.id) === d) this._drop(d);
+        for (const p of added) {                                   // what stood there before the park did stays
+          this.list.splice(this.list.indexOf(p), 1);
+          this._byId.delete(p.id);
+          for (const d of this.decor) if (d.park === p.id) d.park = null;
+          this.onPark(p, 'gone');
+        }
+        for (const p of [...added, ...changed.map((w) => w.park)]) this.world.land.release(p.id);
+        for (const d of decorGone) if (!this.get(d.id)) { this.decor.push(d); this._byId.set(d.id, d); }
+        for (const { park, region, style, seed, name, cleared } of changed) {
+          if (!this.get(park.id)) { this.list.push(park); this._byId.set(park.id, park); }
+          Object.assign(park, { style, seed, cleared: cleared.slice(), name: style === park.style ? park.name : name });
+          this._settle(park, region, 'changed');
+        }
+        for (const d of [...decorAdded, ...decorGone]) { const p = this.at(d.x, d.z); d.park = p ? p.id : null; if (p) this.onPark(p, 'dressed'); }
+        this.onDecor();
+        this._bump('decor', null);
+      },
+    };
+  }
+
   // ------------------------------------------------------------------ what a park is worth
   /** 0..1: how pleasant parks make a spot. Nearby parks add up, never past 1. */
   amenityAt(x, z) {

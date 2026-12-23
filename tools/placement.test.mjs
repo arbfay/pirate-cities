@@ -2,47 +2,14 @@
 // plots, and parks in what is left over. Runs the real modules, without a renderer.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { World } from '../src/core/World.js';
-import { RoadNetwork } from '../src/modules/roads/RoadNetwork.js';
-import { ZoneGrid } from '../src/modules/zoning/ZoneGrid.js';
-import { ServicesModel, SERVICE_IDS } from '../src/modules/simulation/services.js';
-import { ParksModel } from '../src/modules/parks/model.js';
+import { SERVICE_IDS } from '../src/modules/simulation/services.js';
+import { town, block, box, CURVE } from './town.mjs';
 import { yardOf } from '../src/modules/parks/yards.js';
 import { PARK_IDS, PARK_STYLES, DECOR, DECOR_IDS, PARK_REFUND } from '../src/shared/parkCatalog.js';
 import { CATEGORIES } from '../src/modules/ui/catalog.js';
 import { hasThumb } from '../src/modules/ui/thumbs.js';
 import { ICONS } from '../src/modules/ui/icons.js';
 import { rectPoly, sharedArea, holds, inRect } from '../src/shared/plots.js';
-
-const CURVE = { curve: 'bezier' };
-function town() {
-  const world = new World({ mapSize: 2048, seed: 7, time: 12, weather: 'clear' }), notes = [];
-  const events = { emit: (type, n) => { if (type === 'notification') notes.push(n); } };
-  const net = new RoadNetwork(world, events);
-  world.roads.api = { build: (p, t = 'local', o) => net.build(p, t, o), remove: (i) => net.remove(i), nearest: (x, z, d) => net.nearest(x, z, d), sampleEdge: (i, t, s) => net.sampleEdge(i, t, s) };
-  const grid = new ZoneGrid(world, events);
-  const sync = () => { grid.dirty = true; grid.ensure(); world.zones.lots = grid.lots; };
-  world.zones.api = { plotAt: (...a) => grid.plotAt(...a) };
-  world.land.onChange(() => { grid.dirty = true; });
-  const services = new ServicesModel(world, events, world.economy), parks = new ParksModel(world, events);
-  world.services.list = services.list;
-  world.parks.api = parks;
-  const zone = (type = 'res-low') => { grid.dirty = true; grid.ensure(); grid.paintRect(-500, -500, 500, 500, type); world.zones.lots = grid.lots; };
-  /** Put a house on every lot, the way the buildings module records them. */
-  const settle = () => { sync(); world.buildings.list = grid.lots.map((l, i) => { l.buildingId = 'b' + i; return { id: 'b' + i, lotId: l.id, x: l.x, z: l.z, w: l.w, d: l.d, yaw: l.yaw, prints: [{ x: l.x, z: l.z, w: l.w, d: l.d, yaw: l.yaw }] }; }); };
-  world.buildings.api = { remove: (id) => { const i = world.buildings.list.findIndex((b) => b.id === id); if (i < 0) return false; const [b] = world.buildings.list.splice(i, 1); const l = grid.lotById(b.lotId); if (l) l.buildingId = null; return true; } };
-  world.economy.money = 1e6;
-  return { world, roads: world.roads.api, grid, services: services.api, parks, zone, sync, settle, notes };
-}
-const box = (l) => rectPoly(l.x, l.z, l.w, l.d, l.yaw);
-/** A block closed by curved streets, about 190 × 170 m. */
-function block() {
-  const t = town();
-  t.roads.build([{ x: -90, z: -90 }, { x: 90, z: -90 }]);
-  t.roads.build([{ x: -90, z: -90 }, { x: -90, z: 20 }, { x: 0, z: 90 }], 'local', CURVE);
-  t.roads.build([{ x: 0, z: 90 }, { x: 90, z: 70 }, { x: 90, z: -90 }], 'local', CURVE);
-  return t;
-}
 
 test('plots on a bend fill the land beside it and never overlap', () => {
   const q = 0.5523;

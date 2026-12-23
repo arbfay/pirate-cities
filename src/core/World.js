@@ -53,6 +53,8 @@ export class World {
     this.roads = { version: 0, nodes: new Map(), segments: new Map(), api: null };
     /** Who holds which ground: streets, public buildings, parks, landmarks (see LandRegister). */
     this.land = new LandRegister(this);
+    /** Undo and redo of what the player does (see History); null in a world without a player. */
+    this.history = null;
     /** Zoning — filled by the zoning module. */
     this.zones = { version: 0, lots: [], api: null };
     /** Buildings — filled by the buildings module. */

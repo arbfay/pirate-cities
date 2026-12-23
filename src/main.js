@@ -6,6 +6,7 @@ import { Config } from './core/Config.js';
 import { EventBus } from './core/EventBus.js';
 import { Engine } from './core/Engine.js';
 import { World } from './core/World.js';
+import { History } from './core/History.js';
 import { Input } from './core/Input.js';
 import { CameraController } from './core/CameraController.js';
 import { AssetLoader } from './core/AssetLoader.js';
@@ -29,6 +30,7 @@ async function boot() {
   const events = new EventBus();
   const engine = new Engine({ canvas, config, events });
   const world = new World(config);
+  world.history = new History(world, events);
   const assets = new AssetLoader(engine.renderer, events, engine.maxAnisotropy);
   const input = new Input(canvas);
   const cameraController = new CameraController(engine.camera, input, world, canvas);

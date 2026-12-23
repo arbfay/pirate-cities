@@ -259,6 +259,9 @@
 .fc-item.is-active .fc-item-chipbar { opacity: 1; box-shadow: 0 -1px 5px rgba(0, 0, 0, 0.55), 0 0 10px color-mix(in srgb, var(--chip) 70%, transparent); }
 
 /* demand widget (RCI) */
+.fc-history { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 5px; height: var(--fc-dock-h); margin-left: auto; }
+.fc-history .fc-ibtn { width: 36px; height: 32px; font-size: 19px; }
+.fc-hud .fc-ibtn:disabled { opacity: 0.32; pointer-events: none; }
 .fc-demand { display: flex; align-items: flex-end; gap: 10px; padding: 8px 12px 8px 10px; height: var(--fc-dock-h); }
 .fc-demand-title { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 9.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--fc-muted); align-self: stretch; text-align: center; }
 .fc-demand-bars { display: flex; gap: 9px; align-items: flex-end; height: 100%; }
@@ -514,6 +517,29 @@
 .fc-set-row { display: flex; gap: 6px; }
 
 /* =====================================================================
+   TREASURY — taxes and the weekly accounts (a dropdown like the settings)
+   ===================================================================== */
+.fc-hud button.fc-stat { text-align: left; padding: 0 12px; }
+.fc-hud button.fc-stat.is-on { background: rgba(var(--fc-accent-rgb), 0.14); }
+.fc-tax { display: flex; flex-direction: column; }
+.fc-tax-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.fc-tax-head .fc-icon { font-size: 17px; color: var(--chip); }
+.fc-tax-head .name { font-weight: 650; flex: 1; }
+.fc-tax-head .takes { color: var(--fc-muted); font-size: 12px; }
+.fc-tax-head b { min-width: 50px; text-align: right; font-size: 14px; }
+.fc-tax.is-steep b { color: var(--fc-warn); }
+.fc-tax .fc-slider { height: 26px; }
+.fc-tax .fc-slider .track { height: 8px; background: linear-gradient(90deg, var(--chip) var(--at, 0%), rgba(0, 0, 0, 0.35) var(--at, 0%)); }
+.fc-treasury .fc-set-hint { margin: 0; font-size: 12px; line-height: 1.4; }
+.fc-treasury .fc-set-label > span { letter-spacing: 0; text-transform: none; }
+.fc-treasury b.is-pos, .fc-account .is-pos { color: var(--fc-good); }
+.fc-treasury b.is-neg, .fc-account .is-neg { color: var(--fc-bad); }
+.fc-accounts { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.fc-account { display: flex; justify-content: space-between; gap: 12px; color: var(--fc-text-dim); }
+.fc-account .v { font-weight: 600; }
+.fc-account.is-total { margin-top: 4px; padding-top: 7px; border-top: 1px solid var(--fc-line); color: var(--fc-text); font-weight: 700; font-size: 13.5px; }
+
+/* =====================================================================
    SHORTCUTS OVERLAY
    ===================================================================== */
 .fc-shortcuts { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: radial-gradient(1200px 700px at 50% 45%, rgba(5, 9, 14, 0.55), rgba(5, 9, 14, 0.8)); z-index: 80; pointer-events: auto; } /* above the tooltip (70): nothing but the modal is on top */
@@ -755,12 +781,15 @@
   /* demand becomes a short horizontal strip so it does not eat the width the tool pill needs */
   .fc-demand { height: var(--fc-sub-h); padding: 6px 10px 5px 9px; gap: 8px; }
   .fc-demand-title { display: none; }
+  .fc-history { flex-direction: row; height: var(--fc-sub-h); padding: 3px; margin-left: 0; }
+  .fc-history .fc-ibtn { width: 44px; height: 44px; }
   .fc-demand-bars { gap: 7px; }
   .fc-dbar { width: 14px; }
   .fc-dbar .track { width: 10px; }
   .fc-dbar .letter { font-size: 9px; }
   .fc-toolstate { height: var(--fc-sub-h); padding: 0 11px 0 8px; gap: 8px; }
-  .fc-ts-name { font-size: 12px; }
+  .fc-toolstate, .fc-ts-body { min-width: 0; }          /* a long name gives way to the undo buttons */
+  .fc-ts-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fc-ts-sub { font-size: 10.5px; }
 
   /* ---- tray: full width above the dock, thumb-sized cards ---- */

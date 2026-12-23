@@ -49,8 +49,8 @@ export function createTopBar(hud) {
   tooltip.attach(brandSub, () => {
     const ms = eco.milestone || {};
     const rows = [{ k: 'Population', v: fmtInt(eco.population || 0) }];
-    if (ms.next) rows.push({ k: 'Next milestone', v: `${ms.next} · ${fmtInt(ms.nextPopulation || 0)}` });
-    return { icon: 'trophy', color: '#ffd66b', title: milestoneName(eco), desc: ms.next ? 'Milestones unlock services and pay a cash reward.' : 'Highest milestone reached.', rows, progress: ms.next ? ms.progress || 0 : 1 };
+    if (ms.next) rows.push({ k: 'Next milestone', v: `${ms.next} · ${fmtInt(ms.nextPopulation || 0)}` }, { k: 'Reward', v: fmtMoney(ms.nextReward || 0), cls: 'free' });
+    return { icon: 'trophy', color: '#ffd66b', title: milestoneName(eco), desc: ms.next ? 'Each milestone pays a reward into the treasury when the town grows large enough.' : 'Highest milestone reached.', rows, progress: ms.next ? ms.progress || 0 : 1 };
   });
   const left = h('div.fc-panel.fc-top-left',
     h('div.fc-brand', h('div.fc-crest', { html: ICONS.crest }), h('div.fc-brand-text', cityName, brandSub)),
@@ -116,12 +116,12 @@ export function createTopBar(hud) {
   const moneySubIcon = svg(icon('income'));
   const moneySubText = h('span');
   const moneySub = h('div.fc-stat-sub', moneySubIcon, moneySubText);
-  const moneyEl = h('div.fc-stat.money', h('div.fc-stat-icon', svg(icon('coin'))), h('div.fc-stat-body', moneyV, moneySub));
+  const moneyEl = h('button.fc-stat.money', { 'aria-label': 'Treasury and taxes', 'aria-expanded': 'false', onClick: () => hud.treasury.toggle() }, h('div.fc-stat-icon', svg(icon('coin'))), h('div.fc-stat-body', moneyV, moneySub));
   tooltip.attach(moneyEl, () => {
     const net = (eco.income || 0) - (eco.expenses || 0);
     const tax = eco.taxRate || {};
     return {
-      icon: 'coin', color: '#ffd66b', title: 'Treasury', desc: `${perAdj()} budget in gold florins. Income includes excise and duties. Treasure hides keep gold safe and available to spend.`,
+      icon: 'coin', color: '#ffd66b', title: 'Treasury', key: 'T', desc: `${perAdj()} budget in gold florins. Click to set the taxes. Treasure hides keep gold safe and available to spend.`,
       rows: [
         { k: 'Income', v: `${fmtMoney(eco.income || 0)} / ${per()}`, cls: 'free' },
         { k: 'Expenses', v: `${fmtMoney(-(eco.expenses || 0))} / ${per()}`, cls: 'upkeep' },
@@ -132,7 +132,7 @@ export function createTopBar(hud) {
           { k: 'Theft', v: fmtMoney(-eco.port.theft), cls: 'upkeep' },
           { k: 'Hidden gold', v: `${fmtMoney(Math.min(Math.max(0, eco.money), eco.port.storage))} / ${fmtMoney(eco.port.storage)}` },
         ] : []),
-        { k: 'Tax rate', v: `${Math.round((tax.residential || 0) * 100)} % res · ${Math.round((tax.commercial || 0) * 100)} % com · ${Math.round((tax.industrial || 0) * 100)} % ind` },
+        { k: 'Tax rate', v: `${['residential', 'commercial', 'industrial', 'office'].map((k) => Math.round((tax[k] || 0) * 1000) / 10).join(' · ')} %` },
       ],
     };
   });
@@ -248,5 +248,5 @@ export function createTopBar(hud) {
   refreshStats();
   refreshSpeedLabels();
   refreshTime();
-  return { el, refreshStats, refreshTime, refreshSpeedLabels, cityName, settingsBtn, keysBtn, bellBtn, gridBtn, speedEl, speedBtns };
+  return { el, refreshStats, refreshTime, refreshSpeedLabels, cityName, moneyEl, settingsBtn, keysBtn, bellBtn, gridBtn, speedEl, speedBtns };
 }

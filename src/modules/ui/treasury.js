@@ -1,0 +1,100 @@
+import { h, svg, setText, setClass, fmtMoney } from './dom.js';
+import { icon } from './icons.js';
+import { ZONE_COLORS } from './catalog.js';
+
+const TAXED = [
+  { id: 'residential', label: 'Homes', icon: 'house', color: ZONE_COLORS['res-low'] },
+  { id: 'commercial', label: 'Shops', icon: 'shop', color: ZONE_COLORS['com-low'] },
+  { id: 'industrial', label: 'Workshops', icon: 'industry', color: ZONE_COLORS.ind },
+  { id: 'office', label: 'Offices', icon: 'office', color: ZONE_COLORS.office },
+];
+const MAX = 30;       // per cent; what the simulation accepts
+const DODGE = 12;     // from here on people start to dodge the taxman (economy.js, recomputeRates)
+
+/** What to tell the player about the rates as they stand. */
+function advice(rates) {
+  const top = Math.max(...rates);
+  if (top > 26) return 'Above 26 % so many dodge the taxman that you take in less, not more.';
+  if (top > DODGE) return `Above ${DODGE} % some start to dodge the taxman, and fewer want to settle or trade here.`;
+  if (Math.max(...rates) < 7) return 'Low taxes please the town and draw settlers and traders.';
+  return 'Lower taxes please the town and draw settlers; higher ones fill the treasury.';
+}
+
+/** Treasury dropdown, opened from the money in the top bar: a tax slider per trade and the weekly accounts. */
+export function createTreasury(hud) {
+  const { world, tooltip } = hud, eco = world.economy;
+  const sim = () => world.simulation && world.simulation.api;
+  const pct = (rate) => Math.round(rate * 1000) / 10;
+
+  const rows = TAXED.map((t) => {
+    const rate = h('b'), takes = h('span.takes');
+    const input = h('input', { type: 'range', min: '0', max: String(MAX), step: '0.5', 'aria-label': `Tax on ${t.label.toLowerCase()}, per cent` });
+    const row = h('div.fc-tax', { style: { '--chip': t.color } },
+      h('div.fc-tax-head', svg(icon(t.icon)), h('span.name', t.label), takes, rate),
+      h('div.fc-slider', h('div.track'), input));
+    let held = false;
+    input.addEventListener('input', () => { held = true; if (sim()) sim().setTax(t.id, input.value / 100); });
+    input.addEventListener('change', () => { held = false; });
+    input.addEventListener('pointerup', () => input.blur());       // hand the keyboard back to the map
+    return { ...t, el: row, refresh() {
+      const v = pct((eco.taxRate && eco.taxRate[t.id]) || 0);
+      if (!held) input.value = String(v);
+      row.style.setProperty('--at', `${(v / MAX) * 100}%`);
+      setText(rate, `${v} %`);
+      input.setAttribute('aria-valuetext', `${v} per cent`);
+      setText(takes, fmtMoney((eco.taxes && eco.taxes[t.id]) || 0));
+      setClass(row, 'is-steep', v > DODGE);
+    } };
+  });
+  const hint = h('div.fc-set-hint'), mood = h('b');
+
+  const account = (label, value) => {
+    const v = h('span.v'), el = h('div.fc-account', h('span.k', label), v);
+    return { el, refresh() { const n = value(); setText(v, fmtMoney(n, { sign: true })); setClass(v, 'is-pos', n > 0); setClass(v, 'is-neg', n < 0); } };
+  };
+  const cost = (k) => -((eco.costs && eco.costs[k]) || 0), port = (k) => (eco.port && eco.port[k]) || 0;
+  const accounts = [
+    account('Taxes', () => TAXED.reduce((n, t) => n + ((eco.taxes && eco.taxes[t.id]) || 0), 0)),
+    account('Pub excise', () => port('excise')),
+    account('Customs duties', () => port('duties')),
+    account('Public buildings', () => cost('services')),
+    account('Streets', () => cost('roads')),
+    account('Parks', () => cost('parks')),
+    account('Town hall', () => cost('admin')),
+    account('Theft', () => -port('theft')),
+  ];
+  const net = account('Left over', () => (eco.income || 0) - (eco.expenses || 0));
+  net.el.classList.add('is-total');
+
+  const el = h('div.fc-panel.fc-settings.fc-treasury', { role: 'dialog', 'aria-label': 'Treasury' },
+    h('div.fc-set-head', svg(icon('coin')), h('h3', 'Treasury'), h('button.fc-info-close', { 'aria-label': 'Close treasury', onClick: () => close() }, svg(icon('close')))),
+    h('div.fc-set-section', h('div.fc-set-label', 'Taxes', h('span', 'per week')), rows.map((r) => r.el), hint, h('div.fc-set-label', 'Effect on happiness', mood)),
+    h('div.fc-set-section', h('div.fc-set-label', 'Accounts', h('span', 'per week')), h('div.fc-accounts', accounts.map((a) => a.el), net.el)),
+  );
+  hud.root.appendChild(el);
+
+  function refresh() {
+    for (const r of [...rows, ...accounts, net]) r.refresh();
+    setText(hint, advice(TAXED.map((t) => pct((eco.taxRate && eco.taxRate[t.id]) || 0))));
+    const m = Math.round((eco.taxMood || 0) * 100);
+    setText(mood, m ? `${m > 0 ? '+' : '−'}${Math.abs(m)} %` : 'none');
+    setClass(mood, 'is-pos', m > 0); setClass(mood, 'is-neg', m < 0);
+  }
+  function open() {
+    tooltip.pin(null); tooltip.hide(true);
+    if (hud.settings.isOpen) hud.settings.close();
+    if (hud.toasts.centre.isOpen) hud.toasts.centre.close();
+    el.classList.add('is-open');
+    hud.root.classList.add('settings-open');
+    setClass(hud.top.moneyEl, 'is-on', true);
+    hud.top.moneyEl.setAttribute('aria-expanded', 'true');
+    refresh();
+  }
+  function close() {
+    el.classList.remove('is-open');
+    hud.root.classList.remove('settings-open');
+    setClass(hud.top.moneyEl, 'is-on', false);
+    hud.top.moneyEl.setAttribute('aria-expanded', 'false');
+  }
+  return { el, open, close, refresh, toggle: () => (el.classList.contains('is-open') ? close() : open()), get isOpen() { return el.classList.contains('is-open'); } };
+}

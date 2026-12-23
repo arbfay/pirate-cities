@@ -12,6 +12,7 @@ import { createTerrainMaterial } from './TerrainMaterial.js';
 import { TerrainChunks } from './TerrainChunks.js';
 import { Water } from './Water.js';
 import { Vegetation } from './Vegetation.js';
+import { groundKeeper } from './undo.js';
 import { clamp, smoothstep, lerp } from '../../shared/math.js';
 import { polyBounds } from '../../shared/plots.js';
 
@@ -291,6 +292,8 @@ export async function init(ctx) {
     /** internals for tuning/debugging (not part of the contract) */
     vegetation, chunks, water, material, horizonMaterial,
   };
+
+  if (world.history) world.history.keep('ground', groundKeeper({ world, hm, vegetation, changed: pushDirty }));
 
   // --- keep vegetation out of roads, lots, buildings and service pads built by other modules ---
   events.on('roads:changed', () => {

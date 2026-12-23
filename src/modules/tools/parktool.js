@@ -63,7 +63,7 @@ export function createParkTool(env) {
   }
 
   function lay(shape) {
-    const park = api() && api().create(shape, S.style);
+    const park = api() && env.act(PARK_STYLES[S.style].name, () => api().create(shape, S.style));
     env.audio(park ? 'place' : 'error');
     S.plan = null;
     S.key = '';
@@ -133,7 +133,7 @@ export function createDecorTool(env) {
 
   const yawAt = (x, z) => api().facing(S.type, x, z) + S.turn;
   function put(x, z, yaw, quiet) {
-    const d = api().decorate(S.type, x, z, { yaw, silent: quiet });
+    const d = env.act(DECOR[S.type].name, () => api().decorate(S.type, x, z, { yaw, silent: quiet }));
     if (d) { env.audio('place'); hideGhost(); }
     return d;
   }
@@ -200,6 +200,5 @@ export function createDecorTool(env) {
 /** Remove a picked thing: a decoration (half its price back) or something the park came with. */
 export function takeAway(env, hit) {
   const a = env.world.parks.api;
-  if (hit.decor) return a.removeDecor(hit.decor.id, { refund: true });
-  return a.clearItem(hit.park, hit.item);
+  return env.act(hit.decor ? `Took away: ${hit.decor.name}` : `Cleared from ${hit.park.name}`, () => (hit.decor ? a.removeDecor(hit.decor.id, { refund: true }) : a.clearItem(hit.park, hit.item)));
 }

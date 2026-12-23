@@ -38,10 +38,12 @@ export class Input {
     const c = this.canvas;
     window.addEventListener('keydown', (e) => {
       if (isTypingTarget(e.target)) return;
+      this.shift = e.shiftKey; this.ctrl = e.ctrlKey || e.metaKey; this.alt = e.altKey;
+      // Ctrl+Z is a command, not a camera key; with Cmd the letter's key-up never even arrives on a Mac
+      if (this.ctrl) return;
       const k = normKey(e);
       if (!this.keys.has(k)) this.justPressedKeys.add(k);
       this.keys.add(k);
-      this.shift = e.shiftKey; this.ctrl = e.ctrlKey || e.metaKey; this.alt = e.altKey;
       if (['Space'].includes(e.code) && e.target === document.body) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => {

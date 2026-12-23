@@ -256,6 +256,9 @@ function bump() { ctxRef.world.buildings.version++; }
 // ------------------------------------------------------------------------------------------------
 // public operations
 
+/** A plot as it is now, without its cells: they know their neighbours, and would keep the whole grid of that day in memory. */
+function groundOf({ _cells, ...lot }) { return lot; }
+
 function spawn(lot, opts = {}) {
   if (!lot || !Number.isFinite(lot.x) || !Number.isFinite(lot.z) || !lot.w || !lot.d) return null;
   const existing = byLot.get(lot.id);
@@ -272,7 +275,7 @@ function spawn(lot, opts = {}) {
     height: 0, floors: 0, residents: 0, jobs: 0, state, progress, seed, age: 0, builtAt: null,
     roadSegmentId: lot.roadSegmentId != null ? lot.roadSegmentId : null, stacks: [], vents: [],
   };
-  const e = { b, lot, site: { ...lot }, recipe: null, refs: [], detail: null, detailStep: -1, plinth: null, duration: buildSeconds(type, level) };
+  const e = { b, lot, site: groundOf(lot), recipe: null, refs: [], detail: null, detailStep: -1, plinth: null, duration: buildSeconds(type, level) };
   applyRecipe(e);
   const ground = siteLevel(lot, e.recipe.main);
   b.y = ground.y;
@@ -318,6 +321,7 @@ function setLevel(id, level) {
   if (level === e.b.level) return e.b;
   const b = e.b;
   const up = level > b.level;
+  if (e.lot && e.lot.poly && !holds(e.lot.poly, rectPoly(e.site.x, e.site.z, e.site.w, e.site.d, e.site.yaw), 0.8)) resite(e, e.lot);   // a side yard went since it was built
   if (up) {
     // never shrink on a level-up: pick a roll of the new level that keeps every home and job
     const prev = { residents: b.residents || 0, jobs: b.jobs || 0, floors: e.capacityFloors || 0 };
@@ -352,10 +356,10 @@ function complete(e) {
 }
 
 /** Rebuild a house on what is left of its plot, sheds and all. Nobody has to move out. */
-function resite(e, lot) {
+function resite(e, lot, minCap = { residents: e.b.residents, jobs: e.b.jobs }) {
   const b = e.b;
-  e.site = { ...lot };
-  e.minCap = { residents: b.residents, jobs: b.jobs };
+  e.site = groundOf(lot);
+  e.minCap = minCap;
   gridRemove(e);
   Object.assign(b, { x: lot.x, z: lot.z, w: lot.w, d: lot.d, yaw: lot.yaw });
   gridAdd(e);
@@ -387,6 +391,51 @@ function reconcile(lots) {
   }
   for (const id of dead) remove(id);
 }
+
+/**
+ * Undo for houses (see core/History). Only what an action pulled down or cut back is remembered: a house that
+ * went up since is the town's own doing, and goes only if the ground it stands on does. The same house comes
+ * back, with the people who lived in it; `back` lists those, for the entry that redoes the demolition.
+ */
+const homes = () => (ctxRef.world.simulation && ctxRef.world.simulation.api) || null;
+const keeper = {
+  nextId: () => nextId,
+  look: () => { const was = new Map(); was.next = nextId; for (const [id, e] of entries) was.set(id, { e, site: e.site, state: e.b.state, level: e.b.level, minCap: e.minCap }); return was; },
+  diff(before, last) {
+    const known = new Map(((last && last.gone) || []).map((w) => [w.e.b.id, w])), gone = [], moved = [];
+    for (const [id, was] of before) {
+      if (!entries.has(id)) gone.push(known.get(id) || { ...was, home: homes() ? homes().household(id) : null });
+      else if (was.e.site !== was.site) moved.push(was);
+    }
+    const back = [...entries.keys()].filter((id) => id < before.next && !before.has(id));
+    return gone.length || moved.length || back.length ? { gone, moved, back } : null;
+  },
+  settle: () => reconcile(currentLots()),
+  put({ gone, moved, back }) {
+    for (const id of back) remove(id);
+    const lots = new Map(currentLots().map((l) => [l.id, l]));
+    for (const { e, state, home } of gone) {
+      const b = e.b, lot = lots.get(b.lotId);
+      if (!lot || lot.type !== b.type || entries.has(b.id)) continue;
+      const tenant = byLot.get(lot.id);
+      if (tenant) remove(tenant.b.id);
+      b.state = state;
+      entries.set(b.id, e);
+      byLot.set(lot.id, e);
+      lot.buildingId = b.id;
+      e.lot = lot; e.heldBy = null; e.detail = null;
+      ctxRef.world.buildings.list.push(b);
+      gridAdd(e);
+      mount(e);
+      if (home) homes().household(b.id, home);
+      bump();
+      emit('building:added', b);
+    }
+    for (const was of moved) if (entries.get(was.e.b.id) === was.e) resite(was.e, was.site, was.e.b.level === was.level ? was.minCap : undefined);
+    for (const lot of lots.values()) if (lot.buildingId != null && !entries.has(lot.buildingId)) lot.buildingId = null;
+    detailDirty = true;
+  },
+};
 
 /**
  * How much faster than steady state the next lot fills, given how small the city still is and how
@@ -673,6 +722,7 @@ export async function init(ctx) {
     internals: () => ({ entries, renderer, mats, grid, fallbackLots }),
   };
   world.buildings.api = api;
+  if (world.history) world.history.keep('buildings', keeper);
 
   offs.push(events.on('zones:changed', () => { detailDirty = true; reconcile(currentLots()); }));
   offs.push(events.on('entity:selected', (p) => {

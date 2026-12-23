@@ -10,7 +10,8 @@ const LOG_MAX = 40;
 /**
  * Notifications (Cities: Skylines II style): compact chirps in the top-right that auto-dismiss into a
  * top-bar bell with an unread badge; the bell opens a notification centre listing the recent history.
- * `push({ kind, title, text, life })`; life 0 = sticky (stays until clicked, still capped at MAX_VISIBLE).
+ * `push({ kind, title, text, life })`; life 0 = sticky (stays until clicked, still capped at MAX_VISIBLE);
+ * `quiet: true` shows it once and leaves the bell alone.
  */
 export function createToasts(hud) {
   const { world } = hud;
@@ -39,9 +40,11 @@ export function createToasts(hud) {
     // stamp with the in-game calendar date ('1 May · 16:03'), not an engine day counter
     const date = fmtDate(world.time);
     const entry = { kind, icon: n.icon || TONE_ICON[kind], title: n.title || '', text: n.text || '', when: `${world.time.day || 1} ${(date.month || '').slice(0, 3)}`, hour: world.time.hour, read: false };
-    log.unshift(entry);
-    if (log.length > LOG_MAX) log.length = LOG_MAX;
-    unread++;
+    if (!n.quiet) {
+      log.unshift(entry);
+      if (log.length > LOG_MAX) log.length = LOG_MAX;
+      unread++;
+    }
     const t = { el: null, timer: 0, dead: false, entry };
     t.el = h('div', { class: `fc-toast fc-panel tone-${kind}`, style: life ? { '--life': `${life}ms` } : null, onClick: () => dismiss(t) },
       h('div.fc-toast-icon', svg(icon(entry.icon))),
@@ -91,6 +94,7 @@ export function createToasts(hud) {
     open() {
       hud.tooltip.pin(null); hud.tooltip.hide(true);
       if (hud.settings && hud.settings.isOpen) hud.settings.close();
+      if (hud.treasury && hud.treasury.isOpen) hud.treasury.close();
       renderCentre();
       centreEl.classList.add('is-open');
       hud.root.classList.add('notif-open');

@@ -67,7 +67,7 @@ export function createTooltip(hud) {
     if (y < 8) { y = r.bottom + 12; below = true; }
     if (below && y + hgt > vh - 8) y = vh - hgt - 8;
     // Never land on the open settings drawer unless the anchor lives inside it.
-    const settings = hud.settings && hud.settings.isOpen ? hud.settings.el : null;
+    const sheet = [hud.settings, hud.treasury].find((s) => s && s.isOpen), settings = sheet ? sheet.el : null;
     if (settings && !target.closest('.fc-settings')) {
       const s = zoomRect(settings.getBoundingClientRect(), z);
       const overlaps = x < s.right && x + w > s.left && y < s.bottom && y + hgt > s.top;

@@ -235,7 +235,18 @@ export function createToolbar(hud) {
     h('button', { onClick: () => hud.shortcuts.toggle() }, h('kbd', '?'), ' All shortcuts'),
   );
 
-  const el = h('div.fc-bottom', h('div.fc-bottom-left', demand), dock, h('div.fc-bottom-right', toolstate, hints));
+  // ---------- undo / redo ----------
+  const step = (which, title, key, hint) => {
+    const b = h('button.fc-ibtn', { 'aria-label': title, disabled: true, onClick: () => { const t = world.tools && world.tools.api; if (t) t[which](); } }, svg(icon(which)));
+    tooltip.attach(b, () => { const p = (world.history && world.history.peek()) || {}; return { icon: which, title: p[which] ? `${title}: ${p[which]}` : title, key, desc: p[which] ? hint : `Nothing to ${which}.` }; });
+    return b;
+  };
+  const undoBtn = step('undo', 'Undo', 'Ctrl+Z', 'Puts it back the way it was and returns the money. Whatever the town did in the meantime stays.');
+  const redoBtn = step('redo', 'Redo', 'Ctrl+Shift+Z', 'Does it again.');
+  const history = h('div.fc-panel.fc-history', { role: 'group', 'aria-label': 'Undo and redo' }, undoBtn, redoBtn);
+  function refreshHistory({ undo, redo }) { undoBtn.disabled = !undo; redoBtn.disabled = !redo; }
+
+  const el = h('div.fc-bottom', h('div.fc-bottom-left', demand, history), dock, h('div.fc-bottom-right', toolstate, hints));
   hud.root.appendChild(el);
   hud.root.appendChild(tray);
 
@@ -263,5 +274,5 @@ export function createToolbar(hud) {
   refreshDemand();
   refreshToolState();
   window.addEventListener('resize', () => { positionArrow(); publishTrayHeight(); });
-  return { el, tray, dock, demand, toolstate, hints, openCategory, closeTray, toggleCategory, cycleItem, reopen, refreshDemand, onToolChanged, get openId() { return state.open; }, get active() { return state.active; }, itemBtns, catBtns };
+  return { el, tray, dock, demand, toolstate, hints, openCategory, closeTray, toggleCategory, cycleItem, reopen, refreshDemand, refreshHistory, onToolChanged, get openId() { return state.open; }, get active() { return state.active; }, itemBtns, catBtns };
 }

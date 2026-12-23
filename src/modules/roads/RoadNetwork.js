@@ -242,6 +242,8 @@ export class RoadNetwork {
     seg.points = pts;
   }
 
+  _takeSlot() { return this._freeSlots.length ? this._freeSlots.pop() : this._nextSlot < 4096 ? this._nextSlot++ : 0; }
+
   _addSegment(nodeA, nodeB, type, curve) {
     const id = 's' + this._nextSeg++;
     const length = curve.getLength();
@@ -252,20 +254,26 @@ export class RoadNetwork {
       kindA: 'dead', kindB: 'dead', flagsA: 0, flagsB: 0,
       phase: 0, samples: null, heights: null, heightStep: 1, bbox: null, slot: 0, traffic: 0,
     };
-    seg.slot = this._freeSlots.length ? this._freeSlots.pop() : this._nextSlot < 4096 ? this._nextSlot++ : 0;
+    seg.slot = this._takeSlot();
     seg.phase = Math.floor(makeRng(hash2(this.world.seed, hashString(id)))() * 40) * 1.5;
     this._sample(seg);
     this._computeHeights(seg);
     this._buildPoints(seg);
-    nodeA.segments.push(id);
-    nodeB.segments.push(id);
-    this.segments.set(id, seg);
-    this.grid.insert(id, seg.bbox);
-    this.dirtySegments.add(id);
-    this._touchedNodes.add(nodeA.id);
-    this._touchedNodes.add(nodeB.id);
-    this._batchAdded.push(id);
+    this._enter(seg);
     return seg;
+  }
+
+  /** Enter a segment in the network: a new one, or one that undo brings back. */
+  _enter(seg) {
+    for (const nid of [seg.a, seg.b]) {
+      this.nodes.get(nid).segments.push(seg.id);
+      this._touchedNodes.add(nid);
+    }
+    this.segments.set(seg.id, seg);
+    this.grid.insert(seg.id, seg.bbox);
+    this.removedSegments.delete(seg.id);
+    this.dirtySegments.add(seg.id);
+    this._batchAdded.push(seg.id);
   }
 
   _removeSegmentInternal(seg) {
@@ -464,6 +472,31 @@ export class RoadNetwork {
     return true;
   }
 
+  /** Undo for streets (see core/History). The very same segments come back, so plots and houses still know them. */
+  keeper() {
+    return {
+      look: () => ({ segments: new Map(this.segments), nodes: new Map(this.nodes) }),
+      diff: (before) => {
+        const added = [...this.segments.keys()].filter((id) => !before.segments.has(id));
+        const gone = [...before.segments.values()].filter((s) => !this.segments.has(s.id));
+        return added.length || gone.length ? { added, gone, nodes: [...before.nodes.values()].filter((n) => !this.nodes.has(n.id)), order: [...before.segments.keys()] } : null;
+      },
+      put: ({ added, gone, nodes, order }) => {
+        this._beginMutation();
+        for (const id of added) this._removeSegmentInternal(this.segments.get(id));
+        for (const node of nodes) {
+          node.segments = [];
+          this.nodes.set(node.id, node);
+          this.removedNodes.delete(node.id);
+        }
+        for (const seg of gone) { seg.slot = this._takeSlot(); this._enter(seg); }
+        // plots are cut street by street, so the streets have to stand in the old order too
+        for (const id of order) { const seg = this.segments.get(id); this.segments.delete(id); this.segments.set(id, seg); }
+        this._finishMutation({ grade: false });                   // the ground is put back as it was, not dug again
+      },
+    };
+  }
+
   /** Remove everything (used by showcase resets). */
   clear() {
     this._beginMutation();
@@ -477,7 +510,7 @@ export class RoadNetwork {
     this._batchRemoved = [];
   }
 
-  _finishMutation() {
+  _finishMutation({ grade = true } = {}) {
     // drop orphan nodes
     for (const nid of this._touchedNodes) {
       const node = this.nodes.get(nid);
@@ -518,7 +551,7 @@ export class RoadNetwork {
       this._refreshLanes(seg);
       this.dirtySegments.add(sid);
     }
-    this._conformTerrainFor(touchedSegs, this._touchedNodes);
+    if (grade) this._conformTerrainFor(touchedSegs, this._touchedNodes);
     for (const sid of touchedSegs) { const seg = this.segments.get(sid); if (seg) seg.profileFinal = true; }
     this._laneGraphCache = null;
     this.world.roads.version++;
