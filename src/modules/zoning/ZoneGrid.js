@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { hash2, hashString, makeRng } from '../../shared/random.js';
 import { ZONE_BY_INDEX, zoneIndexOf } from './ZoneTypes.js';
+import { zoneOf } from '../../shared/zoneCatalog.js';
 import { buildable, polyArea, sharedArea } from '../../shared/plots.js';
 
 export const DEPTH = 4;
@@ -558,6 +559,7 @@ export class ZoneGrid {
     const ti = zoneIndexOf(type);
     if (ti < 0) { console.warn(`[zoning] unknown zone type "${type}"`); return []; }
     this.ensure();
+    if (ti) list = this._fairly(list, ZONE_BY_INDEX[ti]);
     const changed = [];
     const seen = new Set();
     for (const wc of list) {
@@ -572,6 +574,32 @@ export class ZoneGrid {
     }
     if (changed.length) this.rebuildLots();
     return changed;
+  }
+
+  /** Waterfront ground: a cell of a plot whose front or back comes close enough to open water. */
+  isQuay(cell) {
+    for (let k = 0; k < DEPTH; k++) { const c = cell.frame.cells[cell.i * DEPTH + k]; if (c && this.world.coast.isQuay(c.x, c.z)) return true; }
+    return false;
+  }
+
+  /**
+   * What a brush really paints. Waterfront only sticks close to open water. Where people already live or work,
+   * another use of the same zone takes a plot whole (if the brush covers half of it) or leaves it alone, so a
+   * change of use converts houses instead of cutting plots in two.
+   */
+  _fairly(list, rec) {
+    const cells = new Map(), hit = new Map();
+    for (const wc of list) {
+      const b = wc && this.buckets.get(this.key(wc.cx | 0, wc.cz | 0));
+      if (!b || (rec.quay && !b.some((c) => this.isQuay(c)))) continue;
+      cells.set(b[0].key, wc);
+      for (const c of b) {
+        const lot = c.lot >= 0 ? this.lots[c.lot] : null;
+        if (lot && lot.buildingId != null && lot.type !== rec.id && zoneOf(lot.type) === rec.zone) hit.set(lot, (hit.get(lot) || 0) + 1);
+      }
+    }
+    for (const [lot, n] of hit) for (const c of lot._cells) if (n * 2 >= lot._cells.length) cells.set(c.key, c); else cells.delete(c.key);
+    return [...cells.values()];
   }
 
   paintRect(x0, z0, x1, z1, type) {
@@ -633,7 +661,7 @@ export class ZoneGrid {
         const keep = [], used = new Uint8Array(L);
         for (const among of this._back ? [this._back, null] : [null]) for (let p = 0; p < L;) {
           const old = used[p] ? null : prevFrom(posts[p], among);
-          let ok = old && old.type === rec.id && p + old.posts.length <= L;
+          let ok = old && zoneOf(old.type) === rec.zone && p + old.posts.length <= L;
           if (ok) for (let q = 0; q < old.posts.length; q++) if (used[p + q] || !same(posts[p + q], old.posts[q]) || (colDepth[i + p + q] < old.depth && old.buildingId == null)) { ok = false; break; }
           if (ok) { keep.push({ p, w: old.posts.length, d: Math.min(old.depth, ...old.posts.map((_, q) => colDepth[i + p + q])), old }); used.fill(1, p, p + old.posts.length); p += old.posts.length; } else p++;
         }

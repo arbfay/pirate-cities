@@ -84,10 +84,17 @@ function cottage(x, y, w, h, wall, roof, { lean = 0, storeys = 1, sign = false }
 const barrel = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})">` + path('M-1.7 0q-.8 -2.2 0 -4.4h3.4q.8 2.2 0 4.4z', '#7b522f') + rect(-2, -3.5, 4, 0.6, '#2b211a') + rect(-2, -1.5, 4, 0.6, '#2b211a') + '</g>';
 const roger = (x, y, h = 12, s = 1) => line(`M${x} ${y}v${-h}`, '#4a3524', 1.1) + path(`M${x + 0.5} ${y - h + 0.6}q3 -1.6 5.4 0t${4.6 * s} 0v${5.4 * s}q-2.6 1.4 -4.6 0t-5.4 0z`, '#17140f') + circle(x + 5 * s, y - h + 2.7 * s, 1.35 * s, '#d8ceb2') + line(`M${x + 3 * s} ${y - h + 5.1 * s}l4 -1.4M${x + 3 * s} ${y - h + 3.7 * s}l4 1.4`, '#d8ceb2', 0.55);
 
-/** Cards for the six kinds of plot: ground, the row itself, and what is left standing in front of it. */
+/** Cards for the kinds of plot: ground, the row itself, and what is left standing in front of it. */
 function row(list, front = '') {
   return backdrop() + cloud(20, 8, 0.7) + cloud(70, 11, 0.6) + rect(0, 37, W, 13, '#9a7a50') + rect(0, 37, W, 1.4, '#6f7a3c') + palm(5, 42, 1.25) + palm(83, 41, 1.05) + list.map((a) => cottage(...a)).join('') + front;
 }
+/** The same by the water: a beach in front, the sea behind it. */
+function shore(list, front = '') {
+  return backdrop() + cloud(20, 8, 0.7) + cloud(66, 10, 0.8) + rect(0, HZ, W, 12, '#2f8ea6') + line('M4 27h12M30 26h16M56 28h18M12 31h14M46 32h20', '#e6f2ee', 0.6, 0.5) + path(`M0 34Q24 31 48 35T${W} 34V${H}H0z`, '#cdb27c') + palm(4, 42, 1.2) + list.map((a) => cottage(...a)).join('') + front;
+}
+const rowboat = (x, y, s, c) => `<g transform="translate(${x} ${y}) scale(${s})">` + shadow(0, 0.4, 9, 1.4) + path('M-9 -4.4Q0 -1.6 9 -4.8L6.4 0H-6z', c) + line('M-9 -4.4Q0 -1.6 9 -4.8', '#d8ceb2', 0.9) + line('M-3 -3l-1.5 -3.6M4 -3.2l5 -4', '#6b4a2e', 0.8) + '</g>';
+/** A jetty from the side: planks on piles. */
+const jetty = (x, y, w) => rect(x, y, w, 2, '#a98a66') + Array.from({ length: Math.floor(w / 5) + 1 }, (_, i) => line(`M${x + 1 + i * 5} ${y + 2}v6`, '#5d452d', 1.2) + line(`M${x + 2.5 + i * 5} ${y}v2`, '#5d452d', 0.5)).join('');
 const awning = (x, y, w, c) => Array.from({ length: 6 }, (_, j) => path(`M${x + j * w / 6} ${y}h${w / 6}l1 3.6h${-w / 6}z`, j % 2 ? '#d9c79b' : c)).join('') + line(`M${x + 1.2} ${y + 3.4}v5M${x + w} ${y + 3.4}v5`, TIMBER, 0.7);
 
 function courtyard() {
@@ -110,12 +117,14 @@ export const THUMBS = {
     palm(12, 40, 1.8) + palm(27, 31, 1) + line('M21 45h8M22.4 45v2.6M27.6 45v2.6', '#5d452d', 1.2) + barrel(33, 48.5, 0.9),
 
   // Port architecture, with the same thatch, jetties and lookouts as the lots.
-  'res-low': () => row([[14, 43, 17, 9, '#8a5a3c', THATCH, { lean: 1 }], [44, 44, 18, 10, '#d9c9a6', THATCH, { lean: -1.4 }]], line('M8 47h30', '#6b5136', 1, 1, '1 1.2') + barrel(39, 46)),
-  'res-high': () => row([[12, 44, 15, 19, '#d9c9a6', SHAKE, { storeys: 2, lean: 0.8 }], [32, 44, 15, 23, '#c58f55', TILE, { storeys: 2, lean: -0.8 }], [52, 44, 16, 18, '#7d5a40', SHAKE, { storeys: 2, lean: 1 }]], line('M27 28q3 2 7 0', '#d8ceb2', 0.8)),
-  'com-low': () => row([[14, 43, 19, 12, '#c58f55', SHAKE, { lean: 1 }], [46, 43, 19, 13, '#d9c9a6', THATCH, { lean: -1 }]], awning(13, 36, 20, '#7f2c20') + awning(45, 36, 20, '#2b4650') + barrel(38, 47) + barrel(42, 47.6)),
-  'com-high': () => row([[12, 44, 17, 20, '#d9c9a6', SHAKE, { storeys: 2, sign: true }], [36, 44, 20, 25, '#b9814b', TILE, { storeys: 2, lean: 1, sign: true }]], line('M36 31h22M36 31v13M47 31v13M58 31v13', TIMBER, 0.8) + barrel(64, 46) + barrel(68, 46.6) + barrel(66, 43)),
-  ind: () => row([[12, 44, 21, 12, '#7d5a40', SHAKE, { lean: 1 }]], rect(28, 14, 4, 12, '#8d816d') + smoke(31, 12) + [0, 1, 2, 3, 4, 5].map((i) => line(`M${46 + i * 5} 44q-3.4 -6 ${i > 2 ? 1 : -1} -13`, '#6b4a2e', 1.3) + line(`M${46 + i * 5} 44q4 -5 ${i > 2 ? 4 : 2.4} -11`, '#8a6440', 1.1)).join('') + line('M42 44.4h32l5 -12', '#4f3520', 1.8)),
-  office: () => row([[12, 44, 18, 20, '#d9c9a6', TILE, { storeys: 2, sign: true }], [40, 44, 21, 24, '#c9b48a', SHAKE, { storeys: 2 }]], line('M51 9V1', '#4a3524', 1.2) + path('M47.6 7h6.8l-1 3.4h-4.8z', '#5e4128') + roger(51, 8, 7, 0.55)),
+  cottage: () => row([[14, 43, 17, 9, '#8a5a3c', THATCH, { lean: 1 }], [44, 44, 18, 10, '#d9c9a6', THATCH, { lean: -1.4 }]], line('M8 47h30', '#6b5136', 1, 1, '1 1.2') + barrel(39, 46)),
+  lodging: () => row([[12, 44, 15, 19, '#d9c9a6', SHAKE, { storeys: 2, lean: 0.8 }], [32, 44, 15, 23, '#c58f55', TILE, { storeys: 2, lean: -0.8 }], [52, 44, 16, 18, '#7d5a40', SHAKE, { storeys: 2, lean: 1 }]], line('M27 28q3 2 7 0', '#d8ceb2', 0.8)),
+  shop: () => row([[14, 43, 19, 12, '#c58f55', SHAKE, { lean: 1 }], [46, 43, 19, 13, '#d9c9a6', THATCH, { lean: -1 }]], awning(13, 36, 20, '#7f2c20') + awning(45, 36, 20, '#2b4650') + barrel(38, 47) + barrel(42, 47.6)),
+  trade: () => row([[12, 44, 18, 20, '#d9c9a6', TILE, { storeys: 2, sign: true }], [40, 44, 21, 24, '#c9b48a', SHAKE, { storeys: 2 }]], line('M51 9V1', '#4a3524', 1.2) + path('M47.6 7h6.8l-1 3.4h-4.8z', '#5e4128') + roger(51, 8, 7, 0.55)),
+  craft: () => row([[12, 44, 21, 12, '#7d5a40', SHAKE, { lean: 1 }]], rect(28, 14, 4, 12, '#8d816d') + smoke(31, 12) + [0, 1, 2, 3].map((i) => line(`M${44 + i * 1.6} ${45 - i * 2.4}h${26 - i * 3.2}`, i % 2 ? '#b98a55' : '#a4743f', 2.2)).join('') + line('M50 35l-4 10M62 35l4 10M49 36h14', TIMBER, 1.2) + line('M55 45l9 -14', '#c9ced2', 1.3) + barrel(38, 46.5)),
+  curing: () => row([[12, 44, 25, 13, '#6b4a33', SHAKE]], smoke(22, 17) + smoke(29, 15) + smoke(36, 18) + line('M48 45V31M74 45V31M46.5 32h29M46.5 37.5h29', TIMBER, 1.3) + [0, 1, 2, 3, 4, 5, 6].map((i) => [32.6, 38.1].map((y, j) => path(`M${49.5 + i * 3.6} ${y}q1.5 2.5 0 4.6q-1.5 -2.1 0 -4.6z`, (i + j) % 2 ? '#a5512f' : '#c4794a')).join('')).join('') + barrel(42, 47) + barrel(79, 47)),
+  fishing: () => shore([[10, 40, 14, 8, '#8a6a48', THATCH, { lean: 1 }], [28, 41, 14, 8, '#c9b48a', THATCH, { lean: -1 }]], line('M48 40V29M62 41V29M48 30Q55 36 62 30', TIMBER, 1.1) + line('M49 31l3 7M52 32.5l3 6M55 33l2 6M58 32.5l1.5 7M61 31l-12 8M60 34l-9 6', '#cfc5a6', 0.5, 0.9) + rowboat(66, 45, 1.15, '#8c3226') + rowboat(38, 47.6, 0.9, '#2b4650')),
+  wharf: () => shore([[8, 41, 26, 13, '#7d5a40', SHAKE, { lean: 1 }]], jetty(40, 41, 44) + line('M58 41V15M58 17l13 6M58 26l13 -3M71 23v9', TIMBER, 1.5) + rect(68, 32, 6, 5, '#a4743f') + line('M68 34.5h6M71 32v5', TIMBER, 0.6) + barrel(44, 41) + barrel(48.5, 41) + barrel(46.2, 37) + barrel(80, 41)),
 
   // ----- services -----
   well: () => courtyard() + ellipse(44, 43, 22, 4.6, '#7f7261') + rect(28, 31, 32, 10, '#9d907a') + ellipse(44, 41, 16, 3.6, '#9d907a') + [32, 38, 44, 50, 56].map((x, i) => rect(x - 2, 33 + (i % 2) * 3, 4.6, 2.6, '#847762', 1, 0.8)).join('') +
@@ -215,7 +224,7 @@ export function ensureThumbDefs(root) {
   root.appendChild(s);
 }
 
-/** Thumbnail markup for a catalogue id ('local', 'res-high', 'well', …) or null when none exists. */
+/** Thumbnail markup for a catalogue id ('local', 'lodging', 'well', …) or null when none exists. */
 export function thumb(id) {
   const fn = THUMBS[id];
   return fn ? wrap(fn(), 'is-' + String(id).replace(':', '-')) : null;

@@ -3,7 +3,11 @@ import * as THREE from 'three';
 import { makeRng, hash2, hashString } from '../../shared/random.js';
 import { clamp } from '../../shared/math.js';
 import { inRect } from '../../shared/plots.js';
+import { zoneOf } from '../../shared/zoneCatalog.js';
 import { GroundCover } from './PropGround.js';
+
+/** How often a plot of each use is fenced, and with what. */
+const FENCED = { cottage: [0.74, 'fence_drift'], lodging: [0.3, 'fence_drift'], craft: [0.6, 'palisade'], curing: [0.45, 'palisade'] };
 
 /**
  * Ground contact occlusion per kind: `r` = [half-width, half-depth] in metres of the darkening
@@ -475,9 +479,7 @@ export class PropScatter {
     for (const lot of lots) {
       if (!lot.front || !lot.buildingId) continue;
       const rng = makeRng(hash2(this.world.seed, hashString('propsl:' + lot.id)));
-      const style = lot.type === 'ind' ? (rng() < 0.6 ? 'palisade' : null)
-        : lot.type === 'res-low' ? (rng() < 0.74 ? 'fence_drift' : null)
-          : lot.type === 'res-high' ? (rng() < 0.30 ? 'fence_drift' : null) : null;
+      const fence = FENCED[lot.type], roll = rng(), style = fence && roll < fence[0] ? fence[1] : null;
       if (style) {
         // the two sides and the rear, bend and all (never the frontage)
         const { front, back } = lot, n1 = back.length - 1;
@@ -532,18 +534,28 @@ export class PropScatter {
     };
     const edgeX = lot.w * 0.5 - 1.3;
 
-    if (lot.type === 'ind') {
-      for (let k = 0; k < 3; k++) {
+    if (lot.type === 'fishing') {
+      const side = rng() < 0.5 ? -1 : 1;
+      try_('rope_coil', side * edgeX * 0.8, 1.2 + rng() * 2, rng() * 6.28, 0.4);
+      if (rng() < 0.7) try_('barrel', -side * edgeX, 0.9, rng() * 6.28, 0.3);
+      if (rng() < 0.6) try_('basket', -side * (edgeX - 0.8), 1.1, rng() * 6.28, 0.3);
+      if (rng() < 0.3) try_('anchor', side * edgeX, lot.d * 0.6, yawOut);
+      return;
+    }
+    const zone = zoneOf(lot.type);
+    if (zone === 'workshops' || zone === 'waterfront') {
+      const timber = lot.type === 'craft' ? 1 : lot.type === 'wharf' ? 0.5 : 0.15, casks = lot.type === 'craft' ? 2 : 4;
+      for (let k = 0; k < casks; k++) {
         const p = at((rng() - 0.5) * 2 * edgeX, 0.9 + rng() * (lot.d - 2.2));
         if (free(p, 0.8)) this.cargo(p.x, p.z, yawOut, rng, { n: 2 + ((rng() * 3) | 0), ok });
       }
       const side = rng() < 0.5 ? -1 : 1;
-      if (rng() < 0.6) try_('timber_stack', side * edgeX, lot.d * (0.3 + rng() * 0.5), yawOut, 1.1);
-      if (rng() < 0.35) try_('anchor', -side * edgeX, 1.4 + rng() * 2, yawOut);
+      if (rng() < timber) try_('timber_stack', side * edgeX, lot.d * (0.3 + rng() * 0.5), yawOut, 1.1);
+      if (rng() < (lot.type === 'wharf' ? 0.6 : 0.15)) try_('anchor', -side * edgeX, 1.4 + rng() * 2, yawOut);
       if (rng() < 0.5) try_('rope_coil', -side * (edgeX - 0.6), 1.0, rng() * 6.28);
       return;
     }
-    if (lot.type !== 'res-low' && lot.type !== 'res-high') {
+    if (zone !== 'homes') {
       const side = rng() < 0.5 ? -1 : 1;
       if (rng() < 0.70) { const p = at(side * (lot.w * 0.5 - 1.8), 0.55); if (free(p, 0.2)) this.cargo(p.x, p.z, yawOut, rng, { n: 2 + ((rng() * 3) | 0), ok: (x, z) => free({ x, z }, 0.1) }); }
       if (rng() < 0.40) try_('plank_bench', -side * (lot.w * 0.5 - 2.0), 0.45, yawOut, 0.2);

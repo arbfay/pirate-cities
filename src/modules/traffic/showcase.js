@@ -95,9 +95,9 @@ export async function showcase(ctx) {
           const x0 = i * STEP + 10, z0 = j * STEP + 10, x1 = (i + 1) * STEP - 10, z1 = (j + 1) * STEP - 10;
           const r = Math.max(Math.abs(i + 0.5), Math.abs(j + 0.5));
           // low-rise around the central crossing so the traffic stays visible, towers further out
-          const t = r < 1.2 ? (rng() < 0.55 ? 'com-low' : 'res-low')
-            : r < 2.2 ? (rng() < 0.45 ? 'com-high' : (rng() < 0.5 ? 'office' : 'res-high'))
-              : (rng() < 0.75 ? 'res-low' : 'res-high');
+          const t = r < 1.2 ? (rng() < 0.55 ? 'shop' : 'cottage')
+            : r < 2.2 ? (rng() < 0.45 ? 'trade' : (rng() < 0.5 ? 'trade' : 'lodging'))
+              : (rng() < 0.75 ? 'cottage' : 'lodging');
           paint(x0, z0, x1, z1, t);
         }
       }

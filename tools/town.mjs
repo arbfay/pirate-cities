@@ -19,7 +19,7 @@ export function town() {
   const services = new ServicesModel(world, events, world.economy), parks = new ParksModel(world, events);
   world.services.list = services.list;
   world.parks.api = parks;
-  const zone = (type = 'res-low') => { grid.dirty = true; grid.ensure(); grid.paintRect(-500, -500, 500, 500, type); world.zones.lots = grid.lots; };
+  const zone = (type = 'cottage') => { grid.dirty = true; grid.ensure(); grid.paintRect(-500, -500, 500, 500, type); world.zones.lots = grid.lots; };
   /** Put a house on every lot, the way the buildings module records them. */
   const settle = () => { sync(); world.buildings.list = grid.lots.map((l, i) => { l.buildingId = 'b' + i; return { id: 'b' + i, lotId: l.id, x: l.x, z: l.z, w: l.w, d: l.d, yaw: l.yaw, prints: [{ x: l.x, z: l.z, w: l.w, d: l.d, yaw: l.yaw }] }; }); };
   world.buildings.api = { remove: (id) => { const i = world.buildings.list.findIndex((b) => b.id === id); if (i < 0) return false; const [b] = world.buildings.list.splice(i, 1); const l = grid.lotById(b.lotId); if (l) l.buildingId = null; return true; } };

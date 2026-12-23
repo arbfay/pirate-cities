@@ -5,21 +5,21 @@
 import { fmt } from './economy.js';
 
 export const MILESTONES = [
-  { name: 'Anchorage', population: 120, reward: 25000 },
-  { name: 'Fishing Village', population: 400, reward: 40000 },
-  { name: 'Trading Post', population: 1000, reward: 60000 },
-  { name: 'Free Village', population: 2200, reward: 90000 },
-  { name: 'Harbour Town', population: 4000, reward: 120000 },
-  { name: 'Market Town', population: 7000, reward: 160000 },
-  { name: 'Merchant Port', population: 11000, reward: 200000 },
-  { name: 'Fortified Port', population: 16000, reward: 260000 },
-  { name: 'Free Port', population: 24000, reward: 320000 },
-  { name: 'Corsair Haven', population: 34000, reward: 400000 },
-  { name: 'Maritime City', population: 50000, reward: 500000 },
-  { name: 'Merchant Republic', population: 70000, reward: 650000 },
-  { name: 'Grand Republic', population: 100000, reward: 800000 },
-  { name: 'Sea Power', population: 150000, reward: 1000000 },
-  { name: 'Maritime Empire', population: 250000, reward: 1500000 },
+  { name: 'Anchorage', population: 40, reward: 25000 },
+  { name: 'Fishing Village', population: 120, reward: 40000 },
+  { name: 'Trading Post', population: 250, reward: 60000 },
+  { name: 'Free Village', population: 500, reward: 90000 },
+  { name: 'Harbour Town', population: 900, reward: 120000 },
+  { name: 'Market Town', population: 1500, reward: 160000 },
+  { name: 'Merchant Port', population: 2300, reward: 200000 },
+  { name: 'Fortified Port', population: 3300, reward: 260000 },
+  { name: 'Free Port', population: 4500, reward: 320000 },
+  { name: 'Corsair Haven', population: 6000, reward: 400000 },
+  { name: 'Maritime City', population: 8000, reward: 500000 },
+  { name: 'Merchant Republic', population: 10500, reward: 650000 },
+  { name: 'Grand Republic', population: 13500, reward: 800000 },
+  { name: 'Sea Power', population: 17000, reward: 1000000 },
+  { name: 'Maritime Empire', population: 22000, reward: 1500000 },
 ];
 
 const ALERT_COOLDOWN_HOURS = 24 * 3;
@@ -90,15 +90,17 @@ export class Milestones {
       this._alertTimers.set(key, this.hour + ALERT_COOLDOWN_HOURS);
       this.events.emit('notification', { kind, title, text });
     };
-    check('well', pop >= 20 && cov.well < 0.5, 'warning', 'Water shortage', 'Dig water wells close to homes. Nearby pubs can then open their kitchens.');
-    check('grain', pop >= 50 && cov.granary < 0.5, 'warning', 'Empty larders', 'Build a granary near hungry families to keep them in town.');
-    check('watch', pop >= 150 && e.disorder > 0.25, 'warning', 'Rowdy patrons', 'Place the Town Watch near homes served by pubs.');
-    check('church', pop >= 300 && cov.church < 0.3 && e.unemployment > 0.2, 'info', 'Families leaving', 'Church relief helps households stay until they find work.');
+    check('well', pop >= 15 && cov.well < 0.5, 'warning', 'Water shortage', 'Dig water wells close to homes. Nearby pubs can then open their kitchens.');
+    check('grain', pop >= 30 && e.food < 0.5, 'warning', 'Empty larders', 'Build a granary near hungry families, or zone fishing huts along the water.');
+    check('watch', pop >= 60 && e.disorder > 0.25, 'warning', 'Rowdy patrons', 'Place the Town Watch near homes served by pubs.');
+    check('church', pop >= 100 && cov.church < 0.3 && e.unemployment > 0.2, 'info', 'Families leaving', 'Church relief helps households stay until they find work.');
     check('hide', e.port?.theft > 300, 'info', 'Gold going missing', 'A treasure hide protects up to ƒ200,000 from theft. You can still spend the gold.');
-    check('unemployment', pop >= 200 && e.unemployment > 0.15, 'warning', 'High unemployment', `${Math.round(e.unemployment * 100)} % of the workforce is out of work. Zone commercial or industrial areas.`);
+    check('unemployment', pop >= 80 && e.unemployment > 0.15, 'warning', 'High unemployment', `${Math.round(e.unemployment * 100)} % of the workforce is out of work. Zone workshops, a market or the waterfront.`);
     // structural shortage: more jobs than a fully occupied housing stock could ever staff
-    check('jobs', pop >= 200 && e.jobs > 60 && e.unemployment < 0.05 && e.jobs > e.residentialCapacity * 0.62 * 1.25, 'info', 'Businesses need workers', 'Companies cannot find staff — zone more housing.');
-    check('happiness', pop >= 100 && e.happiness < 0.4, 'warning', 'Citizens are unhappy', 'Happiness is low. Check services, taxes and traffic.');
+    check('jobs', pop >= 80 && e.jobs > 30 && e.unemployment < 0.05 && e.jobs > e.residentialCapacity * 0.62 * 1.25, 'info', 'Not enough hands', 'Workshops and warehouses stand half empty. Lodging houses bring workers quickest.');
+    check('shops', pop >= 120 && e.needs.supplied < 0.4, 'info', 'Nothing in the shops', 'People walk miles for bread and candles. Zone shops and taverns to lift their mood.');
+    check('cargo', e.uses.trade.jobs + e.uses.curing.jobs > 40 && e.needs.cargo < 0.4, 'info', 'Casks pile up', 'Trading houses and curing sheds earn half their worth until warehouses can ship their goods.');
+    check('happiness', pop >= 50 && e.happiness < 0.4, 'warning', 'Citizens are unhappy', 'Happiness is low. Check services, taxes and traffic.');
     check('deficit', e.net < 0 && e.money < 60000, 'warning', 'Budget deficit', `The city loses ƒ${fmt(-e.net)} a ${e.period || 'week'}. Raise taxes or cut services.`);
     check('bankrupt', e.money < 0, 'alert', 'The city is broke', 'Services run at reduced efficiency until the budget recovers.');
     e.alerts = alerts;

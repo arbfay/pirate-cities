@@ -1,13 +1,8 @@
 import { h, svg, setText, setClass, fmtMoney } from './dom.js';
 import { icon } from './icons.js';
-import { ZONE_COLORS } from './catalog.js';
+import { ZONES, ZONE_IDS } from '../../shared/zoneCatalog.js';
 
-const TAXED = [
-  { id: 'residential', label: 'Homes', icon: 'house', color: ZONE_COLORS['res-low'] },
-  { id: 'commercial', label: 'Shops', icon: 'shop', color: ZONE_COLORS['com-low'] },
-  { id: 'industrial', label: 'Workshops', icon: 'industry', color: ZONE_COLORS.ind },
-  { id: 'office', label: 'Offices', icon: 'office', color: ZONE_COLORS.office },
-];
+const TAXED = ZONE_IDS.map((id) => ({ id, label: ZONES[id].name, icon: ZONES[id].icon, color: ZONES[id].color }));
 const MAX = 30;       // per cent; what the simulation accepts
 const DODGE = 12;     // from here on people start to dodge the taxman (economy.js, recomputeRates)
 
@@ -20,7 +15,7 @@ function advice(rates) {
   return 'Lower taxes please the town and draw settlers; higher ones fill the treasury.';
 }
 
-/** Treasury dropdown, opened from the money in the top bar: a tax slider per trade and the weekly accounts. */
+/** Treasury dropdown, opened from the money in the top bar: a tax slider per zone and the weekly accounts. */
 export function createTreasury(hud) {
   const { world, tooltip } = hud, eco = world.economy;
   const sim = () => world.simulation && world.simulation.api;

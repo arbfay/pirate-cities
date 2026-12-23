@@ -8,6 +8,7 @@
  * Drops itself automatically once world.buildings.list is non-empty.
  */
 import * as THREE from 'three';
+import { zoneOf } from '../../shared/zoneCatalog.js';
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -18,12 +19,10 @@ const _c = new THREE.Color();
 
 // eight swatches per class: brick red, buff, render white, warm stone, cool concrete, dark glass…
 const PALETTES = {
-  'res-low': [0xd9c9a8, 0xc9a98a, 0xb8865e, 0xe2d9c6, 0x9e6b52, 0xcfb9a0, 0xa9503f, 0xeae4d6],
-  'res-high': [0xc8c2b6, 0xb9ada0, 0xd4cfc4, 0xa89f93, 0xbfb2a2, 0x9d5f4a, 0xe6ded0, 0x8e9aa2],
-  'com-low': [0xd6d2ca, 0xbdb6a9, 0x8f8a80, 0xc4b79c, 0xb5514a, 0xe3ddd0, 0x7d8a92],
-  'com-high': [0x8d949c, 0x6f7a86, 0xa8adb2, 0x5d6772, 0x3f4a55, 0xc3c7c9, 0x8a6f5e],
-  'ind': [0x6f7275, 0x5d6266, 0x8a8c8a, 0x4f5457, 0x7a6f66, 0x96999a],
-  'office': [0x6e7f8f, 0x55677a, 0x8a98a6, 0x47525e, 0x33414d, 0xa9b2b8],
+  homes: [0xd9c9a8, 0xc9a98a, 0xb8865e, 0xe2d9c6, 0x9e6b52, 0xcfb9a0, 0xa9503f, 0xeae4d6],
+  market: [0xd6d2ca, 0xbdb6a9, 0x8f8a80, 0xc4b79c, 0xb5514a, 0xe3ddd0, 0x7d8a92],
+  workshops: [0x6f7275, 0x5d6266, 0x8a8c8a, 0x4f5457, 0x7a6f66, 0x96999a],
+  waterfront: [0x6e7f8f, 0x7a6f66, 0x8a98a6, 0x9e8a6b, 0x5d6266, 0xa9b2b8],
 };
 const ROOF_COLORS = [0x6b3f33, 0x5a3a30, 0x4a4442, 0x7a4a3a, 0x3e3a38];
 
@@ -101,7 +100,7 @@ export class StandInBuildings {
               float grime = 1.0 - 0.32 * (1.0 - smoothstep(0.0, 2.4, v));
               float parapet = 1.0 - 0.12 * step(H - 0.6, v);
               base *= slab * grime * parapet;
-              // subtle vertical streaks; industrial stock gets ribbed cladding
+              // subtle vertical streaks; workshops get ribbed cladding
               base *= 1.0 - 0.06 * hash21(vec2(floor(u * 1.7), vInfo.y));
               // street lighting bounces onto the lowest 6 m of the facade after dusk
               base += vec3(0.020, 0.013, 0.006) * uNight * (1.0 - smoothstep(0.0, 6.0, v));
@@ -166,14 +165,14 @@ export class StandInBuildings {
       mesh.setMatrixAt(i, _m);
       dims[i * 3] = b.w; dims[i * 3 + 1] = h; dims[i * 3 + 2] = b.d;
       const seed = hashRecord(b.id, i);
-      const shop = b.type === 'com-low' || b.type === 'com-high' ? 1 : 0;
-      const paneW = b.type === 'office' || b.type === 'com-high' ? 1.5 : b.type === 'ind' ? 3.2 : 2.4;
+      const zone = zoneOf(b.type), shop = zone === 'market' ? 1 : 0;
+      const paneW = b.type === 'trade' ? 1.5 : zone === 'workshops' ? 3.2 : 2.4;
       info[i * 4] = 1; info[i * 4 + 1] = seed; info[i * 4 + 2] = paneW; info[i * 4 + 3] = shop;
-      const pal = PALETTES[b.type] || PALETTES['com-low'];
+      const pal = PALETTES[zone] || PALETTES.market;
       _c.set(pal[Math.floor(seed * pal.length) % pal.length]);
       const j = 0.9 + 0.2 * fract(seed * 7.31);
       tint[i * 3] = _c.r * j; tint[i * 3 + 1] = _c.g * j; tint[i * 3 + 2] = _c.b * j;
-      if (b.type === 'res-low' || (b.type === 'com-low' && b.floors <= 1)) lowCount++;
+      if (b.type === 'cottage' || (b.type === 'shop' && b.floors <= 1)) lowCount++;
     }
     geo.setAttribute('aDims', new THREE.InstancedBufferAttribute(dims, 3));
     geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4));
@@ -191,7 +190,7 @@ export class StandInBuildings {
     const flats = [];
     for (let i = 0; i < n; i++) {
       const b = list[i];
-      if (b.type === 'res-low' || (b.type === 'com-low' && b.floors <= 1)) continue;
+      if (b.type === 'cottage' || (b.type === 'shop' && b.floors <= 1)) continue;
       flats.push(i);
     }
     if (flats.length) {
@@ -239,7 +238,7 @@ export class StandInBuildings {
       let k = 0;
       for (let i = 0; i < n; i++) {
         const b = list[i];
-        if (!(b.type === 'res-low' || (b.type === 'com-low' && b.floors <= 1))) continue;
+        if (!(b.type === 'cottage' || (b.type === 'shop' && b.floors <= 1))) continue;
         const seed = hashRecord(b.id, i);
         const rh = Math.min(b.w, b.d) * 0.32;
         _q.setFromEuler(_e.set(0, (b.yaw || 0) + (seed > 0.5 ? Math.PI / 2 : 0), 0));

@@ -1,8 +1,8 @@
 /**
  * effects module — visual effects layer (see ARCHITECTURE.md §4/§5/§9).
  *
- *  - GPU particle systems: industrial smoke from the REAL stacks the buildings module publishes
- *    (b.stacks / b.vents), rooftop flue + steam vents, chimney smoke on low residential when cold,
+ *  - GPU particle systems: smoke from the REAL chimneys the buildings module publishes (b.stacks): curing
+ *    sheds and forges by trade (`smoke` in shared/zoneCatalog.js), cooking fires elsewhere, more when cold,
  *    construction dust for buildings in construction,
  *    hairline rain streaks (near + far fine-rain haze layer), spray crowns + puddle rings, snow.
  *    Rendered by EffectsPass right after the RenderPass so they are occluded / softened by the real
@@ -29,6 +29,7 @@
 import * as THREE from 'three';
 import { makeRng, hashString } from '../../shared/random.js';
 import { clamp, clamp01, smoothstep, damp } from '../../shared/math.js';
+import { USES } from '../../shared/zoneCatalog.js';
 import { makeSmokeAtlas, makeRainStreak, makeSpray, makeRing, makeSnowflake } from './sprites.js';
 import { SmokeSystem, MAX_LOCAL_LIGHTS } from './SmokeSystem.js';
 import { PrecipitationSystem, SplashSystem } from './Precipitation.js';
@@ -721,7 +722,7 @@ function rebuild() {
   S.dirty = false;
   S.dirtyAt = S.time;
   const cold = S.lastCold;
-  const dust = [], industrial = [], steam = [], chimney = [], custom = [];
+  const dust = [], chimney = [], custom = [];
   const hot = [];
   for (const src of S.sources.values()) {
     custom.push(src);
@@ -730,97 +731,31 @@ function rebuild() {
   const list = world.buildings.list || [];
   for (const b of list) {
     if (!b || !Number.isFinite(b.x)) continue;
-    const type = String(b.type || '').toLowerCase();
     const rng = makeRng(hashString(String(b.id ?? `${b.x},${b.z}`)) ^ 0x1e5);
-    const w = b.w ?? 16, d = b.d ?? 16, yaw = b.yaw ?? 0, level = b.level ?? 1, h = b.height ?? 10;
+    const w = b.w ?? 16, d = b.d ?? 16, yaw = b.yaw ?? 0, level = b.level ?? 1;
     const by = b.y ?? world.terrain.getHeight(b.x, b.z);
     if (b.state === 'construction') {
       const scale = clamp(Math.sqrt(w * d) / 16, 0.6, 2.2);
       dust.push({ kind: 'dust', x: b.x, y: by + 0.2, z: b.z, scale: scale * 1.2, rect: { w, d, yaw }, opacity: 0.6 * (1 - (b.progress ?? 0) * 0.35) });
       continue;
     }
-    if (type.startsWith('ind')) {
-      // The buildings module publishes the REAL chimney / vent meshes on the record (contract §4:
-      // b.stacks / b.chimneys = [{x,y,z,r}], b.vents = [{x,y,z}], world coords, y = top). Smoke then
-      // leaves an actual stack — never a bare roof, which is what made the r2 frames read as a fire.
-      const recorded = Array.isArray(b.stacks) ? b.stacks : Array.isArray(b.chimneys) ? b.chimneys : null;
-      const vents = Array.isArray(b.vents) ? b.vents : null;
-      if (recorded || vents) {
-        for (const st of recorded || []) {
-          if (!st || !Number.isFinite(st.x) || !Number.isFinite(st.z)) continue;
-          if (rng() > 0.5) continue;                       // half the forges are cold on any given day
-          const y = Number.isFinite(st.y) ? st.y + 0.3 : by + h + 1.2;
-          const scale = clamp((st.r ?? 1.0) / 1.0, 0.6, 2.0) * (0.80 + level * 0.10);
-          chimney.push({ kind: 'chimney', x: st.x, y, z: st.z, scale: scale * 1.15 });     // charcoal, not coal: grey, and soon gone
-          hot.push({ x: st.x, y, z: st.z, heat: 0.4 + level * 0.06 });
-        }
-        // rooftop extractor hoods: one flue burns (a small grey plume), the rest breathe white vapour —
-        // so a hall without a recorded chimney still lives without a column growing out of a bare roof
-        if (vents && vents.length) {
-          const flue = (recorded && recorded.length) || level < 2 ? -1 : rng.int(0, vents.length - 1);
-          for (let vi = 0; vi < vents.length; vi++) {
-            const vt = vents[vi];
-            if (!vt || !Number.isFinite(vt.x) || !Number.isFinite(vt.z)) continue;
-            const y = (vt.y ?? by + h) + 0.35;
-            if (vi === flue) {
-              chimney.push({ kind: 'chimney', x: vt.x, y, z: vt.z, scale: 0.55 + level * 0.09 });
-              hot.push({ x: vt.x, y, z: vt.z, heat: 0.35 });
-            } else if (rng() < 0.18) {
-              steam.push({ kind: 'steam', x: vt.x, y, z: vt.z, scale: 0.34, density: 0.45, opacity: 0.20 });
-            }
-          }
-        }
-        continue;
-      }
-      // Legacy fallback (buildings module that does not publish stacks): guess ONE stack on the roof,
-      // and only for the bigger plants — a district where every roof smokes reads as a fire.
-      if (level >= 3 && rng() < 0.55) {
-        const lx = (rng() * 0.6 - 0.3) * w, lz = (rng() * 0.6 - 0.3) * d;
-        const cy = Math.cos(yaw), sy = Math.sin(yaw);
-        const x = b.x + lx * cy - lz * sy, z = b.z + lx * sy + lz * cy;
-        const y = by + h + 1.2;
-        const scale = 0.62 + level * 0.12;
-        industrial.push({ kind: 'industrial', x, y, z, scale, density: 1 });
-        hot.push({ x, y, z, heat: 0.7 + level * 0.1 });
-      } else if (level >= 2 && rng() < 0.34) {
-        const lx = (rng() * 0.5 - 0.25) * w, lz = (rng() * 0.5 - 0.25) * d;
-        const cy = Math.cos(yaw), sy = Math.sin(yaw);
-        steam.push({ kind: 'steam', x: b.x + lx * cy - lz * sy, y: by + h + 0.6, z: b.z + lx * sy + lz * cy, scale: 0.55, density: 0.6 });
-      }
-      continue;
-    }
-    // cooking fires: port houses record the chimney they really have
-    if (Array.isArray(b.stacks) && b.stacks.length) {
-      for (const st of b.stacks) if (rng() < (cold ? 0.55 : 0.16)) chimney.push({ kind: 'chimney', x: st.x, y: st.y + 0.2, z: st.z, scale: 0.62 + rng() * 0.25 });
-      continue;
-    }
-    if (type.startsWith('res') && (type.includes('low') || level <= 2) && !type.includes('high')) {
-      if (cold && rng() < 0.7) {
-        const lx = (rng() * 0.5 - 0.25) * w, lz = (rng() * 0.4 - 0.2) * d;
-        const cy = Math.cos(yaw), sy = Math.sin(yaw);
-        chimney.push({ kind: 'chimney', x: b.x + lx * cy - lz * sy, y: by + h + 0.6, z: b.z + lx * sy + lz * cy, scale: 1.05 + rng() * 0.35 });
-      }
-      continue;
-    }
-    if ((type.includes('high') || type.startsWith('office') || type.startsWith('com')) && level >= 2) {
-      const vents = Array.isArray(b.vents) ? b.vents : null;
-      if (vents && vents.length) {
-        for (const vt of vents) {
-          if (!vt || !Number.isFinite(vt.x) || !Number.isFinite(vt.z) || rng() > 0.22) continue;
-          steam.push({ kind: 'steam', x: vt.x, y: (vt.y ?? by + h) + 0.35, z: vt.z, scale: 0.4, density: 0.4, opacity: 0.22 });
-        }
-      }
-      // No guessed plume when `vents` is absent. Buildings now publishes `b.vents` for industrial
-      // records ONLY, deliberately, so rooftop AC units on offices and apartments no longer read as
-      // flues (docs/requests/buildings.md #1) — the old `rng() < 0.16` fallback put a plume on one in
-      // six downtown towers and the blind judges read them as smokestacks.
+    // Smoke leaves a chimney the house really has (`stacks` on its record, world coordinates at the top), never a bare
+    // roof. Curing sheds smoke all day, half the forges are cold on any given one, the rest are cooking fires.
+    const smoke = USES[b.type] ? USES[b.type].smoke : 0;
+    for (const st of b.stacks || []) {
+      if (smoke > 0.3) {
+        if (rng() > (smoke > 0.8 ? 0.95 : 0.5)) continue;
+        const y = st.y + 0.3, scale = clamp(st.r ?? 1, 0.6, 2) * (0.92 + level * 0.115);
+        chimney.push({ kind: 'chimney', x: st.x, y, z: st.z, scale });     // charcoal, not coal: grey, and soon gone
+        hot.push({ x: st.x, y, z: st.z, heat: 0.4 + level * 0.06 });
+      } else if (rng() < (cold ? 0.55 : 0.16)) chimney.push({ kind: 'chimney', x: st.x, y: st.y + 0.2, z: st.z, scale: 0.62 + rng() * 0.25 });
     }
   }
-  const emitters = custom.concat(dust, industrial, steam, chimney);
+  const emitters = custom.concat(dust, chimney);
   S.hotSpots = hot;
   S.counts.smoke = S.smoke.build(emitters, makeRng(world.seed ^ 0x3ffec7));
   S.counts.emitters = emitters.length;
-  S.counts.byKind = { dust: dust.length, industrial: industrial.length, steam: steam.length, chimney: chimney.length, custom: custom.length };
+  S.counts.byKind = { dust: dust.length, chimney: chimney.length, custom: custom.length };
   S.lightScanAt = -1e9;   // buildings changed → rescan lights soon
   if (S.ctx.config.debug) console.log(`[effects] rebuilt ${emitters.length} emitters → ${S.counts.smoke} particles`);
 }

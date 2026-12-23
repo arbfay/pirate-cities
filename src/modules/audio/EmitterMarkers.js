@@ -4,7 +4,7 @@
  * Two elements, both designed to read like an info-view overlay rather than debug scribble:
  *   • a "sound glyph" sprite (dot + two radiating arcs, drawn procedurally into a canvas) over every
  *     live emitter — cyan over each horse or cart you can hear, category-coloured over each
- *     zone-ambience cluster (industry orange, commerce magenta, residential green, office blue,
+ *     zone-ambience cluster (industry orange, commerce magenta, residential green, waterfront blue,
  *     construction yellow, park teal), red/amber over guns, pipes and conches. Sprites have
  *     sizeAttenuation off, so a marker is ~30 px whether the camera is at the kerb or 300 m up, and
  *     depthTest on, so a building in front hides the marker behind it.
@@ -26,7 +26,7 @@ const COLORS = {
 const REACH = { cannon: 110, pipe: 34, conch: 58, bell: 85, thunder: 0, carpass: 0 };
 const ZONE_COLORS = {
   ind: new THREE.Color(0xff9433), com: new THREE.Color(0xff63c8), res: new THREE.Color(0x74e896),
-  office: new THREE.Color(0x6cb0ff), construction: new THREE.Color(0xffd94f), park: new THREE.Color(0x4bdcc6),
+  quay: new THREE.Color(0x6cb0ff), construction: new THREE.Color(0xffd94f), park: new THREE.Color(0x4bdcc6),
 };
 const VEHICLE_COLOR = new THREE.Color(0x9fe8ff);
 const RIPPLE_SPEED = 34;      // m/s

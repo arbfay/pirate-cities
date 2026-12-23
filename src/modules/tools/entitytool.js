@@ -4,6 +4,7 @@
  *         emits entity:selected { kind, id, entity } (and null on deselect).
  * Bulldoze: red hatched footprint, animated danger cage, click (or drag) removes and refunds.
  */
+import { USES } from '../../shared/zoneCatalog.js';
 import { PAL } from './gfx.js';
 import { drawFootprint, drawCage, drawSelectionRing } from './shapes.js';
 import { footprintOf } from './picking.js';
@@ -14,22 +15,13 @@ import { arc } from './gfx.js';
 
 const ROAD_LIFT = 0.22;  // road surfaces (kerb + sidewalk) sit above the conformed terrain
 const ROAD_LABEL = { local: 'Muddy lane', avenue: 'Cobbled market street', path: 'Boardwalk' };
-const ZONE_LABEL = {
-  'res-low': 'Low density residential', 'res-high': 'High density residential',
-  'com-low': 'Low density commercial', 'com-high': 'High density commercial',
-  ind: 'Industrial', office: 'Office',
-};
-const BUILD_LABEL = {
-  'res-low': 'House', 'res-high': 'Apartments', 'com-low': 'Shop',
-  'com-high': 'Commercial tower', ind: 'Factory', office: 'Office building',
-};
 
 export function describe(hit, world) {
   if (!hit || !hit.entity) return null;
   const e = hit.entity;
   if (hit.kind === 'building') {
     return {
-      title: `${BUILD_LABEL[e.type] || e.type || 'Building'}`,
+      title: USES[e.type] ? USES[e.type].one : 'Building',
       value: `Lv ${e.level || 1}`,
       sub: e.state === 'construction' ? 'Under construction' : (e.residents ? `${e.residents} residents` : (e.jobs ? `${e.jobs} jobs` : `${Math.round(e.height || 0)} m tall`)),
     };
@@ -45,7 +37,7 @@ export function describe(hit, world) {
   if (hit.kind === 'decor') return { title: e.name, value: 'Take away', sub: 'Decoration' };
   if (hit.kind === 'parkitem') return { title: hit.thing.park.name, value: 'Take away', sub: 'Click the ground instead to remove the whole park' };
   if (hit.kind === 'lot') {
-    return { title: ZONE_LABEL[e.type] || 'Lot', value: `${Math.round((e.w || 0) * (e.d || 0))} m²`, sub: e.buildingId ? 'Developed' : 'Vacant plot' };
+    return { title: USES[e.type] ? USES[e.type].name : 'Plot', value: `${Math.round((e.w || 0) * (e.d || 0))} m²`, sub: e.buildingId ? 'Developed' : 'Vacant plot' };
   }
   void world;
   return null;

@@ -34,17 +34,17 @@ const SHOWCASE_TREASURY = 78400;
 
 /**
  * Land use for a CS2-shaped small town: a compact downtown of four blocks, a broad ring of
- * medium-density housing, detached houses on the outskirts and one industrial quarter downwind
+ * medium-density housing, detached houses on the outskirts and one quarter of workshops downwind
  * in the south-west. Roughly 2/3 of the land is residential, so the labour force actually fills
- * the job stock instead of leaving a hundred empty office floors.
+ * the job stock instead of leaving half the workshops empty.
  */
 function zoneFor(bx, bz) {
   const r = Math.max(Math.abs(bx), Math.abs(bz));
-  if (r <= 40) return bx * bz > 0 ? 'com-high' : 'office';   // downtown core (4 blocks)
-  if (bx <= -120 && bz >= 120) return 'ind';                  // industrial quarter, SW corner
-  if (r <= 120) return 'res-high';                            // mid-density ring
-  if (bx >= 120 && bz <= -120) return 'com-low';              // retail strip on the NE edge
-  return 'res-low';                                           // detached outskirts
+  if (r <= 40) return 'trade';   // downtown core (4 blocks)
+  if (bx <= -120 && bz >= 120) return 'craft';                  // workshops, SW corner
+  if (r <= 120) return 'lodging';                            // mid-density ring
+  if (bx >= 120 && bz <= -120) return 'shop';              // retail strip on the NE edge
+  return 'cottage';                                           // detached outskirts
 }
 
 export async function showcase(ctx) {
@@ -104,10 +104,10 @@ export async function showcase(ctx) {
   }
 
   // ---------------- 5. run nine game weeks ----------------
-  api.setTax('residential', 0.11);
-  api.setTax('commercial', 0.10);
-  api.setTax('industrial', 0.12);
-  api.setTax('office', 0.09);
+  api.setTax('homes', 0.11);
+  api.setTax('market', 0.10);
+  api.setTax('workshops', 0.12);
+  api.setTax('waterfront', 0.09);
   api.fastForward(3600 * 24 * 63);
   // Hand the player a treasury a small town would actually have: the weekly ±ƒ2-3k swing and the
   // ƒ90k milestone rewards then mean something (the sandbox default of ƒ350k makes them noise).
@@ -199,12 +199,11 @@ function syntheticBuildings(blocks, rng, serviceWorkers = 0) {
   const out = [];
   let id = 1;
   const spec = {
-    'res-low': { w: 13, d: 12, floors: [1, 2], residents: [5, 11], jobs: [0, 0], gap: 3.5 },
-    'res-high': { w: 20, d: 18, floors: [5, 9], residents: [80, 150], jobs: [0, 0], gap: 2.5 },
-    'com-low': { w: 15, d: 15, floors: [1, 2], residents: [0, 0], jobs: [8, 18], gap: 2 },
-    'com-high': { w: 22, d: 20, floors: [6, 12], residents: [0, 0], jobs: [40, 85], gap: 2 },
-    'ind': { w: 26, d: 22, floors: [1, 2], residents: [0, 0], jobs: [20, 40], gap: 3 },
-    'office': { w: 22, d: 20, floors: [6, 14], residents: [0, 0], jobs: [35, 75], gap: 2 },
+    'cottage': { w: 13, d: 12, floors: [1, 2], residents: [5, 11], jobs: [0, 0], gap: 3.5 },
+    'lodging': { w: 20, d: 18, floors: [5, 9], residents: [40, 60], jobs: [0, 0], gap: 2.5 },
+    'shop': { w: 15, d: 15, floors: [1, 2], residents: [0, 0], jobs: [8, 18], gap: 2 },
+    'trade': { w: 22, d: 20, floors: [6, 12], residents: [0, 0], jobs: [10, 16], gap: 2 },
+    'craft': { w: 26, d: 22, floors: [1, 2], residents: [0, 0], jobs: [20, 40], gap: 3 },
   };
   // setback from the block edge: road half-width (avenue 12 / local 6) + a 5 m front garden
   const sb = (line) => (line === 0 ? 12 : 6) + 5;

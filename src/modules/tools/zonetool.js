@@ -1,7 +1,8 @@
 /**
  * Zoning brush — drag a marquee or paint freehand, with a live per-cell preview that only shows
  * the cells the zoning module would really create (queried through zones.api.cellAt, so the
- * preview is oriented to the road exactly like the finished zone).
+ * preview is oriented to the road exactly like the finished zone). Cells a use cannot have — the
+ * waterfront away from the water — show red, and the label says why.
  *
  *   LMB drag      rectangle fill        Shift + LMB drag   freehand brush
  *   RMB           erase (same modes)    [ / ]              brush size 1…5 cells
@@ -9,32 +10,21 @@
 import { PAL, lin } from './gfx.js';
 import { drawFootprint } from './shapes.js';
 
-const FALLBACK_COLORS = {
-  'res-low': '#8fd95a', 'res-high': '#2ea86f', 'com-low': '#62c6ff',
-  'com-high': '#2b6fdc', ind: '#f1b634', office: '#b57cf0',
-};
-const LABELS = {
-  'res-low': 'Low density residential', 'res-high': 'High density residential',
-  'com-low': 'Low density commercial', 'com-high': 'High density commercial',
-  ind: 'Industrial', office: 'Office',
-};
+import { USES } from '../../shared/zoneCatalog.js';
+import { QUAY_REACH } from '../../core/Coast.js';
+
+const nameOf = (type) => (USES[type] ? USES[type].name : type);
 
 export function createZoneTool(env) {
   const { world } = env;
   const colorCache = new Map();
-  const S = { type: 'res-low', brush: 2, drag: null, erase: false, staged: null, lastPaint: 0 };
+  const S = { type: 'cottage', brush: 2, drag: null, erase: false, staged: null, lastPaint: 0 };
 
   const api = () => (world.zones && world.zones.api) || null;
   function zoneColor(type) {
     if (!type) return PAL.bad;
     if (colorCache.has(type)) return colorCache.get(type);
-    let hex = FALLBACK_COLORS[type] || '#8fd95a';
-    const a = api();
-    if (a && Array.isArray(a.types)) {
-      const rec = a.types.find((t) => t.id === type);
-      if (rec && rec.color) hex = rec.color;
-    }
-    const c = lin(hex);
+    const c = lin(USES[type] ? USES[type].color : '#8fd95a');
     colorCache.set(type, c);
     return c;
   }
@@ -87,7 +77,7 @@ export function createZoneTool(env) {
   function paint(cells, type) {
     const a = api();
     if (!a || !cells.length) return 0;
-    const n = env.act(type ? `${LABELS[type] || type} zoning` : 'Erased zoning', () => a.paint(cells.map((c) => ({ cx: c.cx, cz: c.cz })), type));
+    const n = env.act(type ? `${nameOf(type)} zoning` : 'Erased zoning', () => a.paint(cells.map((c) => ({ cx: c.cx, cz: c.cz })), type));
     if (n) env.audio(type ? 'zone' : 'bulldoze');
     return n;
   }
@@ -152,14 +142,17 @@ export function createZoneTool(env) {
     const erase = staged ? staged.erase : (S.drag ? S.erase : env.input.buttonDown(2));
     const type = staged ? staged.type : S.type;
     const col = erase ? PAL.bad : zoneColor(type);
+    const a = api(), refuses = (c) => !erase && a && a.allows && !a.allows(c, type);
+    let refused = 0;
     for (const c of cells) {
-      const q = c.corners;
+      const no = refuses(c), q = c.corners;
+      if (no) refused++;
       const p = [];
       for (let i = 0; i < 4; i++) {
         const x = q[i * 2], z = q[i * 2 + 1];
         p.push({ x, y: groundY(x, z) + 0.03, z });
       }
-      fill.quad(p[0], p[1], p[2], p[3], [0, 0, 1, 0, 1, 1, 0, 1], col, [erase ? 0.75 : 0.85, erase ? 4 : 2, 2.2, 0]);
+      fill.quad(p[0], p[1], p[2], p[3], [0, 0, 1, 0, 1, 1, 0, 1], no ? PAL.bad : col, [erase ? 0.75 : no ? 0.45 : 0.85, erase || no ? 4 : 2, 2.2, 0]);
     }
     const g = staged ? staged.at : env.ground();
     if (!g) return;
@@ -179,13 +172,13 @@ export function createZoneTool(env) {
       const box = { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2, w: Math.abs(r.x1 - r.x0), d: Math.abs(r.z1 - r.z0), yaw: 0 };
       drawFootprint(env, box, erase ? PAL.badHi : PAL.accentHi, { width: 2.2, glow: 1.0, corner: 2, brackets: true });
     }
-    const area = cells.length * world.cellSize * world.cellSize;
+    const n = cells.length - refused, area = n * world.cellSize * world.cellSize, dry = refused > 0 && n === 0;
     const chip = env.nextChip();
     chip.set({
-      value: `${cells.length} cell${cells.length === 1 ? '' : 's'}`,
-      title: `${(area / 10000).toFixed(2)} ha`,
-      sub: erase ? 'Erase zoning' : LABELS[type] || type,
-      tone: erase ? 'bad' : 'accent',
+      value: dry ? 'Too far from the water' : `${n} cell${n === 1 ? '' : 's'}`,
+      title: dry ? nameOf(type) : `${(area / 10000).toFixed(2)} ha`,
+      sub: erase ? 'Erase zoning' : refused ? `Needs the sea or a river within ${QUAY_REACH} m` : nameOf(type),
+      tone: erase || dry ? 'bad' : 'accent',
     });
     chip.place(g.x, groundY(g.x, g.z) + 6.5, g.z);
     void vec;

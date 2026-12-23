@@ -74,8 +74,8 @@ void main() {
 
 const prelude = /* glsl */ `
 precision highp float;
-uniform vec3 uColors[7];
-uniform vec3 uTints[7];
+uniform vec3 uColors[${ZONE_TYPES.length + 1}];
+uniform vec3 uTints[${ZONE_TYPES.length + 1}];
 uniform float uCell;
 uniform float uHover;
 uniform float uHoverLot;
@@ -196,7 +196,9 @@ void main() {
   // black and has nothing left to modulate, so this takes over (and the whole block below is then
   // scaled right back down, so the district never glows).
   if (zoned) {
-    layer(col, a, hue, (0.03 + 0.16 * uNight) * tile * mix(0.3, 1.0, soft));
+    // Purple times green grass is grey, though, so the less green a hue has, the more of it is laid on here.
+    float own = 0.03 + 0.22 * (1.0 - hue.g / max(hue.r, max(hue.g, hue.b)));
+    layer(col, a, hue, max(own, 0.19 * uNight) * tile * mix(0.3, 1.0, soft));
   }
 
   // ---- 2. the grid itself: quiet dark seam + faint rim -------------------------------------
@@ -300,7 +302,7 @@ void main() {
 }`;
 
 /** Linear hue → multiply factor: partially normalised so bright zones tint without darkening the
- *  ground to mud, while dark zones (res-high, com-high) still read as visibly deeper. */
+ *  ground to mud, while dark zones (lodging, trade) still read as visibly deeper. */
 function tintOf(c) {
   const mx = Math.max(c.r, c.g, c.b, 1e-3);
   const k = 1 / Math.pow(mx, 0.6);

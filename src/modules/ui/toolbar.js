@@ -1,18 +1,20 @@
 import { h, svg, setText, setClass, fmtMoney, clear, hudZoom, zoomRect } from './dom.js';
 import { icon } from './icons.js';
 import { thumb, hasThumb } from './thumbs.js';
-import { CATEGORIES, ZONE_COLORS } from './catalog.js';
+import { CATEGORIES } from './catalog.js';
+import { ZONES, ZONE_IDS, USES } from '../../shared/zoneCatalog.js';
 
 const TOOL_TO_CAT = { road: 'roads', zone: 'zoning', service: 'services', park: 'parks', decor: 'parks', bulldoze: 'bulldoze', info: 'info' };
 
 /**
- * Bottom dock: colour-coded category buttons, sub-menu tray, RCI demand bars, active-tool pill and hints.
+ * Bottom dock: colour-coded category buttons, sub-menu tray, demand bars, active-tool pill and hints.
  */
 export function createToolbar(hud) {
   const { world, tooltip } = hud;
   const state = { open: null, suppress: null, lastItem: {}, active: { tool: 'select', options: {} } };
   const catBtns = new Map();
   const itemBtns = new Map();
+  const meters = new Map();       // use → how much the town wants it, on the cards of the open tray
 
   // ---------- dock ----------
   const dock = h('div.fc-panel.fc-dock', { role: 'toolbar', 'aria-label': 'Build tools' });
@@ -36,6 +38,7 @@ export function createToolbar(hud) {
     tooltip.pin(null); // the pinned anchor (if any) is about to be destroyed
     clear(trayItems);
     itemBtns.clear();
+    meters.clear();
     tray.style.setProperty('--cat', cat.color);
     trayIcon.innerHTML = icon(cat.icon);
     setText(trayTitle, cat.label);
@@ -62,14 +65,17 @@ export function createToolbar(hud) {
         ? h('div.fc-item-thumb', { html: thumb(tid) }, h('i.fc-item-sheen'), costEl, chip ? h('i.fc-item-chipbar') : null)
         : h('div', { class: 'fc-item-icon' + (chip ? ' has-chip' : '') }, svg(icon(item.icon)), costEl, chip ? h('i.fc-item-chipbar') : null);
       const b = h('button', { class: 'fc-item' + (item.compact ? ' is-compact' : ''), style: chip ? { '--chip': chip } : null, 'aria-label': item.label, onClick: () => pickItem(cat, item, { fromClick: true }) },
-        pic, h('div.fc-item-label', shortLabel(item.label)));
-      tooltip.attach(b, () => ({ icon: item.icon, color: item.color, title: item.label, desc: item.desc, cost: item.cost, unit: item.unit, upkeep: item.upkeep, stats: item.stats, rows: item.rows }));
+        pic, h('div.fc-item-label', item.label), item.note ? h('div.fc-item-note', item.note) : null);
+      if (item.need) {
+        const m = h('i');
+        meters.set(item.need, m);
+        b.appendChild(h('div.fc-item-need', m));
+      }
+      tooltip.attach(b, () => ({ icon: item.icon, color: item.color, title: item.label, desc: item.desc, cost: item.cost, unit: item.unit, upkeep: item.upkeep, stats: item.stats, rows: typeof item.rows === 'function' ? item.rows(world) : item.rows }));
       itemBtns.set(item.id, b);
       home(item).appendChild(b);
     }
-  }
-  function shortLabel(label) {
-    return label.replace('Low Density ', 'Low ').replace('High Density ', 'High ').replace('Neighbourhood ', '');
+    refreshDemand();
   }
 
   function positionArrow() {
@@ -177,25 +183,26 @@ export function createToolbar(hud) {
     if (cat) for (const item of cat.items) setClass(itemBtns.get(item.id), 'is-active', isItemActive(item));
   }
 
-  // ---------- demand (RCI) ----------
-  const demandDefs = [['R', 'residential', ZONE_COLORS['res-low'], 'house', 'Residential demand', 'People want to move in — zone more housing.'], ['C', 'commercial', ZONE_COLORS['com-low'], 'shop', 'Commercial demand', 'Shops wanted — zone commercial near homes.'], ['I', 'industrial', ZONE_COLORS.ind, 'industry', 'Industrial demand', 'Factories wanted — jobs for uneducated workers.'], ['O', 'office', ZONE_COLORS.office, 'office', 'Office demand', 'Offices wanted — jobs for educated citizens.']];
+  // ---------- demand ----------
+  const pct = (v) => `${Math.round((v || 0) * 100)} %`;
   const dbars = [];
   const demandBars = h('div.fc-demand-bars');
-  for (const [letter, key, color, ic, title, desc] of demandDefs) {
-    const fill = h('i.fill');
-    const bar = h('div.fc-dbar', { style: { '--chip': color } }, h('div.track', fill), h('span.letter', letter));
-    tooltip.attach(bar, () => ({ icon: ic, color, title, desc, rows: [{ k: 'Demand', v: `${Math.round(((world.economy.demand || {})[key] || 0) * 100)} %` }] }));
-    dbars.push({ key, fill, bar });
+  for (const z of ZONE_IDS) {
+    const def = ZONES[z], fill = h('i.fill');
+    const bar = h('div.fc-dbar', { style: { '--chip': def.color }, 'aria-label': `Demand for ${def.name.toLowerCase()}` }, h('div.track', fill), h('span.mark', svg(icon(def.icon))));
+    tooltip.attach(bar, () => ({ icon: def.icon, color: def.color, title: def.name, desc: def.wanted, rows: def.uses.map((u) => ({ k: `${USES[u].name} wanted`, v: pct((world.economy.demandByUse || {})[u]) })) }));
+    dbars.push({ key: z, fill, bar });
     demandBars.appendChild(bar);
   }
   const demand = h('div.fc-panel.fc-demand', h('div.fc-demand-title', 'Demand'), demandBars);
   function refreshDemand() {
-    const d = world.economy.demand || {};
+    const d = world.economy.demand || {}, perUse = world.economy.demandByUse || {};
     for (const b of dbars) {
       const v = Math.max(0, Math.min(1, d[b.key] || 0));
       b.fill.style.height = `${Math.round(4 + v * 96)}%`;
       setClass(b.bar, 'is-high', v > 0.75);
     }
+    for (const [use, m] of meters) m.style.width = `${Math.round((perUse[use] || 0) * 100)}%`;
   }
 
   // ---------- active-tool pill ----------

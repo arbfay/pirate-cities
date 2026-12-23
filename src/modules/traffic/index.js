@@ -113,7 +113,7 @@ function targetCounts() {
   const byNetwork = laneLen / 24;
   const pop = Number(eco.population) || 0;
   const jobs = Number(eco.jobs) || 0;
-  const byCity = pop * 0.075 + jobs * 0.050;
+  const byCity = pop * 0.3 + jobs * 0.2;
   // rush hours: two commuting peaks, quiet nights
   const h = world.time ? world.time.hour : 12;
   const rush = 0.50 + 0.50 * Math.max(
@@ -128,7 +128,7 @@ function targetCounts() {
   v = Math.max(0, Math.min(maxVehicles, Math.round(v)));
   const pedLen = net.pedTotal || 0;
   const byWalk = pedLen / 26;
-  let p = (ambient ? byWalk * 0.80 : Math.min(byWalk, pop * 0.085 + jobs * 0.02)) * density * (night * 0.7 + 0.3) * (0.55 + 0.45 * rush);
+  let p = (ambient ? byWalk * 0.80 : Math.min(byWalk, pop * 0.34 + jobs * 0.08)) * density * (night * 0.7 + 0.3) * (0.55 + 0.45 * rush);
   p = Math.max(0, Math.min(maxPeds, Math.round(p)));
   return { v, p };
 }

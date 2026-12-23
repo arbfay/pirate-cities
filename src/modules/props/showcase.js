@@ -1,7 +1,7 @@
 /**
  * props showcase — a compact district built through the public APIs so the street furniture can be
  * judged in context: a signalised avenue crossing, local streets with kerbside parking, a suburban
- * block with hedges and picket fences, an industrial block with chain-link, and a small park with
+ * block with hedges and picket fences, a block of workshops with palisades, and a small park with
  * paths, classic lamps and benches.
  *
  * Run with `?showcase=props&seed=7`. Presets: props_hero, props_detail, props_night
@@ -14,12 +14,12 @@ const LINES = [-330, -220, -110, 0, 110, 220, 330];
 
 /** District plan by block centre (block = the square between two grid lines). */
 function districtFor(bx, bz) {
-  if (bx > 220 && bz < -110) return 'ind';
+  if (bx > 220 && bz < -110) return 'craft';
   const r = Math.max(Math.abs(bx), Math.abs(bz));
-  if (r <= 55) return 'com-high';
-  if (r <= 165) return bz < 0 ? 'com-low' : 'res-high';
-  if (bx < -110 && bz > 110) return 'office';
-  return 'res-low';
+  if (r <= 55) return 'trade';
+  if (r <= 165) return bz < 0 ? 'shop' : 'lodging';
+  if (bx < -110 && bz > 110) return 'trade';
+  return 'cottage';
 }
 
 export async function showcase(ctx) {

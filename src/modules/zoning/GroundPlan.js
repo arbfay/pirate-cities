@@ -78,12 +78,12 @@ export function planLot(lot, rng) {
   const r = rng();
   const flip = rng() < 0.5;
   const L = SURF.LAWN, P = SURF.PAVE, A = SURF.ASPH, C = SURF.CONC;
-  // res-low keeps the terrain's own grass between the hard elements: laying our own lawn quad over it
+  // cottages and fishing huts keep the terrain's own grass between the hard elements: laying our own lawn quad over it
   // would put a visible tone seam around every plot. G = 'no geometry here'.
   const G = SURF.NONE;
 
   switch (lot.type) {
-    case 'res-low': {
+    case 'cottage': {
       // cottage plot: boards at the gate, a trodden way in, grass, and a garden that feeds the house
       const dw = clamp(w * 0.19, 2.8, 3.6);                                  // driveway width
       const margin = clamp(w * 0.12, 0.9, 2.6);
@@ -109,8 +109,8 @@ export function planLot(lot, rng) {
       B.rest([w, G, 0]);
       break;
     }
-    case 'res-high': {
-      // mid-rise block: paved forecourt, courtyard, side parking, a green strip, rear service run
+    case 'lodging': {
+      // boards along the street, a green strip down one side, a cart stand down the other, the yard behind
       const pw = clamp(w * 0.27, 5.0, 7.2);
       const lw = clamp(w * 0.20, 3.2, 6.0);
       const yd = clamp(d * 0.13, 2.4, 3.6);
@@ -121,8 +121,8 @@ export function planLot(lot, rng) {
       B.rest([w, C, KIND.YARD]);
       break;
     }
-    case 'com-low': {
-      // strip retail: kerb-side footway, customer parking, paved apron, bin yard
+    case 'shop': {
+      // boards along the street, ground for customers and their carts, the yard behind
       const pd = clamp(d * 0.42, 6.0, 13.0);
       B.band(2.2, [[w, P, KIND.PLAZA]]);
       B.band(pd, [[w, A, KIND.BAYS]]);
@@ -130,8 +130,8 @@ export function planLot(lot, rng) {
       B.rest([w, C, KIND.YARD]);
       break;
     }
-    case 'com-high': {
-      // downtown block: wide plaza against the kerb, service lane down one side, loading yard behind
+    case 'trade': {
+      // a wide terrace on the street, a lane down one side to the loading yard behind
       const sl = clamp(w * 0.16, 3.2, 4.6);
       const yd = clamp(d * 0.20, 3.6, 6.0);
       B.band(3.4, [[w, P, KIND.PLAZA]]);
@@ -141,18 +141,19 @@ export function planLot(lot, rng) {
       B.rest([w * 0.58, C, KIND.YARD], [w, A, KIND.BAYS]);
       break;
     }
-    case 'office': {
-      // campus: landscaped verge (half the time), plaza, staff parking at the back
-      const pd = clamp(d * 0.40, 6.5, 14.0);
-      if (r < 0.55) B.band(1.7, [[w, L, KIND.LAWN_MOWN]]);
-      B.band(3.4, [[w, P, KIND.PLAZA]]);
-      B.band(Math.max(0, d - B.v - pd), [[w, P, KIND.PLAIN]]);
-      B.rest([w, A, KIND.BAYS]);
+    case 'fishing': {
+      // boards along the street, then the beach as it is, with a trodden strip to haul the boats up
+      const hw = clamp(w * 0.34, 3.2, 6), hx = flip ? w * 0.12 : w * 0.88 - hw, haul = [L, KIND.GRAVEL, true];
+      B.band(1.4, [[w, P, KIND.PLAIN]]);
+      B.band(Math.max(0, d - 3), [[hx, G, 0], [hx + hw, ...haul], [w, G, 0]]);
+      B.rest([w, G, 0]);
       break;
     }
-    case 'ind':
+    case 'craft':
+    case 'curing':
+    case 'wharf':
     default: {
-      // industrial estate: narrow footway, truck apron, concrete yard, gravel storage corner
+      // a narrow walk, an apron for carts, the working yard, and a gravel corner to store things in
       const ad = clamp(d * 0.34, 6.0, 11.0);
       const gd = clamp(d * 0.20, 3.0, 6.5);
       B.band(1.6, [[w, P, KIND.PLAIN]]);
@@ -169,12 +170,14 @@ export function planLot(lot, rng) {
 /** Surface + decal used for the mid-block fill behind a lot of the given type. */
 export function backfillFor(type, r) {
   switch (type) {
-    case 'res-low': return null;   // suburban back gardens stay terrain grass — no seam, no cost
-    case 'ind': return { surf: SURF.CONC, kind: KIND.YARD };
-    case 'com-high': return r < 0.45 ? { surf: SURF.CONC, kind: KIND.YARD } : { surf: SURF.ASPH, kind: r < 0.75 ? KIND.BACKLOT : KIND.BAYS };
-    case 'office': return r < 0.35 ? { surf: SURF.CONC, kind: KIND.YARD } : { surf: SURF.ASPH, kind: KIND.BAYS };
-    case 'res-high': return r < 0.22 ? { surf: SURF.LAWN, kind: KIND.BACKYARD } : { surf: SURF.ASPH, kind: r < 0.60 ? KIND.BAYS : KIND.BACKLOT };
-    default: return { surf: SURF.ASPH, kind: r < 0.45 ? KIND.BAYS : KIND.BACKLOT };   // com-low: rear customer parking
+    case 'cottage':
+    case 'fishing': return null;   // back gardens and beaches stay as the land is — no seam, no cost
+    case 'craft':
+    case 'curing':
+    case 'wharf': return { surf: SURF.CONC, kind: KIND.YARD };
+    case 'trade': return r < 0.45 ? { surf: SURF.CONC, kind: KIND.YARD } : { surf: SURF.ASPH, kind: r < 0.75 ? KIND.BACKLOT : KIND.BAYS };
+    case 'lodging': return r < 0.22 ? { surf: SURF.LAWN, kind: KIND.BACKYARD } : { surf: SURF.ASPH, kind: r < 0.60 ? KIND.BAYS : KIND.BACKLOT };
+    default: return { surf: SURF.ASPH, kind: r < 0.45 ? KIND.BAYS : KIND.BACKLOT };   // shops: more ground for carts
   }
 }
 
@@ -187,12 +190,14 @@ export function softFillFor(type, r) {
   // downtown block core in CS2 is a car park or a service court, not a meadow. Variety comes from the
   // decal kind instead — bays, patched back lot, or a jointed concrete court.
   switch (type) {
-    case 'ind': return { surf: SURF.CONC, kind: KIND.YARD };
-    case 'res-high': return r < 0.5 ? { surf: SURF.ASPH, kind: KIND.BAYS } : { surf: SURF.CONC, kind: KIND.YARD };
+    case 'craft':
+    case 'curing':
+    case 'wharf': return { surf: SURF.CONC, kind: KIND.YARD };
+    case 'lodging': return r < 0.5 ? { surf: SURF.ASPH, kind: KIND.BAYS } : { surf: SURF.CONC, kind: KIND.YARD };
     default: return r < 0.42 ? { surf: SURF.ASPH, kind: KIND.BAYS }
       : r < 0.74 ? { surf: SURF.ASPH, kind: KIND.BACKLOT } : { surf: SURF.CONC, kind: KIND.YARD };
   }
 }
 
 /** Zone types whose lots are predominantly hard-surfaced (used for vegetation clearing). */
-export const PAVED_TYPES = new Set(['res-high', 'com-low', 'com-high', 'office', 'ind']);
+export const PAVED_TYPES = new Set(['lodging', 'shop', 'trade', 'craft', 'curing', 'wharf']);

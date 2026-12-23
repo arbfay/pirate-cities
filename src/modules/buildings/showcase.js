@@ -1,7 +1,7 @@
 /**
  * buildings showcase — a zoned town grown purely through the public APIs (roads → zoning → buildings).
  * 8×8 blocks on an 80 m grid around two avenues, one curved boulevard on the west edge, six districts
- * (com-high core, office north, res-high south, com-low along the avenue, res-low suburbs, industry
+ * (trading houses at the core and north, lodgings south, shops along the avenue, cottages outside, workshops
  * north-west), 60 game days of growth via buildings.api.fastForward, a few active construction sites.
  * Run with ?showcase=buildings&seed=7. Presets: buildings_hero, buildings_detail, buildings_night.
  */
@@ -12,19 +12,19 @@ const LINES = [-320, -240, -160, -80, 0, 80, 160, 240, 320];
 /** District plan by block centre. */
 export function districtFor(bx, bz) {
   const r = Math.max(Math.abs(bx), Math.abs(bz));
-  if (r <= 80) return 'com-high';
+  if (r <= 80) return 'trade';
   if (r <= 160) {
-    if (Math.abs(bx) <= 80) return bz > 0 ? 'com-low' : 'com-high';
-    return bz < 0 ? 'office' : 'res-high';
+    if (Math.abs(bx) <= 80) return bz > 0 ? 'shop' : 'trade';
+    return bz < 0 ? 'trade' : 'lodging';
   }
   if (r <= 240) {
-    if (Math.abs(bx) <= 80 && bz > 0) return 'com-low';
-    if (bz > 0) return 'res-low';
-    return bx < 0 ? 'ind' : 'res-high';
+    if (Math.abs(bx) <= 80 && bz > 0) return 'shop';
+    if (bz > 0) return 'cottage';
+    return bx < 0 ? 'craft' : 'lodging';
   }
-  if (bx < -160 && bz < -80) return 'ind';
-  if (bx > 160 && bz < -160) return 'office';
-  return 'res-low';
+  if (bx < -160 && bz < -80) return 'craft';
+  if (bx > 160 && bz < -160) return 'trade';
+  return 'cottage';
 }
 
 export async function showcase(ctx) {
@@ -58,7 +58,7 @@ export async function showcase(ctx) {
   if (zones && typeof zones.paintRect === 'function') {
     for (const b of blocks) zones.paintRect(b.x0 + inset(b.x0), b.z0 + inset(b.z0), b.x1 - inset(b.x1), b.z1 - inset(b.z1), b.type);
     // west boulevard: suburban ribbon
-    zones.paintRect(-500, -340, -326, 340, 'res-low');
+    zones.paintRect(-500, -340, -326, 340, 'cottage');
     lots = zones.lotsFor();
   } else {
     lots = buildings.autoZone({ typeFor: (seg, x, z) => districtFor(x, z) });
@@ -71,7 +71,7 @@ export async function showcase(ctx) {
 
   // a few active construction sites of different types near the core (a mature city is always building)
   const list = world.buildings.list;
-  const wanted = ['com-high', 'res-high', 'office', 'com-low', 'res-low', 'ind'];
+  const wanted = ['trade', 'lodging', 'trade', 'shop', 'cottage', 'craft'];
   for (const type of wanted) {
     const cands = list.filter((b) => b.type === type && b.state === 'built' && Math.hypot(b.x, b.z) < 260);
     if (!cands.length) continue;

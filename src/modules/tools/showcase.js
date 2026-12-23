@@ -63,12 +63,12 @@ export async function showcase(ctx) {
   // ---------------- 3. zoning (two blocks deliberately left empty for the tool ghosts)
   const EMPTY = new Set(['-160,80', '-160,-80', '40,-160']);
   const plan = [
-    ['com-high', [[60, -80], [60, 0]]],
-    ['office', [[60, 80], [160, 0]]],
-    ['res-high', [[-60, 0], [-60, -80]]],
-    ['com-low', [[-60, 80], [160, 80]]],
-    ['res-low', [[-160, 0], [-160, 160], [160, 160], [60, 160], [-60, 160]]],
-    ['ind', [[60, -160], [60, 160]]],
+    ['trade', [[60, -80], [60, 0]]],
+    ['trade', [[60, 80], [160, 0]]],
+    ['lodging', [[-60, 0], [-60, -80]]],
+    ['shop', [[-60, 80], [160, 80]]],
+    ['cottage', [[-160, 0], [-160, 160], [160, 160], [60, 160], [-60, 160]]],
+    ['craft', [[60, -160], [60, 160]]],
   ];
   if (zones && typeof zones.paintRect === 'function') {
     for (const [type, cells] of plan) {
@@ -103,7 +103,7 @@ export async function showcase(ctx) {
     },
     zone() {
       const c = P(O, 160, -160);
-      debugPreview('zone', { rect: { x0: c.x - 34, z0: c.z - 34, x1: c.x + 34, z1: c.z + 34 }, type: 'res-high' });
+      debugPreview('zone', { rect: { x0: c.x - 34, z0: c.z - 34, x1: c.x + 34, z1: c.z + 34 }, type: 'lodging' });
     },
     service() {
       const c = P(O, 252, -104);

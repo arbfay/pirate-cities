@@ -35,7 +35,7 @@ const STEPS = [
   {
     id: 'zone', icon: 'zone', color: '#8ce99a',
     title: 'Zone homes beside it',
-    text: () => ['Open ', h('b', 'Zoning'), ', take ', h('b', 'Low Density Residential'), ', and drag over the ground next to your road.'],
+    text: () => ['Open ', h('b', 'Zoning'), ', take ', h('b', 'Cottages'), ', and drag over the ground next to your road.'],
     armedText: () => ['Now drag over the grass ', h('b', 'within about 30 m of the road'), ' — plots only appear where a street reaches them.'],
     armed: (w) => w.tool.active === 'zone',
     target: (hud) => hud.toolbar.catBtns.get('zoning'),
@@ -53,7 +53,7 @@ const STEPS = [
   {
     id: 'grow', icon: 'house', color: '#ffa8c5',
     title: 'Watch them move in',
-    text: () => ['Scaffolding goes up on each plot, then residents arrive. The ', h('b', 'demand bars'), ' bottom-left tell you what to zone next.'],
+    text: () => ['Scaffolding goes up on each plot, then residents arrive. They will want work and shops next: the ', h('b', 'demand bars'), ' bottom-left show how much, and every zone has a use that serves the town and one that earns more.'],
     target: (hud) => hud.toolbar.demand,
     done: (w) => w.buildings.list.length > 0,
     on: ['building:added'],

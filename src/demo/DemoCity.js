@@ -17,6 +17,7 @@
  *
  * Everything is deterministic for a given `?seed`.
  */
+import { ZONE_IDS, isHome } from '../shared/zoneCatalog.js';
 import { DEG2RAD, clamp, lerp } from '../shared/math.js';
 import { Gfx } from './gfx.js';
 import { buildDistrictGround } from './DistrictGround.js';
@@ -114,6 +115,9 @@ export async function buildDemoCity(ctx) {
     { t: 'church', u: GRID_U0 - 300, v: COAST_V + ROWS[4] + 30 },
     { t: 'well', u: GRID_U0 - 170, v: COAST_V + ROWS[4] + 158 },
     { t: 'well', u: GRID_U1 + 190, v: COAST_V + ROWS[3] - 120 },
+    // sailors want a pub near the boats, and the watch wants to be near the pub
+    { t: 'pub', u: -250, v: COAST_V + ROWS[1] }, { t: 'pub', u: 130, v: COAST_V + ROWS[1] }, { t: 'pub', u: 420, v: COAST_V + ROWS[2] }, { t: 'pub', u: -60, v: COAST_V + ROWS[5] },
+    { t: 'well', u: -210, v: COAST_V + ROWS[3] }, { t: 'watch', u: 250, v: COAST_V + ROWS[1] }, { t: 'church', u: -330, v: COAST_V + ROWS[2] },
   ];
   const PARKS = new Map([['8,2', 'market'], ['2,3', 'grove'], ['9,5', 'garden']]);
   const SITE_BLOCK = '2,2';   // zoned last -> visible construction
@@ -131,7 +135,7 @@ export async function buildDemoCity(ctx) {
     if (t === undefined) {
       const u = (COLS[i] + COLS[i + 1]) / 2, v = COAST_V + (ROWS[j] + ROWS[j + 1]) / 2;
       t = zoneFor(u, v - CORE_V, world.rng.fork(0x51de + i * 977 + j * 31));
-      if (CIVIC.has(key) && t.startsWith('res')) t = j < 4 ? 'com-high' : 'com-low';   // shops gather round a public building
+      if (CIVIC.has(key) && j < 4 && isHome(t)) t = (i + j) % 2 ? 'trade' : 'shop';   // trade gathers round a public building
       blockTypes.set(key, t);
     }
     return t;
@@ -326,7 +330,7 @@ export async function buildDemoCity(ctx) {
     build([{ u: GRID_U1, v: eCV + 40 }, { u: eCU - 96, v: eCV + 86 }], 'local', bez);
     build([{ u: GRID_U1, v: eCV - 152 }, { u: eCU - 74, v: eCV - 178 }], 'local', bez);
 
-    // --- industrial estate + freight link to the country lane
+    // --- workshops + freight link to the country lane
     build([{ u: IND_U0 - 190, v: IND_V1 + 40 }, { u: IND_U0 - 30, v: IND_V1 + 6 }, { u: IND_U1, v: IND_V1 - 10 }], 'avenue', bez);
     for (let u = IND_U0 - 30; u <= IND_U1; u += 112) build([{ u, v: IND_V1 + 6 }, { u: u + 14, v: IND_V0 }], 'local', bez);
     for (let v = IND_V0 + 96; v < IND_V1 - 30; v += 96) build([{ u: IND_U0 - 30, v }, { u: IND_U1, v }], 'local');
@@ -391,16 +395,16 @@ export async function buildDemoCity(ctx) {
     }
     for (const q of landmarks.reserved) { const du = u - q.u, dv2 = v - q.v; if (du * du + dv2 * dv2 < q.r * q.r) return null; }
     if (v < HW_V + 44) return null;                                  // country verges stay green
-    if (u > IND_U0 - 150 && u < IND_U1 + 90 && v > IND_V0 - 70 && v < IND_V1 + 70) return 'ind';
-    if (v > COAST_V) return Math.abs(u) < 200 ? 'com-low' : 'res-high';   // waterfront apartments
+    if (u > IND_U0 - 150 && u < IND_U1 + 90 && v > IND_V0 - 70 && v < IND_V1 + 70) return u < (IND_U0 + IND_U1) / 2 ? 'craft' : 'curing';
+    if (v > COAST_V) return Math.abs(u) < 200 ? 'shop' : 'lodging';
     // Outskirts: terraces close to the grid softening into detached houses further out. The patch
     // size matters more than the mix — zoning discards a whole frontage column whose kerb cell has a
     // different type from the cells behind it, so a fine-grained mix costs lots (and therefore
     // population) on any seed whose streets do not line up with the patch grid.
     const edge = Math.max(0, Math.max(Math.abs(u) - GRID_U1, (COAST_V + GRID_V0) - v));
     const r = world.rng.fork(0x9a17 + Math.round(u / 224) * 613 + Math.round(v / 224) * 17);
-    if (r.chance(0.10)) return 'com-low';
-    return r.chance(edge < 200 ? 0.74 : edge < 380 ? 0.5 : 0.3) ? 'res-high' : 'res-low';
+    if (r.chance(0.06)) return 'shop';
+    return r.chance(edge < 200 ? 0.2 : edge < 380 ? 0.1 : 0.03) ? 'lodging' : 'cottage';
   };
 
   let siteCells = null;
@@ -423,6 +427,14 @@ export async function buildDemoCity(ctx) {
       if (t) push(t, { cx: c.cx, cz: c.cz });
     }
     for (const [type, cells] of buckets) zones.paint(cells, type);
+    // every plot that lies by the water goes to the boats: warehouses off the middle of town, fishermen beyond
+    const quays = { wharf: [], fishing: [] };
+    for (const lot of world.zones.lots) {
+      if (!lot.cells.every((c) => zones.allows(world.cellCenter(c.cx, c.cz), 'wharf'))) continue;
+      const u = Math.abs(toLocal(lot.x, lot.z).u);
+      quays[u < 420 ? 'wharf' : 'fishing'].push(...lot.cells.map((c) => ({ cx: c.cx, cz: c.cz })));
+    }
+    for (const type in quays) if (quays[type].length) zones.paint(quays[type], type);
     await frames(ctx, 2);
   };
   try {
@@ -495,7 +507,7 @@ export async function buildDemoCity(ctx) {
   const buildings = world.buildings && world.buildings.api;
   try {
     if (lots && buildings && typeof buildings.fastForward === 'function') {
-      buildings.fastForward(60 * 60 * 24 * 400); await frames(ctx, 1);
+      buildings.fastForward(60 * 60 * 24 * 60); await frames(ctx, 1);
     }
   } catch (err) {
     console.error('[demo] buildings failed', err);
@@ -519,7 +531,7 @@ export async function buildDemoCity(ctx) {
   try {
     const sim = ctx.modules.simulation && ctx.modules.simulation.api;
     if (sim && typeof sim.fastForward === 'function') {
-      for (const t of ['residential', 'commercial', 'industrial', 'office']) sim.setTax?.(t, 0.085);
+      for (const z of ZONE_IDS) sim.setTax?.(z, 0.085);
       // The fast-forward ages the city by roughly a year, which walks the calendar into late
       // November — where the sun never climbs past 20 deg and 17:00 is already night. LOOK_TARGET's
       // measured sun band (22-34 deg elevation at hour 15.6-16.6) assumes the start date, so put the
@@ -531,17 +543,17 @@ export async function buildDemoCity(ctx) {
       const hour = t0date.hour;
       // Residential CAPACITY is what the population converges to, and it depends on how much of the
       // grid the terrain let us zone — which varies by seed. Top the levels up between passes so
-      // every seed lands inside the 15-30k spec instead of only the friendly ones.
+      // every seed becomes a town of a few thousand instead of only the friendly ones.
       const capacity = () => {
         let cap = 0;
-        for (const b of world.buildings.list) if (b.type === 'res-low' || b.type === 'res-high') cap += b.residents || 0;
+        for (const b of world.buildings.list) if (isHome(b.type)) cap += b.residents || 0;
         return cap;
       };
       const topUp = (want) => {
         let cap = capacity();
         if (cap >= want) return cap;
         const list = world.buildings.list
-          .filter((b) => (b.type === 'res-low' || b.type === 'res-high') && b.level < 5)
+          .filter((b) => isHome(b.type) && b.level < 5)
           .sort((a, x) => (x.residents || 0) - (a.residents || 0) || a.id - x.id);
         for (const b of list) {
           if (cap >= want) break;
@@ -553,36 +565,32 @@ export async function buildDemoCity(ctx) {
       };
       // Capacity first, then let the whole fast-forward fill it: occupancy converges slowly, so a
       // late top-up buys height but no citizens.
-      // Capacity is what the population converges to; on a site that yielded few lots every
-      // residential building is already at level 5 and there is nothing left to raise. (Converting
-      // the office and high-street blocks to housing was tried and is worse: it removes the jobs,
-      // and the occupancy model then empties the flats faster than the extra capacity fills them.)
       const cap0 = capacity();
-      const cap1 = topUp(24000);
+      const cap1 = topUp(5200);
       phase.cap = `${Math.round(cap0)}->${Math.round(cap1)}`;
       for (let pass = 0; pass < 2; pass++) {
         sim.fastForward(60 * 60 * 24 * 7 * 17);       // seventeen game weeks
         await frames(ctx, 1);
-        buildings?.fastForward?.(60 * 60 * 24 * 340); // demand moved on — let lots catch up / level up
+        buildings?.fastForward?.(60 * 60 * 24 * 30);  // demand moved on — let lots catch up / level up
         await frames(ctx, 1);
       }
       // Still short? That is a seed whose site yielded far fewer lots (a broken shoreline halves the
       // count). Occupancy, not capacity, is the brake there: cut taxes so happiness and the move-in
       // rate recover, add height, and give it more weeks.
-      if (world.economy.population < 15300) {
-        for (const t of ['residential', 'commercial', 'industrial', 'office']) sim.setTax?.(t, 0.055);
+      if (world.economy.population < 3600) {
+        for (const z of ZONE_IDS) sim.setTax?.(z, 0.055);
       }
-      for (let extra = 0; extra < 2 && world.economy.population < 15300; extra++) {
-        topUp(24000 + extra * 6000);
+      for (let extra = 0; extra < 2 && world.economy.population < 3600; extra++) {
+        topUp(5200 + extra * 1300);
         sim.fastForward(60 * 60 * 24 * 7 * 12);
         await frames(ctx, 1);
-        buildings?.fastForward?.(60 * 60 * 24 * 120);
+        buildings?.fastForward?.(60 * 60 * 24 * 30);
         await frames(ctx, 1);
       }
       Object.assign(world.time, t0date);
       events.emit('time:set', hour);
       // the block held back: zoned last so its lots are still scaffolding
-      if (siteCells && zones) { zones.paint(siteCells, 'res-high'); await frames(ctx, 1); }
+      if (siteCells && zones) { zones.paint(siteCells, 'lodging'); await frames(ctx, 1); }
       buildings?.fastForward?.(60 * 60 * 30);
       await frames(ctx, 1);
     }
@@ -594,7 +602,7 @@ export async function buildDemoCity(ctx) {
   // ------------------------------------------------------------------ 7. traffic + props
   try {
     world.props.api?.refresh?.();
-    // "A 16,000-citizen city ran under ten vehicles at noon": run the roads full.
+    // a town whose streets stand empty at noon looks abandoned: run the roads full.
     world.traffic.api?.setDensity?.(2);
     world.traffic.api?.spawnBurst?.(420);
   } catch (err) {
@@ -609,7 +617,7 @@ export async function buildDemoCity(ctx) {
 
   // ------------------------------------------------------------------ 8. camera presets
   // Frame the district presets on what actually got built rather than on where it was planned:
-  // the terrain decides which suburb crescent or industrial row survived.
+  // the terrain decides which suburb crescent or row of workshops survived.
   const cluster = (types, bin = 130, pref = null) => {
     const bins = new Map();
     for (const b of world.buildings.list) {
@@ -628,8 +636,8 @@ export async function buildDemoCity(ctx) {
     }
     return best;
   };
-  const subSpot = cluster(['res-low'], 150, { u: GRID_U0 - 170, v: COAST_V + ROWS[4] }) || { u: GRID_U0 - 170, v: COAST_V + ROWS[4] };
-  const indSpot = cluster(['ind'], 150) || { u: (IND_U0 + IND_U1) / 2, v: (IND_V0 + IND_V1) / 2 };
+  const subSpot = cluster(['cottage'], 150, { u: GRID_U0 - 170, v: COAST_V + ROWS[4] }) || { u: GRID_U0 - 170, v: COAST_V + ROWS[4] };
+  const indSpot = cluster(['craft', 'curing'], 150) || { u: (IND_U0 + IND_U1) / 2, v: (IND_V0 + IND_V1) / 2 };
   // A hilltop neighbourhood seen across its back gardens is half empty grass; put the camera on the
   // crescent itself, looking along the kerb line towards town, so the street fills the frame.
   let subView = null;
@@ -661,11 +669,12 @@ export async function buildDemoCity(ctx) {
 /** Land use as a function of position relative to the downtown core (u across, dv inland/seaward). */
 function zoneFor(u, dv, rng) {
   const r = Math.hypot(u * 0.80, dv * 1.06);
-  if (r < 150) return rng.chance(0.44) ? 'office' : 'com-high';                                   // tower core
-  if (r < 285) return rng.chance(0.24) ? 'office' : (rng.chance(0.42) ? 'com-high' : 'res-high'); // downtown fringe
-  if (r < 430) return rng.chance(0.88) ? 'res-high' : 'com-low';                                  // mid-rise ring
-  if (r < 560) return rng.chance(0.84) ? 'res-high' : (rng.chance(0.6) ? 'res-low' : 'com-low');
-  return rng.chance(0.62) ? 'res-high' : (rng.chance(0.72) ? 'res-low' : 'com-low');              // outer terraces
+  const pick = (...mix) => { let x = rng(); for (const [use, share] of mix) if ((x -= share) < 0) return use; return mix[0][0]; };
+  if (r < 150) return pick(['trade', 0.7], ['shop', 0.3]);                                            // merchants round the square
+  if (r < 285) return pick(['trade', 0.4], ['lodging', 0.35], ['shop', 0.25]);
+  if (r < 430) return pick(['cottage', 0.55], ['lodging', 0.3], ['shop', 0.15]);
+  if (r < 560) return pick(['cottage', 0.65], ['craft', 0.2], ['lodging', 0.15]);
+  return pick(['cottage', 0.85], ['shop', 0.08], ['lodging', 0.07]);                                    // the edge of town
 }
 
 

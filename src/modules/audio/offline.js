@@ -120,11 +120,11 @@ export async function renderOffline(o = {}) {
 function defaultLots() {
   const lots = [];
   const put = (x, z, type, state) => lots.push({ id: lots.length, x, z, w: 24, d: 24, type, state });
-  for (let i = 0; i < 4; i++) { put(-120 + i * 20, -60, 'ind'); put(-120 + i * 20, -40, 'ind'); }
-  for (let i = 0; i < 4; i++) { put(60 + i * 20, -40, 'com-high'); put(60 + i * 20, -20, 'com-low'); }
-  for (let i = 0; i < 4; i++) { put(-40 + i * 20, 70, 'res-low'); put(-40 + i * 20, 90, 'res-high'); }
-  for (let i = 0; i < 3; i++) put(110 + i * 20, 80, 'office');
-  put(-20, -110, 'res-high', 'construction'); put(0, -110, 'com-high', 'construction');
+  for (let i = 0; i < 4; i++) { put(-120 + i * 20, -60, 'craft'); put(-120 + i * 20, -40, 'craft'); }
+  for (let i = 0; i < 4; i++) { put(60 + i * 20, -40, 'trade'); put(60 + i * 20, -20, 'shop'); }
+  for (let i = 0; i < 4; i++) { put(-40 + i * 20, 70, 'cottage'); put(-40 + i * 20, 90, 'lodging'); }
+  for (let i = 0; i < 3; i++) put(110 + i * 20, 80, 'trade');
+  put(-20, -110, 'lodging', 'construction'); put(0, -110, 'trade', 'construction');
   put(40, 40, 'park');
   return lots;
 }

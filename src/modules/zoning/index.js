@@ -124,7 +124,7 @@ export async function init(ctx) {
   world.zones.lots = grid.lots;
   world.zones.api = {
     types: ZONE_TYPES.map((t) => ({
-      id: t.id, index: t.index, label: t.label, color: t.color, demand: t.demand,
+      id: t.id, index: t.index, zone: t.zone, label: t.label, color: t.color, quay: t.quay,
       width: t.width.slice(), depth: t.depth.slice(),
     })),
     cellSize: world.cellSize,
@@ -151,6 +151,8 @@ export async function init(ctx) {
     cellAt(x, z) { return publicCell(grid.cellAt(x, z)); },
     cellsInRect(x0, z0, x1, z1) { return grid.cellsInRect(x0, z0, x1, z1).map((c) => ({ cx: c.cx, cz: c.cz })); },
     zoneAt(x, z) { const c = grid.cellAt(x, z); return c && c.type ? ZONE_BY_INDEX[c.type].id : null; },
+    /** May a cell be zoned for this? The waterfront needs open water close by; everything else goes anywhere. */
+    allows(cell, zoneType) { const t = ZONE_BY_INDEX[Math.max(0, zoneIndexOf(zoneType))]; const c = t && t.quay ? grid.cellAt(cell.x, cell.z) : null; return !t || !t.quay || !!(c && grid.isQuay(c)); },
     /** Street-front plot of `cols` × `depth` cells nearest to a point, for public buildings (see ZoneGrid.plotAt). */
     plotAt(x, z, cols, depth, opts) { return grid.plotAt(x, z, cols, depth, opts); },
     lotById(id) { grid.ensure(); return grid.lotById(id); },
@@ -180,7 +182,7 @@ export async function init(ctx) {
 
   offs.push(events.on('roads:changed', () => { grid.dirty = true; }));
   offs.push(world.land.onChange(() => { grid.dirty = true; if (ground) ground.markDirty(); }));
-  offs.push(events.on('terrain:ready', () => { grid.geometryVersion++; if (ground) ground.markDirty(); }));
+  offs.push(events.on('terrain:ready', () => { world.coast.reset(); grid.geometryVersion++; if (ground) ground.markDirty(); }));
   // buildings supply the footprints the ground bakes contact occlusion against
   offs.push(events.on('building:added', () => { if (ground) ground.markDirty(); }));
   offs.push(events.on('building:removed', () => { if (ground) ground.markDirty(); }));

@@ -4,11 +4,11 @@
  * Sound is invisible, so this builds a REAL district through the other modules' public APIs —
  * roads → zoning → buildings → traffic — and then draws what the mixer is actually listening to on
  * top of it: a ground ring on every zone-ambience cluster (industry orange, commerce magenta,
- * residential green, office blue, construction yellow), a small ring under every horse or cart that owns
+ * residential green, waterfront blue, construction yellow), a small ring under every horse or cart that owns
  * a traffic voice, and expanding ripples from guns / pipes / conches / the ship's bell. Every voice you
  * see is attached to a building or a vehicle that is really there.
  *
- * Districts are laid out so the mix is legible from the air: industry east, offices north-east,
+ * Districts are laid out so the mix is legible from the air: workshops east, trading houses north-east,
  * downtown commerce in the middle, residential west and south, and a freshly zoned block that is
  * still under construction (mallets / saw / squealing block) in the south-west.
  *
@@ -84,7 +84,7 @@ export async function showcase(ctx) {
   } catch (err) { console.info('[audio showcase] roads unavailable:', err.message); }
 
   // ---------------------------------------------------------------- 3. districts (one per ambience)
-  //   industry east · offices north-east · downtown commerce centre · residential west/south
+  //   workshops east · trading houses north-east · market in the centre · homes west/south
   let zoned = 0;
   const zones = world.zones?.api;
   const buildings = world.buildings?.api;
@@ -92,13 +92,13 @@ export async function showcase(ctx) {
     const x0 = cx + bx * STEP + 9, z0 = cz + bz * STEP + 9;
     zones.paintRect(x0, z0, x0 + STEP - 18, z0 + STEP - 18, type);
   };
-  // A real skyline gradient: low suburbs → mid-rise ring → downtown core, industry and offices east.
+  // A real skyline gradient: cottages → lodgings → trading houses, workshops east.
   const districtOf = (bx, bz) => {
     const r = Math.max(Math.abs(bx + 0.5), Math.abs(bz + 0.5));
-    if (bx >= 2) return bz >= 0 ? 'ind' : 'office';
-    if (r <= 1.2) return rng() < 0.6 ? 'com-high' : 'office';
-    if (r <= 2.3) return rng() < 0.45 ? 'res-high' : 'com-low';
-    return 'res-low';
+    if (bx >= 2) return bz >= 0 ? 'craft' : 'trade';
+    if (r <= 1.2) return rng() < 0.6 ? 'trade' : 'trade';
+    if (r <= 2.3) return rng() < 0.45 ? 'lodging' : 'shop';
+    return 'cottage';
   };
   try {
     if (builtRoads && zones && typeof zones.paintRect === 'function') {
@@ -119,7 +119,7 @@ export async function showcase(ctx) {
     if (zoned && buildings?.fastForward) {
       for (let k = 0; k < 2; k++) { buildings.fastForward(60 * 60 * 24 * 260); await wait(18); }
       // a district zoned last: its lots are still scaffolding → construction ambience you can see
-      for (let bz = 1; bz <= 3; bz++) paint(-3, bz, bz === 3 ? 'ind' : 'res-high');
+      for (let bz = 1; bz <= 3; bz++) paint(-3, bz, bz === 3 ? 'craft' : 'lodging');
       await wait(12);
       buildings.fastForward(60 * 60 * 30);           // half a day: sites started, nothing finished
       await wait(40);
@@ -172,7 +172,7 @@ export async function showcase(ctx) {
   presets.audio_detail = streetView(world, centre, 52, 17 * DEG2RAD, 'avenue') || { target: at(0, -STEP), distance: 52, yaw: 8 * DEG2RAD, pitch: 17 * DEG2RAD };
   presets.audio_night = streetView(world, at(0, -STEP * 1.5), 82, 25 * DEG2RAD, 'avenue') || presets.audio_detail;
   presets.audio_street = streetView(world, at(-STEP * 1.5, STEP), 40, 12 * DEG2RAD, 'local') || presets.audio_detail;
-  presets.audio_industrial = streetView(world, at(STEP * 2.6, STEP * 1.6), 92, 24 * DEG2RAD, 'local', 'ind') || presets.audio_detail;
+  presets.audio_industrial = streetView(world, at(STEP * 2.6, STEP * 1.6), 92, 24 * DEG2RAD, 'local', 'craft') || presets.audio_detail;
   presets.audio_construction = streetView(world, at(-STEP * 2.6, STEP * 1.6), 78, 24 * DEG2RAD, 'local', 'construction') || presets.audio_detail;
   presets.audio_aerial = { target: at(0, 0), distance: 1250, yaw: 24 * DEG2RAD, pitch: 58 * DEG2RAD };
   presets.audio_shore = shorePreset(world, cx, cz);
@@ -283,11 +283,11 @@ function simulatedLots(world, cx, cz) {
   const rng = world.rng.fork(0xa0d10);
   const lots = [];
   const district = (x, z) => {
-    if (x >= STEP * 2) return z >= 0 ? 'ind' : 'office';
-    if (x <= -STEP * 3) return 'res-low';
-    if (Math.abs(x) < STEP && Math.abs(z) < STEP) return 'com-high';
-    if (z <= -STEP * 3) return 'com-low';
-    return 'res-high';
+    if (x >= STEP * 2) return z >= 0 ? 'craft' : 'trade';
+    if (x <= -STEP * 3) return 'cottage';
+    if (Math.abs(x) < STEP && Math.abs(z) < STEP) return 'trade';
+    if (z <= -STEP * 3) return 'shop';
+    return 'lodging';
   };
   let id = 0;
   for (let bx = -4; bx <= 3; bx++) {

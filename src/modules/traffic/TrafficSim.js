@@ -16,9 +16,10 @@
  */
 import { polyAt } from './LaneNetwork.js';
 import { VEHICLE_SPECS, VEHICLE_IDS } from './VehicleModels.js';
+import { isHome, zoneOf } from '../../shared/zoneCatalog.js';
 
 
-/** Trip purposes by time of day: [from, to, weight]; 'home' = residential, 'work' = any job, 'shop' = commercial. */
+/** Trip purposes by time of day: [from, to, weight]; 'home' = homes, 'work' = any job, 'shop' = the market. */
 const TRIP_MIX = [
   { until: 5.5, mix: [['shop', 'home', 0.45], ['work', 'home', 0.35], ['home', 'shop', 0.20]] },
   { until: 10.5, mix: [['home', 'work', 0.70], ['home', 'shop', 0.18], ['work', 'work', 0.12]] },
@@ -181,12 +182,12 @@ export class TrafficSim {
       const lanes = lot && net.segLanes ? net.segLanes.get(lot.roadSegmentId) : null;
       if (!lanes || !lanes.length) continue;
       const e = { b, lot, lanes };
-      const isRes = typeof b.type === 'string' && b.type.startsWith('res');
+      const isRes = isHome(b.type);
       if (isRes) { if (b.residents > 0) T.home.push([e, b.residents]); }
       else {
         if (b.jobs > 0) {
           T.work.push([e, b.jobs]);
-          if (b.type === 'com-low' || b.type === 'com-high') T.shop.push([e, b.jobs]);
+          if (zoneOf(b.type) === 'market') T.shop.push([e, b.jobs]);
         }
         // mixed-use towers house people above the shops
         if (b.residents > 0) T.home.push([e, b.residents]);

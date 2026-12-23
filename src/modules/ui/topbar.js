@@ -1,3 +1,4 @@
+import { ZONE_IDS } from '../../shared/zoneCatalog.js';
 import { h, svg, setText, setClass, fmtInt, fmtMoney, fmtPct, fmtDate, fmtClock, fmtSigned, clamp01 } from './dom.js';
 import { icon, ICONS } from './icons.js';
 import { periodOf } from './tooltip.js';
@@ -132,7 +133,7 @@ export function createTopBar(hud) {
           { k: 'Theft', v: fmtMoney(-eco.port.theft), cls: 'upkeep' },
           { k: 'Hidden gold', v: `${fmtMoney(Math.min(Math.max(0, eco.money), eco.port.storage))} / ${fmtMoney(eco.port.storage)}` },
         ] : []),
-        { k: 'Tax rate', v: `${['residential', 'commercial', 'industrial', 'office'].map((k) => Math.round((tax[k] || 0) * 1000) / 10).join(' · ')} %` },
+        { k: 'Tax rate', v: `${ZONE_IDS.map((k) => Math.round((tax[k] || 0) * 1000) / 10).join(' · ')} %` },
       ],
     };
   });

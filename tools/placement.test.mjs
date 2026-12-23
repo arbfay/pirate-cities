@@ -13,7 +13,7 @@ import { rectPoly, sharedArea, holds, inRect } from '../src/shared/plots.js';
 
 test('plots on a bend fill the land beside it and never overlap', () => {
   const q = 0.5523;
-  for (const r of [45, 70, 110]) for (const type of ['res-low', 'com-high']) {
+  for (const r of [45, 70, 110]) for (const type of ['cottage', 'trade']) {
     const t = town();
     t.roads.build([{ x: r, z: 0 }, { x: r, z: r * q }, { x: r * q, z: r }, { x: 0, z: r }], 'local', CURVE);
     t.roads.build([{ x: 0, z: r }, { x: -r * q, z: r }, { x: -r, z: r * q }, { x: -r, z: 0 }], 'local', CURVE);

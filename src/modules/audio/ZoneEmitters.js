@@ -5,7 +5,7 @@
  *   ind          a smithy at work, a pit saw between heats
  *   com          market talk by day; after dark the taverns strike up a tune
  *   res          neighbours, hens, dogs, and a cockerel at first light
- *   office       guild halls: low voices under snapping flags
+ *   quay         the waterfront: low voices under snapping sails and flags
  *   construction mallets and mauls in bursts, sawing, a block squealing (buildings in state 'construction')
  *   park         a well: trickling water, the windlass complaining; wells also raise bird activity
  * Sources: world.zones.lots (type) + world.buildings.list (type, state). A simulated lot list can be
@@ -13,23 +13,20 @@
  */
 import { loopSource } from './buffers.js';
 import { clamp, clamp01, smoothstep } from '../../shared/math.js';
+import { zoneOf } from '../../shared/zoneCatalog.js';
 import { setT, setV, expRamp, cancelAt, setVal, setCurve } from './params.js';
 
-export const ZONE_CATEGORIES = ['ind', 'com', 'res', 'office', 'construction', 'park'];
-const POOL = { ind: 2, com: 2, res: 2, office: 1, construction: 2, park: 1 };
+export const ZONE_CATEGORIES = ['ind', 'com', 'res', 'quay', 'construction', 'park'];
+const POOL = { ind: 2, com: 2, res: 2, quay: 2, construction: 2, park: 1 };
 const CELL = 48;
+
+const VOICE = { com: 'com', park: 'park' };
 
 export function categorize(rec) {
   if (!rec) return null;
   if (rec.state === 'construction') return 'construction';
-  const t = String(rec.type || rec.zone || rec.zoneType || '').toLowerCase();
-  if (!t) return null;
-  if (t.startsWith('ind')) return 'ind';
-  if (t.startsWith('com') || /shop|retail|market|mall/.test(t)) return 'com';
-  if (t.startsWith('res') || /house|apartment|home/.test(t)) return 'res';
-  if (t.startsWith('office') || /tower|business/.test(t)) return 'office';
-  if (/park|garden|plaza|playground/.test(t)) return 'park';
-  return null;
+  if (VOICE[rec.type]) return VOICE[rec.type];                  // places that are not zoned bring their own
+  return { homes: 'res', market: 'com', workshops: 'ind', waterfront: 'quay' }[zoneOf(rec.type)] || null;
 }
 
 // Water trickles at wells. The harbour crowd gathers around places of trade.
@@ -143,7 +140,7 @@ export class ZoneEmitters {
       v.src.connect(v.bp); v.bp.connect(v.g); v.g.connect(fade);
       v.yard = ctx.createGain(); setVal(v.yard.gain, 0.5); v.yard.connect(fade);       // hens and dogs keep their own level
       v.nextHen = 0; v.nextCrow = 0;
-    } else if (cat === 'office') {
+    } else if (cat === 'quay') {
       v.src = loopSource(ctx, B.cloth, rng, 0.9 + rng() * 0.25);
       v.g = ctx.createGain(); setVal(v.g.gain, 0.4);
       v.src.connect(v.g); v.g.connect(fade);
@@ -184,7 +181,7 @@ export class ZoneEmitters {
       case 'ind': return 0.3 + 0.7 * smoothstep(5.5, 7.5, h) * (1 - smoothstep(19, 22, h));
       case 'com': return 0.08 + 0.92 * smoothstep(8, 10.5, h) * (1 - smoothstep(22.5, 24, h));
       case 'construction': return smoothstep(6.5, 7.5, h) * (1 - smoothstep(17.5, 18.5, h)) * (1 - 0.8 * s.rain) * (1 - s.snowfall);
-      case 'office': return 0.35 + 0.65 * smoothstep(6, 8, h) * (1 - smoothstep(19, 21, h));
+      case 'quay': return 0.35 + 0.65 * smoothstep(6, 8, h) * (1 - smoothstep(19, 21, h));
       case 'res': return 0.5 + 0.5 * (1 - s.night);
       case 'park': return 1;
       default: return 1;
@@ -244,7 +241,7 @@ export class ZoneEmitters {
   }
 
   _drive(v, c, s, t, l) {
-    const y = (this.hooks.groundHeight ? this.hooks.groundHeight(c.x, c.z) : 0) + (v.cat === 'office' ? 11 : 3);
+    const y = (this.hooks.groundHeight ? this.hooks.groundHeight(c.x, c.z) : 0) + (v.cat === 'quay' ? 11 : 3);
     v.x = c.x; v.y = y; v.z = c.z;
     this._setPos(v.panner, c.x, y, c.z, t, 0.2);
     const dist = Math.max(1, Math.hypot(c.x - l.x, y - l.y, c.z - l.z));
@@ -274,7 +271,7 @@ export class ZoneEmitters {
         this._dogs(v, c, s, t, density);
         this._poultry(v, s, t, density);
         break;
-      case 'office':
+      case 'quay':
         setT(v.g.gain, 0.55 * amp * clamp01(0.15 + s.wind * (0.4 + s.gust)), t, 0.5);
         setT(v.g2.gain, 0.30 * amp, t, 0.5);
         break;
