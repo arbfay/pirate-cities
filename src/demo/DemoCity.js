@@ -212,6 +212,8 @@ export async function buildDemoCity(ctx) {
   };
   let gradedBlocks = 0;
   try { gradedBlocks = gradeBlocks(); } catch (err) { console.error('[demo] block grading failed', err); }
+  // the wood that stood here went into the houses: a town this size has cleared its own ground
+  if (terrain.api && terrain.api.clearVegetationPolygon) terrain.api.clearVegetationPolygon([[GRID_U0, GRID_V0], [GRID_U1, GRID_V0], [GRID_U1, 0], [GRID_U0, 0]].map(([u, v]) => L(u, COAST_V + v)), 18);
   mark('grade');
 
   // ------------------------------------------------------------------ 2. street network
@@ -509,6 +511,40 @@ export async function buildDemoCity(ctx) {
   }
   mark('parks');
 
+  // ------------------------------------------------------------------ 4c. fields
+  // Outside the plots, along streets that are there already, on the best soil the site has to offer.
+  const farms = world.farms && world.farms.api;
+  let sown = 0;
+  try {
+    if (farms) {
+      const spots = [], W = 118, D = 96, taken = (x, z) => world.land.at(x, z) || (world.zones.api.lotAt && world.zones.api.lotAt(x, z));
+      for (const seg of world.roads.segments.values()) {
+        const pts = seg.points, step = Math.max(1, Math.round(pts.length / Math.max(1, Math.round(seg.length / 60))));
+        for (let i = Math.floor(step / 2); i < pts.length - 1; i += step) for (const side of [-1, 1]) {
+          const p = pts[i], q = pts[i + 1], l = Math.hypot(q.x - p.x, q.z - p.z) || 1, tx = (q.x - p.x) / l, tz = (q.z - p.z) / l, nx = -tz * side, nz = tx * side, off = seg.width / 2 + 4;
+          const at = (a, b) => ({ x: p.x + tx * a + nx * (off + b), z: p.z + tz * a + nz * (off + b) });
+          let soil = 0, n = 0, free = true;
+          for (let a = -2; a <= 2 && free; a++) for (let b = 0; b <= 4 && free; b++) { const c = at(a * W / 4.4, 6 + b * (D - 12) / 4); free = !taken(c.x, c.z); soil += farms.soilAt(c.x, c.z); n++; }
+          if (free && soil / n > 0.24) spots.push({ a: at(-W / 2, 0), b: at(W / 2, D), c: at(0, D / 2), soil: soil / n });
+        }
+      }
+      spots.sort((p, q) => q.soil - p.soil || p.c.x - q.c.x);
+      const laid = [];
+      for (const s of spots) {
+        if (laid.length >= 8) break;
+        if (laid.some((o) => Math.hypot(o.c.x - s.c.x, o.c.z - s.c.z) < 104)) continue;
+        const plan = farms.survey(s, 'crops', { free: true });
+        if (!plan.ok || !plan.reached || plan.joins || plan.area < W * D * 0.6) continue;
+        if (farms.create(s, laid.length % 3 === 1 ? 'tobacco' : 'crops', { free: true, silent: true })) laid.push(s);
+      }
+      sown = laid.length;
+      await frames(ctx, 1);
+    }
+  } catch (err) {
+    console.error('[demo] fields failed', err);
+  }
+  mark('fields');
+
   // ------------------------------------------------------------------ 5. grow the city
   const buildings = world.buildings && world.buildings.api;
   try {
@@ -593,6 +629,8 @@ export async function buildDemoCity(ctx) {
         buildings?.fastForward?.(60 * 60 * 24 * 30);
         await frames(ctx, 1);
       }
+      // a year of tobacco has worn its fields right out; somebody has been resting them
+      for (const f of (farms && farms.list) || []) f.worn = Math.min(f.worn, 0.3);
       Object.assign(world.time, t0date);
       events.emit('time:set', hour);
       // the block held back: zoned last so its lots are still scaffolding

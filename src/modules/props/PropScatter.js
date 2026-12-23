@@ -55,6 +55,7 @@ export class PropScatter {
     this.counts = {};
     this.extras = [];                // set dressing placed by other modules, re-added after every scatter
     this.sets = new Map();           // owner → items: parks, yards and what the player put down (see placeSet)
+    this.far = 0;                    // metres from which the prop being added is still drawn, if more than its kind's own
     this.owner = null;               // whose props `add` is adding, so a set can be taken away again
     this.paved = new Set();          // 0.9 m grid cells covered by boards this module laid
     this.buildings = [];             // { x, z, hw, hd, c, s } footprint rects for collision tests
@@ -66,6 +67,7 @@ export class PropScatter {
     if (!kind) return;
     if (item.s === undefined) item.s = 1;
     if (this.owner != null) item.own = this.owner;
+    if (this.far) item.far = this.far;
     kind.items.push(item);
     this.counts[kindId] = (this.counts[kindId] || 0) + 1;
   }
@@ -77,15 +79,19 @@ export class PropScatter {
 
   /**
    * Put down (or replace) everything one owner has standing about, without scattering the town again.
-   * Items are { kind, x, z, yaw, s? }; lanterns and torches come with their light.
+   * Items are { kind, x, z, yaw, s?, far? }; lanterns and torches come with their light.
    */
   placeSet(id, items) {
     this.dropSet(id);
     this.sets.set(id, items);
-    this.owner = id;
-    for (const it of items) this.standing(it);
+    this.standAll(id, items);
     this.contacts(id);
+  }
+  standAll(id, items) {
+    this.owner = id;
+    for (const it of items) { this.far = it.far || 0; this.standing(it); }
     this.owner = null;
+    this.far = 0;
   }
   removeSet(id) { this.dropSet(id); return this.sets.delete(id); }
   dropSet(id) {
@@ -283,8 +289,7 @@ export class PropScatter {
     this.lots();
     this.foreshore();
     for (const { kind, item } of this.extras) this.add(kind, { ...item });
-    for (const [id, items] of this.sets) { this.owner = id; for (const it of items) this.standing(it); }
-    this.owner = null;
+    for (const [id, items] of this.sets) this.standAll(id, items);
     this.ground.run(density);
     this.contacts();
     return this.counts;

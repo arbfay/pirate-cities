@@ -13,6 +13,7 @@ import { AssetLoader } from './core/AssetLoader.js';
 import { installDebugAPI } from './core/DebugAPI.js';
 import { MODULES } from './modules/registry.js';
 import { makeRng } from './shared/random.js';
+import { pitchCamp, drawBack } from './shared/camp.js';
 
 const loadingBar = document.getElementById('loading-bar');
 const loadingStatus = document.getElementById('loading-status');
@@ -147,14 +148,14 @@ async function boot() {
     }
   }
 
-  // An empty world has no city to look at. Map origin is wherever the heightmap put it — often a
-  // slope or open water — so search for the flattest dry patch and open the camera over that.
+  // A new town opens where the player chose to land, or at the first place the map has to offer.
   if (!config.demo && !config.showcase) {
-    const spot = findBuildableStart(world);
+    const spot = world.landing = landingFor(ctx);
     if (spot) {
-      debug.presets.newcity = { target: { x: spot.x, z: spot.z }, distance: 380, yaw: 0.6, pitch: 0.62 };
+      debug.presets.newcity = { target: { x: spot.x, z: spot.z }, distance: 250, yaw: 0.6, pitch: 0.56 };
       config.cam = 'newcity';
-      if (config.debug) console.log('[main] new-city start', spot);
+      pitchCamp(world, spot);
+      if (config.debug) console.log('[main] landing', spot);
     }
   }
   if (config.demo && !config.params.has('cam') && !config.headless && debug.presets.harbour) config.cam = 'harbour';
@@ -171,49 +172,25 @@ async function boot() {
     }
   }
   engine.renderEnabled = true;
+  // a new town opens on the settlers' camp, then draws back to where a street can be laid
+  const near = world.landing && !config.headless && config.cam === 'newcity' ? { ...debug.presets.newcity, distance: 62, pitch: 0.36 } : null;
+  if (near) debug.setCamera(near, true);
   await debug.waitStable(2);
   setLoading(1, 'Ready');
   document.getElementById('loading')?.classList.add('hidden');
   debug.ready = true;
   events.emit('game:ready');
+  if (near) drawBack(cameraController, near, debug.presets.newcity);
   if (config.debug) console.log('[main] ready', debug.stats());
 }
 
-/**
- * Pick where a brand-new city opens: score a coarse grid on how much of the surrounding 200 m is dry
- * and gently sloped, and take the best. Deterministic — same seed, same starting view.
- */
-function findBuildableStart(world) {
-  const t = world.terrain;
-  if (!t || !t.ready || typeof t.getHeight !== 'function') return null;
-  const R = world.half * 0.62;      // stay away from the map edge
-  const STEP = 120;                 // candidate spacing
-  const PROBE = 40;                 // sample spacing inside a candidate
-  let best = null;
-  for (let cz = -R; cz <= R; cz += STEP) {
-    for (let cx = -R; cx <= R; cx += STEP) {
-      let dry = 0, total = 0, maxDrop = 0;
-      const h0 = t.getHeight(cx, cz);
-      if (t.isWater && t.isWater(cx, cz)) continue;
-      for (let dz = -200; dz <= 200; dz += PROBE) {
-        for (let dx = -200; dx <= 200; dx += PROBE) {
-          const x = cx + dx, z = cz + dz;
-          total++;
-          if (t.isWater && t.isWater(x, z)) continue;
-          dry++;
-          maxDrop = Math.max(maxDrop, Math.abs(t.getHeight(x, z) - h0));
-        }
-      }
-      if (!total) continue;
-      const dryness = dry / total;
-      if (dryness < 0.85) continue;                    // a buildable start is not a lakeside sliver
-      const flatness = 1 / (1 + maxDrop / 12);         // 12 m of relief across 400 m is already rolling
-      const centreBias = 1 - Math.hypot(cx, cz) / (R * 1.6);
-      const score = dryness * 0.45 + flatness * 0.45 + centreBias * 0.10;
-      if (!best || score > best.score) best = { x: cx, z: cz, score, dryness, maxDrop: +maxDrop.toFixed(1) };
-    }
-  }
-  return best;
+/** Where a new town starts: the start screen's choice, `?land=x,z`, or the best place of this seed. */
+function landingFor({ config, world, startChoice }) {
+  if (startChoice && startChoice.landing) return startChoice.landing;
+  const land = world.terrain.api && world.terrain.api.land, [x, z] = (config.get('land') || '').split(',').map(Number);
+  if (Number.isFinite(x) && Number.isFinite(z) && world.inBounds(x, z) && (!land || land.dry(x, z))) return { x, z, name: 'Landing' };
+  const best = land && land.landings()[0];
+  return best ? { x: best.x, z: best.z, name: best.name } : null;
 }
 
 boot().catch((err) => {

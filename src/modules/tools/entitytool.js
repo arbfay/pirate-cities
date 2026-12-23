@@ -10,6 +10,8 @@ import { drawFootprint, drawCage, drawSelectionRing } from './shapes.js';
 import { footprintOf } from './picking.js';
 import { roadBuildCost } from '../../shared/roadPrices.js';
 import { PARK_STYLES } from '../../shared/parkCatalog.js';
+import { FARM_USES } from '../../shared/farmCatalog.js';
+import { soilWord } from './farmtool.js';
 import { drawRegion, takeAway } from './parktool.js';
 import { arc } from './gfx.js';
 
@@ -34,6 +36,7 @@ export function describe(hit, world) {
     return { title: ROAD_LABEL[e.type] || 'Road', value: `${Math.round(e.length || 0)} m`, sub: `${(e.lanes && e.lanes.length) || 0} lanes · ${Math.round(e.width || 0)} m wide` };
   }
   if (hit.kind === 'park') return { title: e.name, value: `${Math.round(e.area).toLocaleString('en-US')} m²`, sub: PARK_STYLES[e.style].name };
+  if (hit.kind === 'farm') return { title: e.name, value: `${Math.round(e.area).toLocaleString('en-US')} m²`, sub: `${FARM_USES[e.use].name} · ${soilWord(e.soil).toLowerCase()}${e.reached ? '' : ' · no street reaches it'}` };
   if (hit.kind === 'decor') return { title: e.name, value: 'Take away', sub: 'Decoration' };
   if (hit.kind === 'parkitem') return { title: hit.thing.park.name, value: 'Take away', sub: 'Click the ground instead to remove the whole park' };
   if (hit.kind === 'lot') {
@@ -91,9 +94,9 @@ function drawRoad(env, seg, color, opts = {}) {
   }
 }
 
-/** Parks and the things in them have no box: a wash over the park, a ring round the thing. */
+/** Parks, fields and the things in them have no box: a wash over the ground, a ring round the thing. */
 function drawOpen(env, hit, color, opts = {}) {
-  if (hit.kind === 'park') { drawRegion(env, hit.entity.region, color, { alpha: 0.07, width: 2.6, ...opts }); return true; }
+  if (hit.kind === 'park' || hit.kind === 'farm') { drawRegion(env, hit.entity.region, color, { alpha: 0.07, width: 2.6, ...opts }); return true; }
   if (hit.kind !== 'decor' && hit.kind !== 'parkitem') return false;
   env.vec.polyline(arc(hit.point.x, hit.point.z, 1.5, 0, Math.PI * 2, env.groundY), { color, width: 3, alpha: 0.95, glow: 1.3 });
   return true;
@@ -198,6 +201,7 @@ export function createBulldozeTool(env) {
       return Math.round(((d && d.cost) || 0) * rate);
     }
     if (hit.kind === 'park' || hit.kind === 'decor') return world.parks.api.refundFor(e);
+    if (hit.kind === 'farm') return world.farms.api.refundFor(e);
     return 0;
   }
 
@@ -206,6 +210,7 @@ export function createBulldozeTool(env) {
     let done = false;
     try {
       if (hit.kind === 'park') done = world.parks.api.remove(hit.id);
+      else if (hit.kind === 'farm') done = world.farms.api.remove(hit.id);
       else if (hit.kind === 'decor') done = world.parks.api.removeDecor(hit.id);
       else if (hit.kind === 'parkitem') done = takeAway(env, hit.thing);
       else if (hit.kind === 'road' && world.roads.api) done = world.roads.api.remove(hit.id) !== false;
@@ -241,8 +246,8 @@ export function createBulldozeTool(env) {
     S.hover = env.overUI ? null : env.picker.pick(env.pickNdc(), { things: true });
     const dragging = env.input.drag && env.input.drag.button === 0 && env.input.drag.active && !env.input.alt;
     if (!env.input.drag) S.removedThisDrag.clear();
-    // sweeping over a park picks off what stands in it; the park itself goes only on a click
-    if (env.click || (dragging && S.hover && S.hover.kind !== 'park')) remove(S.hover);
+    // sweeping over a park picks off what stands in it; the park itself, and a field, goes only on a click
+    if (env.click || (dragging && S.hover && S.hover.kind !== 'park' && S.hover.kind !== 'farm')) remove(S.hover);
   }
 
   function draw() {

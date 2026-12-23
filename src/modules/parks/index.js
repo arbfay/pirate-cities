@@ -2,7 +2,7 @@
  * parks — open ground: parks and squares, the yards of public buildings, and the player's own decorations.
  *
  * `world.parks = { version, list, decor, api }`. A park takes whatever ground is left between streets,
- * houses and public buildings (shape.js), is laid out in one of four styles (layout.js) and claims its land,
+ * houses and public buildings (shared/region.js), is laid out in one of four styles (layout.js) and claims its land,
  * so nothing is built through it. A new street trims the parks it crosses. Every prop a park comes with can
  * be taken away and anything from the decoration list put down, in parks or anywhere else that is free.
  *
@@ -17,7 +17,7 @@
 import { ParksModel } from './model.js';
 import { ParkGround, pathField, rectField } from './ground.js';
 import { yardOf } from './yards.js';
-import { dragRect } from './shape.js';
+import { dragRect } from '../../shared/region.js';
 import { PARK_STYLES, DECOR } from '../../shared/parkCatalog.js';
 import { hashString } from '../../shared/random.js';
 
@@ -38,7 +38,7 @@ export async function init(c) {
   ground = new ParkGround(ctx);
   await ground.init();
 
-  model.onPark = (park, what) => {
+  model.onArea = (park, what) => {
     if (what === 'gone') { drop(park.id); return; }
     if (what === 'laid') {
       ground.drop(meshes.get(park.id));
@@ -49,7 +49,7 @@ export async function init(c) {
     }
     dress(park.id, model.itemsOf(park));
   };
-  model.onDecor = () => dress('decor', model.decor.map((d) => ({ kind: d.prop, x: d.x, z: d.z, yaw: d.yaw, s: d.s })));
+  model.onDecor = () => dress('decor', model.decor.map((d) => ({ kind: d.prop, x: d.x, z: d.z, yaw: d.yaw, s: d.s, far: d.far })));
 
   Object.assign(world.parks, { version: 0, list: model.list, decor: model.decor });
   world.parks.api = {
@@ -60,6 +60,7 @@ export async function init(c) {
     survey: (shape, style, opts) => model.survey(shape, style, opts),
     create: (shape, style, opts) => model.create(shape, style, opts),
     dragRect: (a, b) => dragRect(world, a, b),
+    changeCost: (park, style) => model.changeCost(park, style),
     restyle: (id, style, opts) => model.restyle(id, style || model.get(id).style, opts),
     rename: (id, text) => { const p = model.get(id); if (p && text) { p.name = String(text).slice(0, 40); model._bump('changed', p); } },
     remove: (id, opts) => model.remove(id, opts),
@@ -73,6 +74,7 @@ export async function init(c) {
     thingAt: (x, z, reach) => model.thingAt(x, z, reach),
     itemsOf: (park) => model.itemsOf(park),
     clearItem: (park, item) => model.clearItem(park, item),
+    tidy: () => { if (model.decor.length) model.tidy(); },
     amenityAt: (x, z) => model.amenityAt(x, z),
     weeklyUpkeep: () => model.weeklyUpkeep(),
   };

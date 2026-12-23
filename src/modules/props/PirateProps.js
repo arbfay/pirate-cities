@@ -319,6 +319,52 @@ export function makeFingerpost() {
   return P.finish();
 }
 
+/** A farmhand's hut: planks on short posts under a steep reed roof, one door, a lean-to for the tools. */
+export function makeFieldHut() {
+  const P = new Parts(), rng = makeRng(61), w = 4.4, d = 3.4, h = 2.1;
+  for (const x of [-1, 1]) for (const z of [-1, 1]) P.add('wood', pole(V(x * w / 2, -0.4, z * d / 2), V(x * w / 2, h + 0.1, z * d / 2), 0.10, 0.09, 6));
+  for (let i = 0; i < 6; i++) {
+    const y = 0.24 + i * 0.34, t = 0.31;
+    P.add('wood', at(timber(w, t, 0.06, i), 0, y, -d / 2, 0, 0, (rng() - 0.5) * 0.012));
+    for (const s of [-1, 1]) P.add('wood', at(timber(0.06, t, d, i + 9), s * w / 2, y, 0));
+    for (const s of [-1, 1]) P.add('wood', at(timber(w / 2 - 0.55, t, 0.06, i + 5), s * (w / 4 + 0.275), y, d / 2));
+  }
+  P.add('wood', at(timber(1.0, 1.95, 0.05, 4), 0.42, 1.0, d / 2 + 0.36, 0.9));
+  P.add('wood', at(timber(1.3, 0.14, 0.12, 2), 0, 2.02, d / 2));
+  for (const s of [-1, 1]) P.add('thatch', at(timber(w + 1.0, 0.18, 2.75, s), 0, h + 0.78, s * 1.06, 0, s * 0.72));
+  P.add('thatch', at(cyl(0.17, 0.17, w + 1.05, 7), 0, h + 1.62, 0, 0, 0, Math.PI / 2));
+  for (const s of [-1, 1]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([s * w / 2, h, -d / 2, s * w / 2, h, d / 2, s * w / 2, h + 1.5, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 1, 1], 2)); g.setIndex(s > 0 ? [0, 2, 1] : [0, 1, 2]); g.computeVertexNormals(); P.add('wood', g); }
+  return P.finish();
+}
+
+/** Tobacco hangs to dry under a long reed roof on poles, open to the wind on every side. */
+export function makeDryingShed() {
+  const P = new Parts(), rng = makeRng(83), w = 7.6, d = 4.4, h = 2.5;
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) P.add('wood', pole(V(-w / 2 + i * w / 3, -0.4, s * d / 2), V(-w / 2 + i * w / 3, h, s * d / 2), 0.11, 0.09, 6));
+  for (const s of [-1, 1]) P.add('wood', pole(V(-w / 2 - 0.4, h, s * d / 2), V(w / 2 + 0.4, h, s * d / 2), 0.085, 0.08, 5));
+  for (const y of [1.55, 2.4]) for (let i = 0; i < 5; i++) P.add('wood', pole(V(-w / 2 + 0.5 + i * (w - 1) / 4, y, -d / 2), V(-w / 2 + 0.5 + i * (w - 1) / 4, y, d / 2), 0.035, 0.03, 4));
+  for (const y of [1.55, 2.4]) for (let i = 0; i < 5; i++) for (let k = 0; k < 6; k++) {
+    const g = new THREE.ConeGeometry(0.20 + rng() * 0.05, 0.80, 5, 1, true);
+    P.add('leaf_dry', at(g, -w / 2 + 0.5 + i * (w - 1) / 4 + (rng() - 0.5) * 0.08, y - 0.42, -d / 2 + 0.45 + k * (d - 0.9) / 5, rng() * 3));
+  }
+  for (const s of [-1, 1]) P.add('thatch', at(timber(w + 1.3, 0.2, 3.2, s), 0, h + 0.72, s * 1.32, 0, s * 0.56));
+  P.add('thatch', at(cyl(0.18, 0.18, w + 1.35, 7), 0, h + 1.5, 0, 0, 0, Math.PI / 2));
+  return P.finish();
+}
+
+/** Somebody's old coat on a cross, with a hat. The parrots are not taken in. */
+export function makeScarecrow() {
+  const P = new Parts();
+  P.add('wood', pole(V(0, -0.3, 0), V(0.05, 2.25, 0), 0.05, 0.04, 5));
+  P.add('wood', pole(V(-0.85, 1.62, 0), V(0.88, 1.70, 0), 0.035, 0.03, 5));
+  P.add('sack', at(cyl(0.20, 0.34, 0.95, 7), 0.02, 1.24, 0));
+  for (const s of [-1, 1]) P.add('sack', at(cyl(0.10, 0.13, 0.70, 6), s * 0.46, 1.62, 0, 0, 0, Math.PI / 2 + s * 0.05));
+  P.add('thatch', at(new THREE.SphereGeometry(0.17, 8, 6), 0.05, 2.02, 0));
+  P.add('leaf_dry', at(cyl(0.36, 0.38, 0.04, 10), 0.05, 2.15, 0));
+  P.add('leaf_dry', at(cyl(0.13, 0.17, 0.20, 8), 0.05, 2.25, 0));
+  return P.finish();
+}
+
 /** Tall pole flying the black flag. The cloth is a rippled sheet with the emblem in its texture. */
 export function makeBlackFlag() {
   const P = new Parts();

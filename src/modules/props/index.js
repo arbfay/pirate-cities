@@ -68,7 +68,8 @@ export async function init(ctx) {
     /**
      * Everything one owner has standing about (a park, a public building's yard, the player's own
      * decorations). Replaces what that owner had before, straight away and without scattering the town
-     * again. Items are { kind, x, z, yaw, s? }; lanterns and torches bring their own light.
+     * again. Items are { kind, x, z, yaw, s?, far? }; lanterns and torches bring their own light,
+     * and `far` is how many metres away it is still drawn, if that is further than its kind usually is.
      */
     placeSet: (id, items) => { scatter.placeSet(id, items); renderer.fit(); },
     removeSet: (id) => { if (scatter.removeSet(id)) renderer.fit(); },

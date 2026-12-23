@@ -157,8 +157,8 @@ export function createSimHud(ctx, api, opts = {}) {
       ZONE_IDS.map((z) => row(`${ZONES[z].name} tax`, 'ƒ' + fmt(tx[z] || 0))).join('') +
       row('Excise & duties', 'ƒ' + fmt((b || e.port).excise + (b || e.port).duties)) +
       row('Theft', '−ƒ' + fmt((b || e.port).theft)) +
-      row('Services', '−ƒ' + fmt(b ? b.services : upkeep)) + row('Parks', '−ƒ' + fmt(b ? b.parks : e.parkUpkeep || 0)) +
-      row('Grain', '−ƒ' + fmt(b ? b.grain : e.grain)) + row('Roads & admin', '−ƒ' + fmt(b ? b.roads + b.admin : exp - upkeep - (e.parkUpkeep || 0) - e.port.theft - e.grain)) +
+      row('Services', '−ƒ' + fmt(b ? b.services : upkeep)) + row('Parks', '−ƒ' + fmt(b ? b.parks : e.parkUpkeep || 0)) + row('Fields', '−ƒ' + fmt(b ? b.farms : (e.costs && e.costs.farms) || 0)) + row('Tobacco', '+ƒ' + fmt(b ? b.leaf : (e.farms && e.farms.sold) || 0)) +
+      row('Grain', '−ƒ' + fmt(b ? b.grain : e.grain)) + row('Roads & admin', '−ƒ' + fmt(b ? b.roads + b.admin : exp - upkeep - (e.parkUpkeep || 0) - ((e.costs && e.costs.farms) || 0) - e.port.theft - e.grain)) +
       row('Net', (inc - exp >= 0 ? '+' : '−') + 'ƒ' + fmt(Math.abs(inc - exp)), 'tot ' + (inc - exp >= 0 ? 'pos' : 'neg'));
   };
   render();

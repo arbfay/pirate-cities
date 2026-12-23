@@ -4,7 +4,7 @@ import { thumb, hasThumb } from './thumbs.js';
 import { CATEGORIES } from './catalog.js';
 import { ZONES, ZONE_IDS, USES } from '../../shared/zoneCatalog.js';
 
-const TOOL_TO_CAT = { road: 'roads', zone: 'zoning', service: 'services', park: 'parks', decor: 'parks', bulldoze: 'bulldoze', info: 'info' };
+const TOOL_TO_CAT = { road: 'roads', zone: 'zoning', service: 'services', park: 'parks', decor: 'parks', farm: 'land', bulldoze: 'bulldoze', info: 'info' };
 
 /**
  * Bottom dock: colour-coded category buttons, sub-menu tray, demand bars, active-tool pill and hints.
@@ -58,7 +58,7 @@ export function createToolbar(hud) {
     for (const item of cat.items) {
       const chip = item.color || null;
       // only priced items carry a price chip; zoning (free) and info views (overlays) show a clean illustration
-      const costEl = item.cost ? h('div.fc-item-cost', fmtMoney(item.cost, { compact: true }) + (item.unit || '')) : null;
+      const costEl = item.cost ? h('div.fc-item-cost', item.price || fmtMoney(item.cost, { compact: true }) + (item.unit || '')) : null;
       // CS2-style asset preview: an illustrated 88×50 diorama with the price pinned to its corner; glyph tile as fallback.
       const tid = item.thumbId || item.id; // info views keep their map previews under a 'view:' key
       const pic = hasThumb(tid)
@@ -229,7 +229,7 @@ export function createToolbar(hud) {
     clear(tsSub);
     const cost = options.cost != null ? options.cost : item ? item.cost : null;
     if (cat) tsSub.appendChild(h('span', cat.label));
-    if (cost != null) tsSub.appendChild(h('b', cost === 0 ? 'Free' : fmtMoney(cost) + (options.unit || (item && item.unit) || '')));
+    if (cost != null) tsSub.appendChild(h('b', cost === 0 ? 'Free' : (item && item.price) || fmtMoney(cost) + (options.unit || (item && item.unit) || '')));
     else if (tool === 'bulldoze') tsSub.appendChild(h('span', '50 % refund'));
     else if (tool === 'info') tsSub.appendChild(h('span', 'Overlay'));
   }

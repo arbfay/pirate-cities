@@ -13,18 +13,21 @@ import { SimplexNoise } from '../../shared/noise.js';
 import { clamp, smoothstep, lerp } from '../../shared/math.js';
 
 /**
- * @returns {Promise<{ sample(x,z,lod):number, waterLevel:number, real:boolean }>}
+ * @returns {Promise<{ sample(x,z,lod):number, waterLevel:number, real:boolean, land:object|null }>}
+ *   `land` is the survey of terrain/Land.js: what grows where, and the places to land at
  */
 export async function makeHeightSource(seed) {
   try {
     const mod = await import('../terrain/Heightmap.js');
     const hm = new mod.Heightmap({ size: 2048, spacing: 2, seed: seed >>> 0 });
+    const { landOf } = await import('../terrain/Land.js');
     const probe = hm.sampleGen(0, 0, 1);
     if (Number.isFinite(probe)) {
       return {
         sample: (x, z, lod) => hm.sampleGen(x, z, lod),
         waterLevel: Number.isFinite(hm.waterLevel) ? hm.waterLevel : 0,
         real: true,
+        land: landOf(seed),
       };
     }
   } catch (err) {
@@ -73,5 +76,5 @@ function fallbackSource(seed) {
     if (dc > 0) h = Math.min(h, lerp(h, -2.5 - 20 * smoothstep(0, 900, dc), smoothstep(0, 40, dc)));
     return h;
   };
-  return { sample, waterLevel: 0, real: false };
+  return { sample, waterLevel: 0, real: false, land: null };
 }

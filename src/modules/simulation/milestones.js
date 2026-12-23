@@ -91,15 +91,17 @@ export class Milestones {
       this.events.emit('notification', { kind, title, text });
     };
     check('well', pop >= 15 && cov.well < 0.5, 'warning', 'Water shortage', 'Dig water wells close to homes. Nearby pubs can then open their kitchens.');
-    check('grain', pop >= 30 && e.food < 0.5, 'warning', 'Empty larders', 'Build a granary near hungry families, or zone fishing huts along the water.');
+    check('grain', pop >= 30 && e.food < 0.5, 'warning', 'Empty larders', 'Build a granary near hungry families, draw food crops on good soil, or zone fishing huts along the water.');
+    check('dear', pop >= 250 && e.needs.fed < 0.35 && e.grain > 400, 'info', 'Grain is dear', `Ships bring in grain for ƒ${fmt(e.grain)} a week, and the more it takes, the more it costs. Draw food crops where the soil is rich, or zone fishing huts.`);
     check('watch', pop >= 60 && e.disorder > 0.25, 'warning', 'Rowdy patrons', 'Place the Town Watch near homes served by pubs.');
     check('church', pop >= 100 && cov.church < 0.3 && e.unemployment > 0.2, 'info', 'Families leaving', 'Church relief helps households stay until they find work.');
     check('hide', e.port?.theft > 300, 'info', 'Gold going missing', 'A treasure hide protects up to ƒ200,000 from theft. You can still spend the gold.');
     check('unemployment', pop >= 80 && e.unemployment > 0.15, 'warning', 'High unemployment', `${Math.round(e.unemployment * 100)} % of the workforce is out of work, pays little and starts to leave. Zone workshops, a market or the waterfront.`);
     // structural shortage: more jobs than a fully occupied housing stock could ever staff
-    check('jobs', pop >= 80 && e.jobs > 30 && e.unemployment < 0.05 && e.jobs > e.residentialCapacity * 0.62 * 1.25, 'info', 'Not enough hands', 'Workshops and warehouses stand half empty. Lodging houses bring workers quickest.');
+    check('jobs', pop >= 80 && e.jobs > 30 && e.unemployment < 0.05 && e.jobs > e.residentialCapacity * 0.62 * 1.25, 'info', 'Not enough hands', 'Workshops, warehouses and fields are short of people. Lodging houses bring workers quickest.');
     check('shops', pop >= 120 && e.needs.supplied < 0.4, 'info', 'Nothing in the shops', 'People walk miles for bread and candles. Zone shops and taverns to lift their mood.');
     check('cargo', e.uses.trade.jobs + e.uses.curing.jobs > 40 && e.needs.cargo < 0.4, 'info', 'Casks pile up', 'Trading houses and curing sheds earn half their worth until warehouses can ship their goods.');
+    check('leaf', e.farms.leaf > 2 && e.farms.cured * e.needs.cargo < 0.4, 'info', 'Raw leaf sells cheap', 'Tobacco fetches a third of its price until curing sheds have dried it and warehouses ship it.');
     check('happiness', pop >= 50 && e.happiness < 0.45, 'warning', 'The town is in a bad mood', 'Unhappy people pay less and move away. Look at water, food, shops, taxes and smoke near homes.');
     check('deficit', e.net < 0 && e.money < 60000, 'warning', 'Budget deficit', `The city loses ƒ${fmt(-e.net)} a ${e.period || 'week'}. Raise taxes or cut services.`);
     check('bankrupt', e.money < 0, 'alert', 'The city is broke', 'Services run at reduced efficiency until the budget recovers.');

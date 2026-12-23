@@ -171,7 +171,7 @@ export class PropRenderer {
         const it = items[i];
         const dx = it.x - _cam.x, dy = it.y - _cam.y, dz = it.z - _cam.z;
         const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 > max2) { it._v = 0; continue; }
+        if (d2 > max2 && !(it.far && d2 < it.far * it.far)) { it._v = 0; continue; }
         const r = kind.radius * it.s;
         _sph.center.set(it.x, it.y + r * 0.45, it.z);
         _sph.radius = r;
@@ -196,7 +196,7 @@ export class PropRenderer {
       const m0 = kind.meshes, m1 = kind.lodMeshes;
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
-        if (!it._v || it._d2 > cut2) continue;
+        if (!it._v || (it._d2 > cut2 && !it.far)) continue;
         const useLod = hasLod && it._d2 > lod2;
         const slot = useLod ? n1 : n0;
         if (slot >= cap) continue;

@@ -94,7 +94,7 @@ export class CameraController {
       // Tilt: T/G always, R/F unless a tool claimed them (input.claimKey('r') — CS2 uses R to rotate a ghost).
       if (input.isDown('r') || input.isHeld('t')) d.pitch += 1.0 * dt;
       if (input.isDown('f') || input.isHeld('g')) d.pitch -= 1.0 * dt;
-      if (input.justPressed('Home')) this.setView({ target: { x: 0, y: 0, z: 0 }, distance: 450, yaw: 30 * DEG2RAD, pitch: 42 * DEG2RAD });
+      if (input.justPressed('Home')) this.setView({ target: { x: 0, y: 0, z: 0, ...this.world.landing }, distance: this.world.landing ? 250 : 450, yaw: 30 * DEG2RAD, pitch: 42 * DEG2RAD });    // close enough to see the camp
 
       // --- mouse ---
       const drag = input.drag;

@@ -140,7 +140,7 @@ export function createOnboarding(hud) {
     iconEl.innerHTML = `<span class="fc-icon">${icon('sparkle')}</span>`;
     setText(titleEl, 'That is the whole loop');
     clear(textEl);
-    for (const n of ['Road, zone, let time run. Watch the ', h('b', 'demand bars'), ' and add ', h('b', 'Services'), ' as people arrive.']) {
+    for (const n of ['Road, zone, let time run. Watch the ', h('b', 'demand bars'), ' and add ', h('b', 'Services'), ' as people arrive. They have to eat: draw fields on good soil under ', h('b', 'Land'), '.']) {
       textEl.appendChild(n instanceof Node ? n : document.createTextNode(String(n)));
     }
     for (const d of dotEls) setClass(d, 'is-done', true);

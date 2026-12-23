@@ -79,7 +79,7 @@ export function createZoneTool(env) {
     if (env.pressed('BracketRight')) S.brush = Math.min(5, S.brush + 1);
     const input = env.input;
     const drag = input.drag;
-    if (!g) { return; }
+    if (!g) { if (!drag) S.drag = null; return; }                    // let go over the sky
 
     // start / continue a drag
     if (drag && !env.overUI && (drag.button === 0 || drag.button === 2)) {

@@ -48,20 +48,25 @@ The figures live in one table, [`src/shared/zoneCatalog.js`](src/shared/zoneCata
 
 ## Land
 
-Farms, woodcutting and quarries are drawn as areas, the way parks are, on ground that suits them. They have a choice of two uses as well.
+Fields are drawn as areas, the way parks are, on ground that suits them, and have a choice of two uses as well. Woodcutting and quarries will work the same way.
 
 | Ground | Serves the town | Earns more |
 | --- | --- | --- |
-| **River soil**: flat, within reach of fresh water | Food crops, which feed the town | Tobacco, which goes to the curing sheds and abroad |
+| **River soil**: flat, within reach of fresh water (in the game now) | Food crops, which feed the town | Tobacco, which goes to the curing sheds and abroad |
 | **Woods** | Timber for building | Dye-wood for export |
 | **Rocky hills** | Stone for forts, churches and repairs | A mine where there is ore, which is rare |
 | **Shore** | Fishing huts (in the game now) | Warehouses (in the game now) |
 
-- A field's yield depends on the soil under it, so the best farmland is also the easiest place to build houses.
+- A field's yield depends on the soil under it, so the best farmland is also the easiest place to build houses. Flat ground away from the river yields about a third.
+- **Tobacco wears the soil out**, as it did in Virginia, and food crops rest it. The better use of a field therefore changes over time, not only with the needs of the town.
+- **Tobacco needs the rest of the town.** Raw leaf fetches a third of its price. The other two thirds take curing sheds, warehouses and the people to work in them.
+- **Grain gets dearer the more of it a town buys.** A village can live on imports; a town of three thousand pays double. That is what makes farmland worth keeping when the houses want it.
 - Felled woods grow back slowly, and only if some are left standing.
 - **No sugar.** In 1680 sugar meant plantations worked by enslaved people, and this game should not turn that into a yield to optimise. Tobacco, dye-wood and smoked meat fill its place, and rum arrives by ship.
 
-**The maps have to change first.** On five seeds, woods cover 3–4 % of the land, rock 4–16 %, and flat ground near a river 15–18 %. Around the starting place, flat river ground ranges from none to 38 %. Maps need real forests, and the player should choose where to land instead of being put on the flattest dry spot.
+**The maps changed first.** Woods used to cover 3–4 % of the land, and every town started on the flattest dry spot. Each map is now measured as it is made, so that between 25 and 40 % of its dry land is wooded, and the player chooses where to land. The game looks for up to five places that differ: the best river soil, the thickest woods, the most rock, the widest level ground by the sea, and one far upriver. The figures shown there are the ones the fields will use.
+
+The figures for fields are in [`src/shared/farmCatalog.js`](src/shared/farmCatalog.js).
 
 ## Crown and pirates
 
@@ -93,14 +98,13 @@ A setback should cost a week or two, never a town, and the first year is quiet.
 | Step | What it brings | State |
 | --- | --- | --- |
 | 1 | Four zones with two uses each; food from fishing; shipping through warehouses; town sizes a 1680 port could have | **Done** |
-| 2 | Maps with real forests, choosing where to land, farms and food | Next |
-| 3 | Woodcutting, quarries and building materials; workshops that use them | |
+| 2 | Maps with real forests, choosing where to land, farms and food | **Done** |
+| 3 | Woodcutting, quarries and building materials; workshops that use them | Next |
 | 4 | Saving and loading. It waits until here because steps 1–3 change what a saved town contains | |
 | 5 | Ships with offers, the Crown and the pirates, charters | |
 | 6 | Setbacks | |
 
 ## Open questions
 
-- **Goods in a warehouse, or flows per week?** Flows are simpler to read; stock makes shortages and raids matter. Current plan: stock for food, timber and stone, flows for the rest.
-- **How visible should a yield be?** At the least, a map view of the soil, the woods and the stone. Perhaps also the figure under the brush while drawing a field.
-- **Does the balance hold in play?** In simulated towns the mix wins: on the same ground, a mixed town took in ƒ14,500 a week, one of only earning uses ƒ9,400 and one of only serving uses ƒ6,600. People play differently from simulations, so the numbers will need another look.
+- **Goods in a warehouse, or flows per week?** Flows are simpler to read; stock makes shortages and raids matter. Food is a flow for now: what the fields give beyond the town's needs goes to waste. Current plan: stock for timber and stone in step 3, and granaries that keep food when bad harvests arrive in step 6.
+- **Does the balance hold in play?** In simulated towns the mix wins: on the same ground, a mixed town took in ƒ14,200 a week, one of only earning uses ƒ9,100 and one of only serving uses ƒ3,500. Two hectares of each crop raised the mixed town to ƒ15,700; four of only one crop brought less. A town three times the size with neither fishermen nor fields made ƒ34,000, and with twelve hectares of food crops ƒ43,400. People play differently from simulations, so the numbers will need another look.

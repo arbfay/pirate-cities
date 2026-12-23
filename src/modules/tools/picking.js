@@ -100,6 +100,8 @@ export function createPicker(ctx) {
     }
     const park = world.parks && world.parks.api && world.parks.api.at(groundHit.x, groundHit.z);
     if (park) return { kind: 'park', id: park.id, entity: park, point: groundHit, distance: maxT };
+    const field = world.farms && world.farms.api && world.farms.api.at(groundHit.x, groundHit.z);
+    if (field) return { kind: 'farm', id: field.id, entity: field, point: groundHit, distance: maxT };
     const zApi = world.zones && world.zones.api;
     if (!opts.skipLots && zApi && typeof zApi.lotAt === 'function') {
       const lot = zApi.lotAt(groundHit.x, groundHit.z);

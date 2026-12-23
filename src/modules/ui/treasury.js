@@ -52,10 +52,12 @@ export function createTreasury(hud) {
     account('Taxes', () => TAXED.reduce((n, t) => n + ((eco.taxes && eco.taxes[t.id]) || 0), 0)),
     account('Pub excise', () => port('excise')),
     account('Customs duties', () => port('duties')),
+    account('Tobacco sold', () => (eco.farms && eco.farms.sold) || 0),
     account('Grain from abroad', () => cost('grain')),
     account('Public buildings', () => cost('services')),
     account('Streets', () => cost('roads')),
     account('Parks', () => cost('parks')),
+    account('Fields', () => cost('farms')),
     account('Town hall', () => cost('admin')),
     account('Theft', () => -port('theft')),
   ];

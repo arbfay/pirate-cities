@@ -8,8 +8,8 @@
  * ridge), by aspect (sun-facing slopes dry out, hollows stay lush), by slope and by drainage-aligned
  * noise (dirt streaks run down the fall line). Sand exists only on the sea coast and on the inner
  * (convex) side of river meanders where the bank is nearly flat — everywhere else grass or mud runs
- * to the waterline. The forest mask is a thresholded low-frequency clump field (80-300 m stands with
- * ragged edges, ~0 outside) plus riparian strips and hedgerows along the field patchwork.
+ * to the waterline. The forest mask is a thresholded low-frequency field (woods of 150-500 m with ragged
+ * edges, ~0 outside) plus riparian strips and hedgerows along the field patchwork.
  */
 import { SimplexNoise } from '../../shared/noise.js';
 import { hash2 } from '../../shared/random.js';
@@ -60,25 +60,47 @@ export function makeGroundControl(hm, seed) {
   };
 
   /**
-   * 0..1 probability that a tree stands at (x,z). Thresholded clump noise: ≈0.9 inside stands,
-   * ≈0 outside; hills carry closed forest, the valley floor copses, riparian strips and hedgerows.
+   * How much the ground at (x,z) wants to be wood. Stands follow a broad noise field with ragged edges; hollows
+   * and hills are for trees, the floodplain and the strand mostly are not.
    */
-  const forestMask = (x, z, h, slope, pre = null) => {
-    const hA = h - wl;
-    let gully, ridge, rd, rw;
-    if (pre) { gully = pre.gully; ridge = pre.ridge; rd = pre.rd; rw = pre.rw; }
-    else { const rel = hm.relief(x, z, 1); gully = rel.gully; ridge = rel.ridge; rd = hm.riverDistance(x, z); rw = hm.riverHalfWidth(z); }
-    const big = forestNoise.fbm2D(x / 420, z / 420, 3);                 // 80-300 m stands
+  const wooded = (x, z, hA, rel, bankD) => {
+    const big = forestNoise.fbm2D(x / 460, z / 460, 3);                 // stands of 150-500 m
     const med = forestNoise.fbm2D(x / 130 + 7.1, z / 130 - 3.3, 2);     // ragged edges
-    const moisture = 0.6 * gully - 0.25 * ridge;                        // hollows wetter, ridges drier
-    const n = big * 0.75 + med * 0.42 + 0.3 * moisture;
-    const upland = smoothstep(16, 42, hA);
-    const threshold = lerp(0.30, -0.02, upland);
-    let f = smoothstep(threshold - 0.05, threshold + 0.11, n) * (0.82 + 0.18 * smoothstep(-0.5, 0.5, med));
+    const upland = smoothstep(9, 38, hA), meadow = smoothstep(210, 60, bankD) * smoothstep(20, 9, hA), strand = smoothstep(-190, -50, z - hm.coastZ(x));
+    return { med, n: big * 0.8 + med * 0.30 + 0.18 * rel.gully - 0.08 * rel.ridge + 0.34 * upland - 0.34 * meadow - 0.22 * strand };
+  };
+  const steepness = (x, z, h) => { const e = 8, gx = (hm.sampleGen(x + e, z, 2) - h) / e, gz = (hm.sampleGen(x, z + e, 2) - h) / e; return 1 - 1 / Math.sqrt(1 + gx * gx + gz * gz); };
+  /**
+   * Where the woods begin on this map: every seed is measured, so that a quarter to two fifths of its dry land
+   * is wooded whatever the noise came to.
+   */
+  const threshold = (() => {
+    const half = hm.size / 2, step = hm.size / 56, seen = [], share = 0.25 + 0.15 * ((hash2(seed, 6161) % 1000) / 1000);
+    for (let z = -half + step / 2; z < half; z += step) for (let x = -half + step / 2; x < half; x += step) {
+      const h = hm.sampleGen(x, z, 2), hA = h - wl;
+      if (hA < 1.6) continue;
+      const bare = hA > 105 || steepness(x, z, h) > 0.28;               // dry land all the same, but nothing grows there
+      seen.push(bare ? -9 : wooded(x, z, hA, hm.relief(x, z, 1), hm.riverDistance(x, z) - hm.riverHalfWidth(z)).n);
+    }
+    seen.sort((p, q) => q - p);
+    return Math.max(-1, seen[Math.floor(seen.length * share)] ?? 0);
+  })();
+
+  /**
+   * 0..1 probability that a tree stands at (x,z): close to 1 inside the woods, 0 in the open, with riparian strips
+   * and hedgerows between. `deep` (optional) receives how far inside the woods the spot is.
+   */
+  const forestMask = (x, z, h, slope, pre = null, deep = null) => {
+    const hA = h - wl;
+    let rel, rd, rw;
+    if (pre) { rel = pre; rd = pre.rd; rw = pre.rw; }
+    else { rel = hm.relief(x, z, 1); rd = hm.riverDistance(x, z); rw = hm.riverHalfWidth(z); }
+    const bankD = rd - rw, { n, med } = wooded(x, z, hA, rel, bankD);
+    let f = smoothstep(threshold - 0.04, threshold + 0.07, n) * (0.86 + 0.14 * smoothstep(-0.5, 0.5, med));
+    if (deep) deep.v = smoothstep(threshold + 0.05, threshold + 0.22, n);
     // lone trees are rare outside the stands
     f = Math.max(f, 0.004);
     // riparian strip along the river bank (broken up along the bank)
-    const bankD = rd - rw;
     const ripGate = smoothstep(0.3, 0.62, 0.5 + 0.5 * forestNoise.noise2D(z / 75 + 3, x / 75));
     const riparian = smoothstep(34, 16, bankD) * smoothstep(3.5, 9, bankD) * ripGate * 0.72;
     f = Math.max(f, riparian);

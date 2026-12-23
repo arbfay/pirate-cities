@@ -1,7 +1,8 @@
 import { h, svg, setText, clear, fmtInt, fmtPct, fmtMoney } from './dom.js';
 import { icon } from './icons.js';
-import { ROAD_TYPES, SERVICES, useRows } from './catalog.js';
+import { ROAD_TYPES, SERVICES, useRows, farmRows } from './catalog.js';
 import { ZONES, USES, isHome, otherUse } from '../../shared/zoneCatalog.js';
+import { FARM_USES, RAW_LEAF, otherCrop } from '../../shared/farmCatalog.js';
 import { PARK_STYLES, PARK_IDS } from '../../shared/parkCatalog.js';
 import { periodOf } from './tooltip.js';
 import { thumb } from './thumbs.js';
@@ -58,6 +59,7 @@ export function createInfoPanel(hud) {
         else if (kind === 'lot') ent = (world.zones.lots || []).find((l) => l.id === sel.id) || null;
         else if (kind === 'service') ent = ((world.services && world.services.list) || []).find((s) => s.id === sel.id) || null;
         else if (kind === 'park') ent = world.parks.api ? world.parks.api.get(sel.id) : null;
+        else if (kind === 'farm') ent = world.farms.api ? world.farms.api.get(sel.id) : null;
         if (!ent) return { __view: true, kind, icon: 'target', title: `${kind[0].toUpperCase() + kind.slice(1)} #${sel.id}`, sub: 'Details unavailable', fields: [] };
       } else {
         ent = sel;
@@ -70,6 +72,7 @@ export function createInfoPanel(hud) {
     if (kind === 'road') return describeRoad(ent);
     if (kind === 'lot') return describeLot(ent);
     if (kind === 'park') return describePark(ent);
+    if (kind === 'farm') return describeFarm(ent);
     return { __view: true, kind, icon: 'target', title: ent.name || ent.label || `${kind} #${ent.id ?? ''}`, sub: ent.desc || '', fields: [], entity: ent };
   }
   function isServiceRecord(b) {
@@ -206,6 +209,25 @@ export function createInfoPanel(hud) {
     };
   }
 
+  function describeFarm(f) {
+    const def = FARM_USES[f.use], api = world.farms.api, e = world.economy, chip = '#' + def.color.toString(16).padStart(6, '0'), district = districtName(f.x, f.z), hands = Math.round(f.hands * (e.jobFill || 0));
+    const y = api.yieldOf(f) / Math.max(1e-6, f.soil), full = api.harvest(f.use, f.area, f.soil), sells = e.farms && e.farms.leaf > 0 ? e.farms.sold / (e.farms.leaf * FARM_USES.tobacco.earns) : RAW_LEAF, now = f.reached ? full * y * (e.jobFill || 0) : 0, crops = f.use === 'crops';
+    return {
+      __view: true, kind: 'farm', entity: f, icon: def.icon, thumb: 'farm:' + f.use, chip, kindLabel: 'Field', title: f.name,
+      sub: `${def.name}${!f.reached ? ' · no street reaches it' : f.ripe < 1 ? ' · growing' : ''}${district ? ` · ${district}` : ''}${debugId(`#${f.id}`)}`,
+      fields: [
+        crops ? { k: 'Feeds', v: fmtInt(now), small: `of ${fmtInt(full)}`, icon: 'granary', cls: now > full * 0.7 ? 'is-good' : 'is-warn' }
+          : { k: 'Sells for', v: fmtMoney(now * sells), small: `of ${fmtMoney(full)}`, icon: 'coin', cls: now * sells > full * 0.6 ? 'is-good' : 'is-warn' },
+        { k: 'Size', v: fmtInt(f.area), small: 'm²', icon: 'ruler' },
+        { k: 'Soil', v: fmtPct(f.soil), icon: 'garden', bar: f.soil, barColor: '#cfa521', cls: f.soil >= 0.6 ? 'is-good' : f.soil >= 0.4 ? '' : 'is-warn' },
+        { k: 'Worn out', v: fmtPct(f.worn), icon: 'refresh', bar: f.worn, barColor: '#c0613a', cls: f.worn >= 0.6 ? 'is-bad' : f.worn >= 0.3 ? 'is-warn' : 'is-good' },
+        { k: 'Hands', v: f.reached ? fmtInt(hands) : '0', small: `/ ${fmtInt(f.hands)}`, icon: 'jobs', bar: f.reached ? hands / f.hands : 0, barColor: chip },
+        f.ripe < 1 ? { k: 'Grown', v: fmtPct(f.ripe), icon: 'crops', bar: f.ripe, barColor: '#8fd95a' } : { k: 'Upkeep', v: fmtMoney(f.reached ? -f.upkeep : 0), icon: 'coin', cls: 'is-bad', small: `/ ${per()}` },
+      ],
+      focus: { x: f.x, z: f.z, size: Math.max(40, Math.sqrt(f.area)) },
+    };
+  }
+
   function describeLot(l) {
     const type = l.type, use = USES[type] || USES.cottage;
     const fields = [
@@ -290,14 +312,20 @@ export function createInfoPanel(hud) {
       const styles = h('div.fc-info-change', h('span', 'Change to'));
       foot.appendChild(styles);
       for (const id of PARK_IDS) if (id !== p.style) {
-        const d = PARK_STYLES[id], cost = Math.max(0, Math.round(p.area * (d.cost - PARK_STYLES[p.style].cost * 0.5) / 10) * 10);
+        const d = PARK_STYLES[id], cost = api.changeCost(p, id);
         act(d.name.split(' ').pop(), d.icon, `Make it a ${d.name}`, `${d.description} ${cost ? 'Costs ' + fmtMoney(cost) + '.' : 'Free.'}`, () => change(`${p.name} as a ${d.name.toLowerCase()}`, () => api.restyle(p.id, id)), styles);
       }
     }
-    if (v.kind === 'building' || v.kind === 'park' || v.kind === 'road' || v.kind === 'lot' || v.kind === 'service') {
+    if (v.kind === 'building' || v.kind === 'farm' || v.kind === 'park' || v.kind === 'road' || v.kind === 'lot' || v.kind === 'service') {
       const b = h('button.fc-btn.danger', { onClick: () => hud.selectTool('bulldoze', { target: { kind: v.kind, id: v.entity && v.entity.id } }) }, svg(icon('bulldoze')), 'Demolish');
-      hud.tooltip.attach(b, { icon: 'bulldoze', title: 'Demolish', key: '5', desc: 'Select this for demolition and recover half the cost.' });
+      hud.tooltip.attach(b, { icon: 'bulldoze', title: 'Demolish', key: '6', desc: 'Select this for demolition and recover half the cost.' });
       foot.appendChild(b);
+    }
+    if (v.kind === 'farm') {
+      const f = v.entity, next = FARM_USES[otherCrop(f.use)], cost = world.farms.api.changeCost(f, next.id), sow = () => world.farms.api.sow(f.id, next.id);
+      const b = h('button.fc-btn', { 'aria-label': `Change to ${next.name}`, onClick: () => { if (world.history) world.history.run(`${f.name}: ${next.name.toLowerCase()}`, sow); else sow(); refresh(); } }, svg(icon(next.icon)), next.name);
+      hud.tooltip.attach(b, () => ({ icon: next.icon, title: `Change to ${next.name}`, desc: `${next.description} The new crop takes five days to grow, longer if hands are short. ${cost ? `Costs ${fmtMoney(cost)}.` : 'Free.'}`, rows: farmRows(next.id, world.economy) }));
+      foot.appendChild(h('div.fc-info-change', h('span', 'Change to'), b));
     }
     if (v.lot && otherUse(v.lot.type)) {
       const next = USES[otherUse(v.lot.type)], standing = v.kind === 'building';

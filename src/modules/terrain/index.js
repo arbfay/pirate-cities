@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { Heightmap } from './Heightmap.js';
 import { makeGroundControl } from './GroundControl.js';
+import { makeLand } from './Land.js';
 import { loadLayerArrays, makeNoiseTexture, makeWaterNormalTexture } from './textures.js';
 import { createTerrainMaterial } from './TerrainMaterial.js';
 import { TerrainChunks } from './TerrainChunks.js';
@@ -57,7 +58,7 @@ export async function init(ctx) {
     return clamp(0.5 - lap * 45, 0.05, 0.95);
   };
 
-  // --- control maps (R dry grass, G dirt, B sand, A rock boost | R canopy, G field, B –, A curvature) and world-normal map ---
+  // --- control maps (R dry grass, G dirt, B sand, A rock boost | R canopy, G field, B soil (for the land chart), A curvature) and world-normal map ---
   const ctrlData = new Uint8Array(CONTROL_RES * CONTROL_RES * 4);
   const ctrl2Data = new Uint8Array(CONTROL_RES * CONTROL_RES * 4);
   const ctrlStep = world.size / CONTROL_RES;
@@ -170,6 +171,10 @@ export async function init(ctx) {
   control2Tex.needsUpdate = true;
   timing.vegetation = Math.round(performance.now() - tD);
 
+  let charted = false;
+  const charts = { tool: null, view: null };
+  const land = makeLand(hm, ground);           // before anybody levels a plot
+
   // --- state ---
   S = { ctx, hm, chunks, water, vegetation, material, horizonMaterial, controlTex, normalTex, fillNormals, dirty: [], camera, groundInfo, forestMask, ctrlStep, ctrlData, shoreData, shoreTex, shoreDirty: false };
 
@@ -207,6 +212,11 @@ export async function init(ctx) {
     /** Detailed ground composition at a point (weights 0..1). */
     groundInfo,
     forestMask: (x, z) => forestMask(x, z, hm.getHeight(x, z), hm.getSlope(x, z)),
+    /**
+     * What the land is good for (Land.js): soil, woods and stone at a spot (0..1), survey(x, z) of a neighbourhood
+     * and landings(), the places worth starting a town at. As the settlers found it: building does not change it.
+     */
+    land,
     /** Distance to the river centreline and the river's half width at that z. */
     river: (x, z) => ({ distance: hm.riverDistance(x, z), halfWidth: hm.riverHalfWidth(z) }),
     coastZ: (x) => hm.coastZ(x),
@@ -288,6 +298,23 @@ export async function init(ctx) {
     toggleGrid() { this.setGrid(!this.gridVisible); },
     /** Tint the ground for info-view overlays (0 off … 1 full). */
     setInfoTint: (v) => { material.userData.uniforms.uInfoTint.value = v; horizonMaterial.userData.uniforms.uInfoTint.value = v; },
+    /**
+     * Ink the land chart into the ground: 'land' (soil, woods, rock), 'soil' (while drawing fields) or null. Whoever asks
+     * for it takes away only their own: the tool in hand goes before the chart that is open.
+     */
+    setLandChart: (kind, by = 'tool') => {
+      charts[by] = kind;
+      kind = charts.tool || charts.view;
+      if (kind && !charted) {                                       // the soil is entered the first time somebody asks
+        charted = true;
+        for (let j = 0; j < CONTROL_RES; j += 2) for (let i = 0; i < CONTROL_RES; i += 2) {
+          const v = 255 * land.soil(-half + (i + 1) * ctrlStep, -half + (j + 1) * ctrlStep);
+          for (const k of [j * CONTROL_RES + i, j * CONTROL_RES + i + 1, (j + 1) * CONTROL_RES + i, (j + 1) * CONTROL_RES + i + 1]) ctrl2Data[k * 4 + 2] = v;
+        }
+        control2Tex.needsUpdate = true;
+      }
+      material.userData.uniforms.uChart.value = kind === 'land' ? 1 : kind === 'soil' ? 2 : 0;
+    },
     stats: () => ({ cpuMs: Math.round(cpuMs), timing, trees: vegetation.aliveCount(), chunks: chunks.chunks.length, waterQuads: water.waterQuads.length, minH: hm.minH, maxH: hm.maxH }),
     /** internals for tuning/debugging (not part of the contract) */
     vegetation, chunks, water, material, horizonMaterial,
@@ -335,6 +362,7 @@ export async function init(ctx) {
   events.on('infoview:changed', (p) => {
     const on = p && p.view && p.terrain !== false ? 1 : 0;
     terrain.api.setInfoTint(on);
+    terrain.api.setLandChart(p && p.view === 'land' ? 'land' : null, 'view');
   });
 
   // first LOD pass so the very first frame is correct, then pre-compile the programs (avoids a

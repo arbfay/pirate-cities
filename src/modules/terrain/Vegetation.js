@@ -326,7 +326,7 @@ function makeLeafMaterial(tex, tint, windUniforms, engine, translucency = 0.55, 
   const m = new THREE.MeshPhysicalMaterial({
     map: tex.map, normalMap: tex.normalMap || null, alphaTest: 0.30, side: THREE.DoubleSide,
     roughness: 0.70, metalness: 0, color: new THREE.Color(...tint), vertexColors: true,
-    clearcoat: 0.30, clearcoatRoughness: 0.28,
+    clearcoat: 0.10, clearcoatRoughness: 0.45,
   });
   if (tex.normalMap) m.normalScale.set(0.55, 0.55);
   m.name = 'tree-leaves';
@@ -353,7 +353,7 @@ function makeLeafMaterial(tex, tint, windUniforms, engine, translucency = 0.55, 
 #endif` + SKY_FLOOR)
       .replace('#include <alphatest_fragment>', STOCHASTIC_ALPHATEST);
   };
-  m.customProgramCacheKey = () => 'fable-leaf-v14';
+  m.customProgramCacheKey = () => 'fable-leaf-v15';
   engine.registerMaterial(m);
   return m;
 }
@@ -379,7 +379,12 @@ function makeImpostorMaterial(albedo, normal, engine) {
     shader.uniforms.uMipBoost = { value: 0.5 };
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uMipBoost;')
-      .replace('#include <map_fragment>', '#include <map_fragment>' + MIP_ALPHA_BOOST)
+      .replace('#include <map_fragment>', '#include <map_fragment>' + MIP_ALPHA_BOOST + `
+// light falls in from above: the lower half of a crown and the trunks stand in shade, so a wood seen from afar
+// is darker than the meadow round it
+float impUp = fract(vMapUv.y * 2.0);
+diffuseColor.rgb *= vec3(0.84, 0.84, 0.74) * mix(0.42, 1.0, smoothstep(0.22, 0.86, impUp));
+`)
       // An impostor is one flat quad: its single normal faces the camera, so as soon as the sun is not
       // behind the viewer N·L collapses and the whole tree goes to ambient — that is the "pure black
       // silhouette at range" bug. Real canopies scatter, so add a wrapped/transmitted term that keeps
@@ -388,9 +393,9 @@ function makeImpostorMaterial(albedo, normal, engine) {
 #if NUM_DIR_LIGHTS > 0
 {
   vec3 Lv = normalize(directionalLights[0].direction);
-  float wrapped = clamp(dot(normal, Lv) * 0.34 + 0.66, 0.0, 1.0);
+  float wrapped = clamp(dot(normal, Lv) * 0.42 + 0.58, 0.0, 1.0);
   float back = clamp(dot(normalize(vViewPosition), -Lv), 0.0, 1.0);
-  vec3 warm = vec3(1.05, 1.0, 0.80);
+  vec3 warm = vec3(1.05, 1.0, 0.74);
   reflectedLight.directDiffuse += diffuseColor.rgb * warm * directionalLights[0].color
     * (0.55 * wrapped * wrapped + 0.30 * pow(back, 2.0) * wrapped);
   reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * 0.062;
@@ -402,7 +407,7 @@ function makeImpostorMaterial(albedo, normal, engine) {
   vec3 fill = mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, 0.68);
   reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * fill * 0.78);
   vec3 albMinI = max(diffuseColor.rgb, diffuseColor.rgb * 0.80 + vec3(0.030, 0.038, 0.022));
-  reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, albMinI * fill * 2.10);
+  reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, albMinI * fill * 1.15);
 }
 #endif`)
       .replace('#include <alphatest_fragment>', STOCHASTIC_ALPHATEST);
@@ -442,7 +447,7 @@ vec3 objectTangent = vec3( tangent.xyz );
 }
 #endif`);
   };
-  m.customProgramCacheKey = () => 'fable-impostor-v12';
+  m.customProgramCacheKey = () => 'fable-impostor-v13';
   engine.registerMaterial(m);
   return m;
 }
@@ -528,10 +533,12 @@ function bakeImpostor(renderer, parts, cell = 256) {
 // vegetation system
 // -------------------------------------------------------------------------------------------------
 
+const WOOD_DENSITY = 0.42;   // trunks in the heart of a wood, against its edge
+
 export class Vegetation {
   /**
    * @param {object} o
-   * @param {(x:number,z:number,h:number,slope:number)=>number} o.forestMask 0..1 tree probability
+   * @param {(x:number,z:number,h:number,slope:number,pre?:object,deep?:{v:number})=>number} o.forestMask 0..1 tree probability
    * @param {(x:number,z:number)=>{grass:number,dry:number,rock:number,sand:number,slope:number,h:number,forest:number}} o.groundInfo
    * @param {(x:number,z:number,out?:number[])=>number[]} [o.groundTint] mean ground albedo (sRGB 0..1) for undergrowth tinting
    * @param {(x:number,z:number)=>boolean} [o.isBlocked] extra undergrowth blocker (e.g. roads.api.isOnRoad)
@@ -556,8 +563,8 @@ export class Vegetation {
     const dq = Math.sqrt(clamp(quality.density, 0.3, 1.4));
     // LOD1 reaches far because impostors are single billboards and cannot cast a usable shadow —
     // a wide shot with no tree shadows was the "flat lighting" note.
-    this.lodDistances = [Math.round(165 * dq), Math.round(520 * dq)];
-    this.caps = [Math.round(820 * quality.density), Math.round(3000 * quality.density)];
+    this.lodDistances = [Math.round(150 * dq), Math.round(450 * dq)];
+    this.caps = [Math.round(640 * quality.density), Math.round(2300 * quality.density)];
     this.kinds = [];
     this.treeCount = 0;
     this._forceUpdate = true;
@@ -583,16 +590,16 @@ export class Vegetation {
     const leafPine = makeConiferCardTexture(512, hash2(this.seed, 4), 108, 0.22);
     // kinds = species × shape variant. `species` 0 broadleaf (mid green), 1 coconut palm, 2 pine
     const defs = [
-      { name: 'oak-a', species: 0, variant: 0, build: buildBroadleaf, leafMap: leafOak, bark: this.bark.oak, tint: [0.66, 0.70, 0.58] },
-      { name: 'oak-b', species: 0, variant: 1, build: buildBroadleaf, leafMap: leafMaple, bark: this.bark.oak, tint: [0.60, 0.67, 0.55] },
-      { name: 'oak-c', species: 0, variant: 2, build: buildBroadleaf, leafMap: leafOak, bark: this.bark.oak, tint: [0.65, 0.71, 0.57] },
+      { name: 'oak-a', species: 0, variant: 0, build: buildBroadleaf, leafMap: leafOak, bark: this.bark.oak, tint: [0.70, 0.84, 0.17] },
+      { name: 'oak-b', species: 0, variant: 1, build: buildBroadleaf, leafMap: leafMaple, bark: this.bark.oak, tint: [0.58, 0.76, 0.15] },
+      { name: 'oak-c', species: 0, variant: 2, build: buildBroadleaf, leafMap: leafOak, bark: this.bark.oak, tint: [0.76, 0.82, 0.16] },
       ...[7.6, 9.4, 6.2].map((tall, i) => ({
         name: `palm-${'abc'[i]}`, species: 1, variant: i, leafMap: frond, bark: palmBark, tint: [0.56, 0.64, 0.34],
         build: (rng, lod) => buildPalm(rng, { tall, lod }),
       })),
-      { name: 'pine-a', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.55, 0.60, 0.42] },
-      { name: 'pine-b', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.49, 0.56, 0.42] },
-      { name: 'pine-c', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.52, 0.57, 0.42] },
+      { name: 'pine-a', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.52, 0.64, 0.26] },
+      { name: 'pine-b', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.45, 0.58, 0.25] },
+      { name: 'pine-c', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.50, 0.60, 0.26] },
     ];
     defs.forEach((def, ki) => {
       const lod0 = def.build(makeRng(hash2(this.seed, 1000 + ki * 7)), 0, def.variant);
@@ -646,7 +653,7 @@ export class Vegetation {
     const half = this.half - 6;
     const trees = [];
     const kindsBySpecies = this.kindsBySpecies;
-    const pushTree = (px, pz, h, slope, p, horizon, fringe = false) => {
+    const pushTree = (px, pz, h, slope, p, horizon, fringe = false, old = 0) => {
       if (rng() > p) return;
       const coniferP = clamp(smoothstep(20, 70, h - wl) * 0.85 + 0.06 + 0.35 * this.clusterNoise.fbm2D(px / 190 + 4, pz / 190 - 9, 2), 0, 1);
       // palms own the shore and thin out as the ground climbs
@@ -654,16 +661,17 @@ export class Vegetation {
       const species = fringe ? 1 : rng() < coniferP * smoothstep(8, 30, h - wl) ? 2 : (rng() < palmP ? 1 : 0);
       const ks = kindsBySpecies[species];
       const kind = ks[Math.min(ks.length - 1, Math.floor(rng() * ks.length))];
-      const sxz = clamp(1 + rng.gaussian() * 0.13, 0.74, 1.32) * (horizon ? 1.15 : 1);
+      const sxz = clamp(1 + rng.gaussian() * 0.13, 0.74, 1.32) * (horizon ? 1.15 + 0.2 * old : 1 + 0.28 * old);
       const sy = sxz * rng.range(0.9, 1.15);
       // per-instance colour: ±8° hue (warm ↔ cool), ±15 % value, a few autumn-tinged broadleaves
       const hueS = rng.range(-1, 1), val = rng.range(0.85, 1.15);
-      let r = val * (1 + 0.16 * hueS), g = val * (1 + 0.02 * hueS), b = val * (1 - 0.22 * hueS);
+      let r = val * (1 + 0.16 * hueS) * (1 - 0.16 * old), g = val * (1 + 0.02 * hueS) * (1 - 0.10 * old), b = val * (1 - 0.22 * hueS) * (1 - 0.20 * old);
       if (species === 0 && rng() < 0.07) { r *= 1.18; g *= 0.96; b *= 0.68; }
       if (species === 2) { r *= 0.95; b *= 1.04; }
-      trees.push({ x: px, y: h - 0.12, z: pz, sxz, sy, yaw: rng.range(0, Math.PI * 2), kind, species, horizon, alive: 1, r, g, b });
+      trees.push({ x: px, y: h - 0.12, z: pz, sxz, sy, yaw: rng.range(0, Math.PI * 2), kind, species, horizon, deep: old, alive: 1, r, g, b });
     };
     // in-map trees (full LOD chain)
+    const deep = { v: 0 };
     for (let z = -half; z <= half; z += spacing) {
       for (let x = -half; x <= half; x += spacing) {
         const px = x + rng.range(-0.48, 0.48) * spacing, pz = z + rng.range(-0.48, 0.48) * spacing;
@@ -677,16 +685,19 @@ export class Vegetation {
         }
         if (h < wl + 1.6) continue;
         if (slope > 0.42) continue;
-        let p = this.forestMask(px, pz, h, slope);
+        let p = this.forestMask(px, pz, h, slope, null, deep);
         if (p < 0.01) continue;
         const gi = this.groundInfo(px, pz);
         if (gi.rock > 0.35 || gi.sand > 0.6) continue;
         p *= 1 - smoothstep(0.28, 0.42, slope);
-        // trees ONLY live in stands / copses — a lone tree standing in open meadow was the round-3 note
-        const cl = this._clump(px, pz);
+        // at the edges and in the open, trees ONLY live in stands / copses — a lone tree standing in open
+        // meadow was the round-3 note. Further in, the glades close and the crowns meet.
+        const cl = lerp(this._clump(px, pz), 1.05, deep.v * 0.8);
         if (cl < 0.62) continue;
         p *= 1.5 * lerp(0.18, 1, clamp((cl - 0.55) / 0.62, 0, 1));
-        pushTree(px, pz, h, slope, p, 0);
+        // old trees stand further apart and spread wider: a closed wood for half the trunks
+        p *= lerp(1, WOOD_DENSITY, deep.v);
+        pushTree(px, pz, h, slope, p, 0, false, deep.v);
       }
     }
     // horizon ring (impostor only): coarser, from the 8 m outer grid
@@ -701,11 +712,10 @@ export class Vegetation {
           if (h < wl + 1.6) continue;
           const slope = hm.getSlopeAny(px, pz);
           if (slope > 0.4) continue;
-          const cl = this._clump(px, pz);
-          const p0 = this.forestMask(px, pz, h, slope);
+          const p0 = this.forestMask(px, pz, h, slope, null, deep), cl = lerp(this._clump(px, pz), 1.05, deep.v * 0.8);
           if (cl < 0.62) continue;
-          const p = p0 * 1.3 * (1 - smoothstep(0.28, 0.4, slope)) * lerp(0.18, 1, clamp((cl - 0.55) / 0.62, 0, 1));
-          pushTree(px, pz, h, slope, p, 1);
+          const p = p0 * 1.3 * (1 - smoothstep(0.28, 0.4, slope)) * lerp(0.18, 1, clamp((cl - 0.55) / 0.62, 0, 1)) * lerp(1, 0.62, deep.v);
+          pushTree(px, pz, h, slope, p, 1, false, deep.v);
         }
       }
     }

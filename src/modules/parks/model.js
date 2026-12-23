@@ -1,14 +1,15 @@
 /**
  * Parks and decorations as data: what there is, what may go where, what it costs and what it does for the
- * neighbours. No rendering here (see index.js), so it runs in node for the tests.
+ * neighbours. Holding ground, growing and giving way is what all areas do (shared/areas.js). No rendering here (see
+ * index.js), so it runs in node for the tests.
  *
  * Park:  { id, kind: 'park', style, name, seed, x, z, area, bounds, outline, region, layout, cleared, decor }
  * Decor: { id, kind: 'decor', type, prop, x, z, yaw, s, r, park }   park = id of the park it stands in, or null
  */
 import { PARK_STYLES, PARK_REFUND, PARK_MIN, PARK_MAX, DECOR } from '../../shared/parkCatalog.js';
-import { hash2, hashString } from '../../shared/random.js';
+import { Areas } from '../../shared/areas.js';
+import { hash2 } from '../../shared/random.js';
 import { inPoly, inRect } from '../../shared/plots.js';
-import { fillBlock, regionOf, sweepBrush, sweepRect } from './shape.js';
 import { layOut } from './layout.js';
 
 const NAMES = {
@@ -17,24 +18,20 @@ const NAMES = {
   garden: ['Surgeon’s Garden', 'Physic Garden', 'The Apothecary’s Beds', 'Feverfew Garden', 'Aloe Court', 'Madame’s Garden', 'The Lime Walk'],
   battery: ['King’s Teeth', 'The Half Moon', 'Black Battery', 'Gunner’s Rest', 'Old Thunder', 'The Watchdogs', 'Powder Point'],
 };
-const HOLDS = { service: 'a public building stands here', landmark: 'this ground is taken' };
+const HOLDS = { landmark: 'this ground is taken', farm: 'a field grows here' };
 
-export class ParksModel {
+const PARK = { kind: 'park', key: 'style', noun: 'park', types: PARK_STYLES, refund: PARK_REFUND, min: PARK_MIN, max: PARK_MAX };
+
+export class ParksModel extends Areas {
   constructor(world, events) {
-    this.world = world;
-    this.events = events;
-    this.list = [];
+    super(world, events, PARK);
+    this.names = NAMES;
     this.decor = [];
-    this._byId = new Map();
-    this._next = 1;
-    this.version = 0;
-    /** index.js hooks in here to draw what changed: (park, 'laid' | 'gone') and ('decor') */
-    this.onPark = () => {};
+    /** index.js hooks in here to draw what changed: onArea(park, 'laid' | 'dressed' | 'gone') and onDecor() */
     this.onDecor = () => {};
   }
+  _new() { return { cleared: [] }; }
 
-  get(id) { return this._byId.get(id) || null; }
-  at(x, z) { const c = this.world.land.at(x, z); return c && c.kind === 'park' ? c.entity : null; }
   _bump(type, entity) {
     this.version++;
     // what the player added makes a park a little finer, up to a point
@@ -45,77 +42,15 @@ export class ParksModel {
   }
 
   // ------------------------------------------------------------------ laying out
-  /** The ground for one gesture: { a, b } a dragged rectangle, { points, r } a brush stroke, { x, z } fill the block. */
-  region(shape) {
-    if (shape.region) return shape.region;
-    if (shape.a) return sweepRect(this.world, shape.a, shape.b);
-    if (shape.points) return sweepBrush(this.world, shape.points, shape.r || 7);
-    return fillBlock(this.world, shape.x, shape.z);
-  }
-
-  /**
-   * What would come of a gesture → { ok, reason, region, cost, area, joins }. `joins` is a park of the same
-   * style next door, which would simply grow.
-   */
-  survey(shape, style, { free = false } = {}) {
-    const def = PARK_STYLES[style], region = this.region(shape);
-    const joins = region.cells ? this._neighbour(region, style) : null;
-    const cost = Math.round((region.area || 0) * def.cost / 10) * 10, out = { ok: false, region, area: region.area || 0, cost, joins };
-    if (region.reason && !(joins && region.area >= 12 && region.area <= PARK_MAX)) return { ...out, reason: region.reason };
-    if (joins && joins.area + region.area > PARK_MAX) return { ...out, reason: `${joins.name} is as large as a park can be` };
-    if (!free && this.world.economy.money < cost) return { ...out, reason: 'not enough money' };
-    return { ...out, ok: true };
-  }
-
-  _neighbour(region, style) {
-    const { land } = this.world;
-    const seen = new Map();
-    for (const loop of region.outline || []) for (const p of loop) for (const [dx, dz] of [[1.8, 0], [-1.8, 0], [0, 1.8], [0, -1.8]]) {
-      const c = land.at(p.x + dx, p.z + dz);
-      if (c && c.kind === 'park' && c.entity.style === style) seen.set(c.entity, (seen.get(c.entity) || 0) + 1);
-    }
-    let best = null, most = 5;                                    // touching at a corner is not next door
-    for (const [park, n] of seen) if (n > most) { most = n; best = park; }
-    return best;
-  }
-
-  create(shape, style, opts = {}) {
-    if (!PARK_STYLES[style]) return this._refuse('unknown park style', opts);
-    const s = this.survey(shape, style, opts);
-    if (!s.ok) return this._refuse(s.reason, opts);
-    if (!opts.free) this.world.economy.money -= s.cost;
-    let park = s.joins;
-    if (park) this._settle(park, regionOf(this.world, [...park.region.cells, ...s.region.cells], { ignore: park.id }), 'grown');
-    else {
-      const id = 'park-' + this._next++, seed = opts.seed != null ? opts.seed : hash2(this.world.seed, hashString(id));
-      const names = NAMES[style].filter((n) => !this.list.some((p) => p.name === n)), pool = names.length ? names : NAMES[style];
-      park = { id, kind: 'park', style, name: opts.name || pool[hash2(seed, 5) % pool.length], seed, cleared: [] };
-      this.list.push(park);
-      this._byId.set(id, park);
-      this._settle(park, s.region, 'added');
-    }
-    if (s.cost && !opts.free) this.events.emit('economy:changed', this.world.economy);
-    return park;
-  }
-  _refuse(reason, opts) {
-    this.lastError = reason;
-    if (!opts.silent) this.events.emit('notification', { kind: 'warning', title: 'No park here', text: reason[0].toUpperCase() + reason.slice(1) + '.' });
-    return null;
-  }
-
-  /** Give a park its ground (new, grown or trimmed) and lay it out. */
-  _settle(park, region, change) {
-    Object.assign(park, { region, area: region.area, x: region.x, z: region.z, bounds: region.bounds, outline: region.outline });
-    this.world.land.claim(park.id, { kind: 'park', cells: region.cells, entity: park });
-    this._layOut(park, change);
-  }
-  _layOut(park, change) {
+  _laid(park, change) {
     park.layout = layOut(this.world, park.region, { style: park.style, seed: park.seed });
     park.upkeep = Math.round(park.area / 100 * PARK_STYLES[park.style].upkeep);
     for (const d of this.decor) if (this.at(d.x, d.z) === park) d.park = park.id; else if (d.park === park.id) d.park = null;
-    this.onPark(park, 'laid');
+    this.onArea(park, 'laid');
     this._bump(change, park);
   }
+  _gone(park) { this.onArea(park, 'gone'); }
+  _spared(park) { if (park.layout.gates.length < 2) this._laid(park, 'changed'); }       // a new street may be a new way in
 
   /** What still stands of the layout after the player cleared or decorated over parts of it. */
   itemsOf(park) {
@@ -125,64 +60,28 @@ export class ParksModel {
 
   /** Change the style (paid like a new park, less half of the old one) or draw another layout (free). */
   restyle(id, style, opts = {}) {
-    const park = this.get(id), def = PARK_STYLES[style];
-    if (!park || !def) return false;
-    const cost = style === park.style ? 0 : Math.max(0, Math.round(park.area * (def.cost - PARK_STYLES[park.style].cost * PARK_REFUND) / 10) * 10);
-    if (!opts.free && this.world.economy.money < cost) { this._refuse('not enough money', opts); return false; }
-    if (!opts.free && cost) { this.world.economy.money -= cost; this.events.emit('economy:changed', this.world.economy); }
-    if (NAMES[park.style].includes(park.name) && style !== park.style) park.name = NAMES[style][hash2(park.seed, 9) % NAMES[style].length];
-    park.style = style;
+    const park = this.get(id);
+    if (!park || !PARK_STYLES[style] || !this._retype(park, style, opts)) return false;
     park.seed = hash2(park.seed, 77);
     park.cleared = [];
-    this._layOut(park, 'changed');
+    this._laid(park, 'changed');
     return true;
   }
 
-  remove(id, { refund = false } = {}) {
+  remove(id, opts = {}) {
     const park = this.get(id);
     if (!park) return false;
-    if (refund) this._pay(this.refundFor(park));
-    for (const d of this.decor.filter((x) => x.park === id)) this._drop(d);
+    if (opts.refund) this._pay(this.refundFor(park));
+    for (const d of this.decor.filter((x) => x.park === id)) this._dropDecor(d);
     this.onDecor();
-    this.list.splice(this.list.indexOf(park), 1);
-    this._byId.delete(id);
-    this.world.land.release(id);
-    this.onPark(park, 'gone');
-    this._bump('removed', park);
-    return true;
+    return super.remove(id);
   }
   refundFor(e) {
     if (e.kind === 'decor') return Math.round(DECOR[e.type].cost * PARK_REFUND);
     return Math.round((e.area * PARK_STYLES[e.style].cost + this.decor.reduce((a, d) => a + (d.park === e.id ? DECOR[d.type].cost : 0), 0)) * PARK_REFUND);
   }
-  _pay(sum) { if (sum) { this.world.economy.money += sum; this.events.emit('economy:changed', this.world.economy); } }
 
-  /**
-   * A street went in or came out: parks give up the ground under it and close up. One cut in two becomes
-   * two parks; one with too little left goes, and half of its price comes back.
-   */
-  reshape() {
-    const road = this.world.land.syncRoads();
-    for (const park of [...this.list]) {
-      const cut = park.region.cells.some((k) => road[k]);
-      if (!cut && !(park.layout.gates.length < 2)) continue;
-      if (!cut) { this._layOut(park, 'changed'); continue; }
-      const old = park.region.cells, next = regionOf(this.world, old, { ignore: park.id });
-      if (next.reason) {
-        this.events.emit('notification', { kind: 'info', title: `${park.name} is gone`, text: 'The new street left too little of it. Half of what it cost was paid back.' });
-        this.remove(park.id, { refund: true });
-        continue;
-      }
-      this._settle(park, next, 'trimmed');
-      for (let kept = new Set(next.cells), rest = old; ;) {
-        rest = rest.filter((k) => !kept.has(k));
-        const other = rest.length > PARK_MIN ? regionOf(this.world, rest) : { reason: 'nothing left' };
-        if (other.reason || !this.create({ region: other }, park.style, { free: true, silent: true })) break;
-        kept = new Set(other.cells);
-      }
-    }
-    this.tidy();
-  }
+  reshape() { super.reshape(); this.tidy(); }
 
   // ------------------------------------------------------------------ decorations
   /** May `type` stand at (x, z)? → { ok, reason } */
@@ -194,7 +93,7 @@ export class ParksModel {
     if (w.land.isRoad(x, z) || (def.r > 0.8 && w.land.isRoad(x + def.r * 0.6, z) && w.land.isRoad(x, z + def.r * 0.6))) return no('keep the street clear');
     if (this._walls(x, z, def.r * 0.5)) return no('a building is in the way');
     const c = w.land.at(x, z);
-    if (c && c.kind === 'landmark') return no(HOLDS.landmark);
+    if (c && HOLDS[c.kind]) return no(HOLDS[c.kind]);
     if (this.decor.some((d) => Math.hypot(d.x - x, d.z - z) < Math.min((d.r + def.r) * 0.62, Math.max(d.r, def.r)))) return no('something stands here already');
     if (!free && w.economy.money < def.cost) return no('not enough money');
     return { ok: true };
@@ -223,36 +122,36 @@ export class ParksModel {
     return Math.atan2(to.x - x, to.z - z) + (def.away ? Math.PI : 0);
   }
 
-  decorate(type, x, z, { yaw = null, free = false, silent = false, s = null } = {}) {
+  decorate(type, x, z, { yaw = null, free = false, silent = false, s = null, far = 0 } = {}) {
     const ok = this.canDecorate(type, x, z, { free });
     if (!ok.ok) { this.lastError = ok.reason; if (!silent) this._refuse(ok.reason, {}); return null; }
     const def = DECOR[type], n = hash2(Math.round(x * 16), Math.round(z * 16) ^ this._next);
     const park = this.at(x, z);
-    const d = { id: 'decor-' + this._next++, kind: 'decor', type, prop: def.kinds[n % def.kinds.length], name: def.name, x, z, yaw: yaw == null ? this.facing(type, x, z) : yaw, s: s || (def.free ? 0.88 + (n >>> 8) % 100 / 400 : 1), r: def.r, park: park ? park.id : null };
+    const d = { id: 'decor-' + this._next++, kind: 'decor', type, prop: def.kinds[n % def.kinds.length], name: def.name, x, z, yaw: yaw == null ? this.facing(type, x, z) : yaw, s: s || (def.free ? 0.88 + (n >>> 8) % 100 / 400 : 1), r: def.r, park: park ? park.id : null, far };
     this.decor.push(d);
     this._byId.set(d.id, d);
     if (!free) { this.world.economy.money -= def.cost; this.events.emit('economy:changed', this.world.economy); }
     this.onDecor(d);
-    if (park) this.onPark(park, 'dressed');
+    if (park) this.onArea(park, 'dressed');
     this._bump('decor', d);
     return d;
   }
 
-  _drop(d) { this.decor.splice(this.decor.indexOf(d), 1); this._byId.delete(d.id); }
+  _dropDecor(d) { this.decor.splice(this.decor.indexOf(d), 1); this._byId.delete(d.id); }
   /** Take away one decoration, or one thing a park came with. */
   removeDecor(id, { refund = false } = {}) {
     const d = this.get(id);
     if (!d || d.kind !== 'decor') return false;
     if (refund) this._pay(this.refundFor(d));
-    this._drop(d);
+    this._dropDecor(d);
     this.onDecor(d);
-    if (d.park && this.get(d.park)) this.onPark(this.get(d.park), 'dressed');
+    if (d.park && this.get(d.park)) this.onArea(this.get(d.park), 'dressed');
     this._bump('decor', d);
     return true;
   }
   clearItem(park, item) {
     park.cleared.push({ x: item.x, z: item.z, r: 0.5 });
-    this.onPark(park, 'dressed');
+    this.onArea(park, 'dressed');
     this._bump('decor', park);
     return true;
   }
@@ -270,41 +169,34 @@ export class ParksModel {
   tidy(where = null) {
     const { land } = this.world;
     const lost = this.decor.filter((d) => (!where || (Math.abs(d.x - where.x) < 60 && Math.abs(d.z - where.z) < 60))
-      && (land.isRoad(d.x, d.z) || this._walls(d.x, d.z, 0) || (!d.park && this._plotted(d))));
+      && (land.isRoad(d.x, d.z) || this._walls(d.x, d.z, 0) || (!d.park && (this._plotted(d) || this._sown(d)))));
     if (!lost.length) return;
-    for (const d of lost) this._drop(d);
+    for (const d of lost) this._dropDecor(d);
     this.onDecor();
     this._bump('decor', null);
   }
+  _sown(d) { const c = this.world.land.at(d.x, d.z); return !!c && c.kind === 'farm'; }
   _plotted(d) { return ((this.world.services && this.world.services.list) || []).some((s) => s.plot && inPoly(s.plot.poly, d.x, d.z) && inRect(s, d.x, d.z, 0.5)); }
 
   // ------------------------------------------------------------------ undo (see core/History)
+  _facts(p) { return { seed: p.seed, cleared: p.cleared.slice() }; }
+  _differs(w) { return w.seed !== w.area.seed || w.cleared.length !== w.area.cleared.length; }
+  _restore(park, { seed, cleared }) { Object.assign(park, { seed, cleared: cleared.slice() }); }
   keeper() {
-    const facts = (p) => ({ park: p, region: p.region, style: p.style, seed: p.seed, name: p.name, cleared: p.cleared.slice() });
     return {
-      look: () => ({ parks: this.list.map(facts), decor: this.decor.slice() }),
+      look: () => ({ parks: this._look(), decor: this.decor.slice() }),
       diff: (before) => {
-        const had = new Set(before.parks.map((w) => w.park)), stood = new Set(before.decor);
-        const added = this.list.filter((p) => !had.has(p)), decorAdded = this.decor.filter((d) => !stood.has(d)), decorGone = before.decor.filter((d) => this.get(d.id) !== d);
-        const changed = before.parks.filter((w) => this.get(w.park.id) !== w.park || w.region !== w.park.region || w.style !== w.park.style || w.seed !== w.park.seed || w.cleared.length !== w.park.cleared.length);
-        return added.length || changed.length || decorAdded.length || decorGone.length ? { added, changed, decorAdded, decorGone } : null;
+        const stood = new Set(before.decor), parks = this._diffAreas(before.parks);
+        const decorAdded = this.decor.filter((d) => !stood.has(d)), decorGone = before.decor.filter((d) => this.get(d.id) !== d);
+        return parks || decorAdded.length || decorGone.length ? { parks, decorAdded, decorGone } : null;
       },
-      put: ({ added, changed, decorAdded, decorGone }) => {
-        for (const d of decorAdded) if (this.get(d.id) === d) this._drop(d);
-        for (const p of added) {                                   // what stood there before the park did stays
-          this.list.splice(this.list.indexOf(p), 1);
-          this._byId.delete(p.id);
-          for (const d of this.decor) if (d.park === p.id) d.park = null;
-          this.onPark(p, 'gone');
-        }
-        for (const p of [...added, ...changed.map((w) => w.park)]) this.world.land.release(p.id);
+      put: ({ parks, decorAdded, decorGone }) => {
+        for (const d of decorAdded) if (this.get(d.id) === d) this._dropDecor(d);
+        // what stood there before the park did stays
+        for (const p of (parks && parks.added) || []) for (const d of this.decor) if (d.park === p.id) d.park = null;
         for (const d of decorGone) if (!this.get(d.id)) { this.decor.push(d); this._byId.set(d.id, d); }
-        for (const { park, region, style, seed, name, cleared } of changed) {
-          if (!this.get(park.id)) { this.list.push(park); this._byId.set(park.id, park); }
-          Object.assign(park, { style, seed, cleared: cleared.slice(), name: style === park.style ? park.name : name });
-          this._settle(park, region, 'changed');
-        }
-        for (const d of [...decorAdded, ...decorGone]) { const p = this.at(d.x, d.z); d.park = p ? p.id : null; if (p) this.onPark(p, 'dressed'); }
+        if (parks) this._putAreas(parks);
+        for (const d of [...decorAdded, ...decorGone]) { const p = this.at(d.x, d.z); d.park = p ? p.id : null; if (p) this.onArea(p, 'dressed'); }
         this.onDecor();
         this._bump('decor', null);
       },
