@@ -105,15 +105,15 @@ export async function buildDemoCity(ctx) {
   ]);
   // Reserve plots near the workshops and scattered outlying settlements.
   const UTIL = [
-    { t: 'granary', u: IND_U1 - 40, v: IND_V0 + 34, r: 30 },
-    { t: 'granary', u: -310, v: COAST_V + GRID_V0 - 96, r: 30 },
-    { t: 'customs', u: IND_U0 - 130, v: IND_V0 + 18, r: 30 },
-    { t: 'customs', u: -300, v: HW_V + 150, r: 30 },
-    { t: 'hide', u: 470, v: HW_V + 58, r: 30 },
-    { t: 'watch', u: IND_U0 + 200, v: IND_V1 - 34, r: 30 },
-    { t: 'church', u: GRID_U0 - 300, v: COAST_V + ROWS[4] + 30, r: 30 },
-    { t: 'well', u: GRID_U0 - 316, v: COAST_V + ROWS[6] - 30, r: 30 },
-    { t: 'well', u: GRID_U1 + 246, v: COAST_V + ROWS[2] - 20, r: 30 },
+    { t: 'granary', u: IND_U1 - 40, v: IND_V0 + 34 },
+    { t: 'granary', u: -310, v: COAST_V + GRID_V0 - 96 },
+    { t: 'customs', u: IND_U0 - 130, v: IND_V0 + 18 },
+    { t: 'customs', u: -300, v: HW_V + 150 },
+    { t: 'hide', u: 470, v: HW_V + 58 },
+    { t: 'watch', u: IND_U0 + 200, v: IND_V1 - 34 },
+    { t: 'church', u: GRID_U0 - 300, v: COAST_V + ROWS[4] + 30 },
+    { t: 'well', u: GRID_U0 - 170, v: COAST_V + ROWS[4] + 158 },
+    { t: 'well', u: GRID_U1 + 190, v: COAST_V + ROWS[3] - 120 },
   ];
   const PARKS = new Map([['8,2', 'market'], ['2,3', 'grove'], ['9,5', 'garden']]);
   const SITE_BLOCK = '2,2';   // zoned last -> visible construction
@@ -131,6 +131,7 @@ export async function buildDemoCity(ctx) {
     if (t === undefined) {
       const u = (COLS[i] + COLS[i + 1]) / 2, v = COAST_V + (ROWS[j] + ROWS[j + 1]) / 2;
       t = zoneFor(u, v - CORE_V, world.rng.fork(0x51de + i * 977 + j * 31));
+      if (CIVIC.has(key) && t.startsWith('res')) t = j < 4 ? 'com-high' : 'com-low';   // shops gather round a public building
       blockTypes.set(key, t);
     }
     return t;
@@ -461,6 +462,7 @@ export async function buildDemoCity(ctx) {
   } catch (err) {
     console.error('[demo] services failed', err);
   }
+  roads.clearBeds?.();          // the landmarks' pads blend out over the streets round them
   mark('services');
 
   // ------------------------------------------------------------------ 4b. parks

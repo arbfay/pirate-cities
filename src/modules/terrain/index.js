@@ -251,6 +251,12 @@ export async function init(ctx) {
       pushDirty(hm.conformPath(points, width, falloff), minX - reach, minZ - reach, maxX + reach, maxZ + reach);
       vegetation.clearPolyline(points, width + 3);
     },
+    /** Cut the ground down to a street's bed where a neighbour's grading pushed it back up through the paving. */
+    capPath: (points, width) => {
+      if (!points || points.length < 2) return;
+      const xs = points.map((p) => p.x), zs = points.map((p) => p.z), r = width / 2 + 3;
+      pushDirty(hm.conformPath(points, width, 0.01, true), Math.min(...xs) - r, Math.min(...zs) - r, Math.max(...xs) + r, Math.max(...zs) + r);
+    },
     /** Conform a disc (junction pad) to height y with a smooth falloff. */
     conformDisc: (x, z, r, y, falloff = 6) => {
       if (y == null) y = hm.getHeight(x, z);

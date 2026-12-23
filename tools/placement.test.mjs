@@ -157,10 +157,13 @@ test('parks grow, get trimmed by streets, keep houses out and pay half back', ()
   t.zone();
   for (const l of t.grid.lots) assert.ok(!t.parks.at(l.x, l.z), 'no house in a park');
   assert.equal(t.services.canPlace('well', -20, 30, { snap: false }).reason, 'a park is laid out here');
-  const full = park.area;
+  const full = park.area, count = t.parks.list.length;
   t.roads.build([{ x: 10, z: 0 }, { x: 10, z: 100 }]);
   t.parks.reshape();
-  assert.ok(park.area < full && park.area > 0);
+  assert.equal(t.parks.list.length, count + 1, 'cut in two, it becomes two parks');
+  const half = t.parks.list.at(-1);
+  assert.equal(half.style, 'garden');
+  assert.ok(park.area < full && park.area + half.area > full * 0.75);
   for (const it of park.layout.items) assert.ok(!t.world.land.isRoad(it.x, it.z), it.kind + ' in the street');
   const purse = t.world.economy.money, due = t.parks.refundFor(park);
   assert.equal(due, Math.round(park.area * PARK_STYLES.garden.cost * PARK_REFUND));

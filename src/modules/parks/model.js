@@ -5,7 +5,7 @@
  * Park:  { id, kind: 'park', style, name, seed, x, z, area, bounds, outline, region, layout, cleared, decor }
  * Decor: { id, kind: 'decor', type, prop, x, z, yaw, s, r, park }   park = id of the park it stands in, or null
  */
-import { PARK_STYLES, PARK_REFUND, PARK_MAX, DECOR } from '../../shared/parkCatalog.js';
+import { PARK_STYLES, PARK_REFUND, PARK_MIN, PARK_MAX, DECOR } from '../../shared/parkCatalog.js';
 import { hash2, hashString } from '../../shared/random.js';
 import { inPoly, inRect } from '../../shared/plots.js';
 import { fillBlock, regionOf, sweepBrush, sweepRect } from './shape.js';
@@ -157,18 +157,29 @@ export class ParksModel {
   }
   _pay(sum) { if (sum) { this.world.economy.money += sum; this.events.emit('economy:changed', this.world.economy); } }
 
-  /** A street went in or came out: parks give up the ground under it and close up, or go if little is left. */
+  /**
+   * A street went in or came out: parks give up the ground under it and close up. One cut in two becomes
+   * two parks; one with too little left goes, and half of its price comes back.
+   */
   reshape() {
     const road = this.world.land.syncRoads();
     for (const park of [...this.list]) {
       const cut = park.region.cells.some((k) => road[k]);
       if (!cut && !(park.layout.gates.length < 2)) continue;
       if (!cut) { this._layOut(park, 'changed'); continue; }
-      const next = regionOf(this.world, park.region.cells, { ignore: park.id });
+      const old = park.region.cells, next = regionOf(this.world, old, { ignore: park.id });
       if (next.reason) {
         this.events.emit('notification', { kind: 'info', title: `${park.name} is gone`, text: 'The new street left too little of it. Half of what it cost was paid back.' });
         this.remove(park.id, { refund: true });
-      } else this._settle(park, next, 'trimmed');
+        continue;
+      }
+      this._settle(park, next, 'trimmed');
+      for (let kept = new Set(next.cells), rest = old; ;) {
+        rest = rest.filter((k) => !kept.has(k));
+        const other = rest.length > PARK_MIN ? regionOf(this.world, rest) : { reason: 'nothing left' };
+        if (other.reason || !this.create({ region: other }, park.style, { free: true, silent: true })) break;
+        kept = new Set(other.cells);
+      }
     }
     this.tidy();
   }

@@ -670,6 +670,22 @@ export class RoadNetwork {
         api.clearVegetationPath(pts, seg.width + extra);
       }
     }
+    // each corridor blends out over its neighbours, so where a lane climbs away from a market street its bank
+    // could come up through the cobbles: once all are graded, cut every bed clear again
+    // (theirs and the ones they meet, which were graded earlier)
+    const near = new Set(segIds);
+    for (const sid of segIds) { const seg = this.segments.get(sid); for (const nid of seg ? [seg.a, seg.b] : []) for (const other of (this.nodes.get(nid) || { segments: [] }).segments) near.add(other); }
+    this.clearBeds(near);
+  }
+
+  /** Cut the ground down to the bed of the given streets (all of them by default) wherever it stands above it. */
+  clearBeds(segIds = this.segments.keys()) {
+    const api = this.world.terrain.api;
+    if (!api || typeof api.capPath !== 'function') return;
+    for (const sid of segIds) {
+      const seg = this.segments.get(sid);
+      if (seg && seg.points.length) api.capPath(seg.points.map((p) => ({ x: p.x, y: p.y - bedDrop(ROAD_TYPES[seg.type]), z: p.z })), seg.width + 1.2);
+    }
   }
 
   /** Conform terrain for the touched segments/nodes plus neighbours whose corridors a falloff could touch. */

@@ -25,9 +25,10 @@ With the development server running, these links skip the menu.
 ## Build your first neighbourhood
 
 1. Press **1** and click twice to lay a street. Press **G** to snap road points to the grid.
-2. Press **2** and paint residential zones along the street. Leave space for shops and workshops so new arrivals can find jobs. Let the clock run while buildings go up.
-3. Press **3** to dig a well and build a granary near the homes. Press **5** to check which households they reach.
+2. Press **2** and paint residential zones along the street. Leave space for shops and workshops so new arrivals can find jobs. Plots follow the street round its bends, and houses fill them back to the garden fence. Let the clock run while buildings go up.
+3. Press **3** to dig a well and build a granary near the homes. They snap to the street with a yard of their own, and any house they would replace shows in red before you click. Press **6** to check which households they reach.
 4. Place a pub near the well. Select it to check the kitchen's water supply, then hover over the treasury to see how much excise the port earns each week.
+5. Press **4** and click the empty middle of a block to turn it into a park. Homes nearby gain value and their people cheer up.
 
 ![A Dockside Pub with the eight port services open in the build menu](assets/port-services.jpg)
 
@@ -44,6 +45,20 @@ With the development server running, these links skip the menu.
 | Customs House | Collects duties on staffed shops and workshops within reach. |
 | Navigators’ Guild | Trains apprentices over time, increasing customs revenue and demand for merchant offices. |
 
+## Parks and squares
+
+Choose a Palm Grove, Market Square, Physic Garden or Shore Battery, then lay it out in one of three ways.
+
+- **Click** leftover ground to fill it, right up to the streets, plots and water round it.
+- **Drag** a rectangle, square to the nearest street.
+- Hold **Shift** and paint any shape. **[** and **]** change the brush.
+
+A park keeps its ground. Houses grow round it, a new street trims it or cuts it in two, and laying out more of the same style next door makes it larger. Select a park to shuffle its layout for free or change its style.
+
+The same menu has palms, benches, lanterns, stalls, cannon and ten other things to stand in a park, or anywhere else there is room. Click for one, drag for a row, and right-click to take one away.
+
+![A Physic Garden laid out between the houses, with the Parks menu open](assets/parks.jpg)
+
 **Harbour development is next.** The demo's sailing ships and piers are scenery. Customs revenue currently comes from local jobs. Buildable docks, shipyards and cargo voyages that affect the economy are planned.
 
 ## Controls
@@ -53,8 +68,10 @@ With the development server running, these links skip the menu.
 | Pan / orbit / zoom | WASD or arrow keys / right-drag / mouse wheel |
 | Reset camera | Home |
 | Roads / zoning / services | 1 / 2 / 3 |
-| Demolish / charts | 4 / 5 |
-| Rotate a service before placing it | Comma or period |
+| Parks / demolish / charts | 4 / 5 / 6 |
+| Place a service off the street, at any angle | Shift, then comma or period to turn it |
+| Turn a decoration before placing it | Comma or period |
+| Brush size for zones and parks | [ and ] |
 | Cycle options / cancel | Tab / Esc |
 | Pause or resume / change speed | Space / + or − |
 | Toggle grid / hide interface | G / H |
@@ -62,7 +79,7 @@ With the development server running, these links skip the menu.
 
 ## Development
 
-Pirate Cities uses Three.js and Vite. The [architecture guide](ARCHITECTURE.md) describes how the [simulation](src/modules/simulation), [interface](src/modules/ui) and other modules share the world. The [service catalogue](src/shared/portServices.js) defines prices, upkeep, capacities and coverage radii.
+Pirate Cities uses Three.js and Vite. The [architecture guide](ARCHITECTURE.md) describes how the [simulation](src/modules/simulation), [interface](src/modules/ui) and other modules share the world. The [service catalogue](src/shared/portServices.js) defines prices, upkeep, capacities and coverage radii, and the [park catalogue](src/shared/parkCatalog.js) does the same for parks and decorations.
 
 ```sh
 node --test tools/*.test.mjs

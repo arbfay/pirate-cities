@@ -188,7 +188,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.052, 0.040, 0.028), zgPool * 0.8
 #ifdef ZG_LAWN
 {
   vec3 soil = texture2D(uDirtMap, vMapUv * uDirtTile).rgb * uDirtTint;
-  soil = mix(soil, vec3(dot(soil, vec3(0.33))) * vec3(1.22, 0.90, 0.60), 0.85);          // warmer than the scan, which reads violet from above
+  soil = mix(soil, vec3(dot(soil, vec3(0.33))) * vec3(2.60, 1.85, 1.15), 0.85);          // warmer than the scan, which reads violet from above
   diffuseColor.rgb = mix(diffuseColor.rgb, soil * mix(0.86, 1.16, zg_n(zgW * 0.9)), clamp(zgDirt, 0.0, 1.0));
 }
 #endif
@@ -211,6 +211,7 @@ const FRAG_NORMAL = /* glsl */ `
 const FRAG_ROUGH = /* glsl */ `
 #include <roughnessmap_fragment>
 roughnessFactor = clamp(roughnessFactor + zgRough + 0.06 * (zg_n(vWPosG.xz * 0.09) - 0.5), 0.05, 1.0);
+roughnessFactor = mix(roughnessFactor, 1.0, zgDirt);
 roughnessFactor = mix(roughnessFactor, 0.08, zgPool);
 `;
 
@@ -274,7 +275,7 @@ export async function createGroundMaterials(ctx) {
       mat.defines = { ZG_LAWN: '' };
     }
     mat.userData.uniforms = u;
-    mat.customProgramCacheKey = () => 'zoning-ground-' + def.key + '-port4';
+    mat.customProgramCacheKey = () => 'zoning-ground-' + def.key + '-port6';
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, u);
       shader.vertexShader = shader.vertexShader

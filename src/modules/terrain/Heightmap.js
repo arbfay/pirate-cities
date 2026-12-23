@@ -453,7 +453,8 @@ export class Heightmap {
    * Heights are interpolated along the polyline (no terraces), every grid point is touched once.
    * Returns the modified grid bounds {i0,i1,j0,j1} or null.
    */
-  conformPath(points, width, falloff = 6) {
+  /** `lowerOnly` cuts away what stands above the bed and leaves everything else alone. */
+  conformPath(points, width, falloff = 6, lowerOnly = false) {
     if (!points || points.length < 2) return null;
     const { N, spacing, half, data } = this;
     const r = width / 2, reach = r + falloff;
@@ -492,6 +493,7 @@ export class Heightmap {
       const w = d <= r ? 1 : 1 - smoothstep(r, reach, d);
       if (w <= 0) continue;
       const g = j * N + i;
+      if (lowerOnly && (d > r || data[g] <= bestY[k])) continue;
       data[g] = lerp(data[g], bestY[k], w);
       if (data[g] > this.maxH) this.maxH = data[g];
       if (data[g] < this.minH) this.minH = data[g];
