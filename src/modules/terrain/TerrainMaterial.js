@@ -21,6 +21,7 @@
  *  - `uNight` (fed from env.nightFactor) makes vegetated ground matte and cool at night — no grazing
  *    specular smears on west-facing slopes
  *  - `uInfoTint` desaturates/darkens the ground while an info view overlay is active
+ *  - `uChart` inks in what the land offers: 1 the land chart (soil, woods, rock), 2 the soil alone, for drawing fields
  */
 import * as THREE from 'three';
 import { LAYERS } from './textures.js';
@@ -47,6 +48,7 @@ export function createTerrainMaterial({ albedoArray, normalArray, controlTex, co
     uNearFade: { value: new THREE.Vector2(70, 300) },
     uSnowLine: { value: 172 },
     uInfoTint: { value: 0 },
+    uChart: { value: 0 },
     // world grid overlay (0 = off): 8 m cell lines, heavier every 64 m — a planning aid (G key)
     uGrid: { value: 0 },
     uNight: { value: 0 },
@@ -98,6 +100,7 @@ uniform vec2 uDetailFade;
 uniform vec2 uNearFade;
 uniform float uSnowLine;
 uniform float uInfoTint;
+uniform float uChart;
 uniform float uGrid;
 uniform float uNight;
 uniform float uWetness;
@@ -174,6 +177,7 @@ vec3 tAlbedo; vec3 tNormalWorld; float tRough; float tAO; vec3 tNightFill;
   vec4 ctrl = texture(uControl, uvW);
   vec4 ctrl2 = texture(uControl2, uvW);
   float canopy = ctrl2.r;
+  float chartSoil = ctrl2.b;
   float curv = ctrl2.a;                                           // 0.5 flat, < 0.5 hollow, > 0.5 knoll
 #endif
   float slope = 1.0 - gN.y;
@@ -414,6 +418,26 @@ vec3 tAlbedo; vec3 tNormalWorld; float tRough; float tAO; vec3 tNightFill;
   alb *= mix(1.0, 0.88 + 0.30 * moonWrap * moonWrap, uNight);
   // info-view overlay: desaturate + darken so coloured overlays read clearly
   if (uInfoTint > 0.0) { float l = dot(alb, LUMW); alb = mix(alb, vec3(l) * 0.75, uInfoTint * 0.7); }
+
+#ifndef HORIZON_CTRL
+  // the land chart (Land.js): soil from control2.b, woods from the canopy map, rock from the lie of the ground
+  if (uChart > 0.5) {
+    float up = hAbove, tilt = slope, contour = smoothstep(0.42, 0.5, abs(fract((vTWorld.x + vTWorld.z) / 14.0) - 0.5));
+    float good = smoothstep(0.50, 0.68, chartSoil), plain = smoothstep(0.10, 0.22, chartSoil);
+    if (uChart < 1.5) {
+      vec3 ink = vec3(0.0); float a = 0.0;
+      ink = mix(vec3(0.20, 0.17, 0.075), vec3(0.42, 0.245, 0.008), good); a = mix(0.62 * plain, 0.92, good);
+      float rock = max(smoothstep(0.045, 0.11, tilt), smoothstep(70.0, 112.0, up)) * step(1.0, up), wood = smoothstep(0.30, 0.55, canopy);
+      ink = mix(ink, vec3(0.30, 0.28, 0.36), rock); a = mix(a, 0.72, rock);
+      ink = mix(ink, vec3(0.010, 0.075, 0.018) * (1.0 + 0.8 * contour), wood); a = mix(a, 0.86, wood);
+      alb = mix(alb, ink, a * step(0.6, up));
+    } else {
+      vec3 ink = mix(vec3(0.42, 0.36, 0.16), vec3(0.16, 0.44, 0.05), smoothstep(0.24, 0.92, chartSoil));
+      vec3 none = mix(vec3(dot(alb, LUMW)) * 0.62, vec3(0.30, 0.10, 0.07), 0.22 * contour);
+      alb = mix(mix(alb, none, 0.72), ink, plain * (0.34 + 0.30 * chartSoil));
+    }
+  }
+#endif
 
   // real ground never reflects more than ~55 % (only snow goes higher) — keeps sunlit sand/rock from blowing out
   alb = min(alb, vec3(0.32) + vec3(0.34) * snowW);

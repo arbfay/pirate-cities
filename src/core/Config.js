@@ -12,6 +12,7 @@ import { detectHardware, isCheaper, recommendQuality } from '../shared/quality.j
  *   ?weather=clear clear | cloudy | rain | fog | snow
  *   ?headless=1    deterministic fixed timestep for screenshots
  *   ?debug=1       verbose logging
+ *   ?land=x,z      where a new town starts when the start screen is skipped
  *   ?menu=0        skip the start screen (implied by ?demo=, ?showcase= or ?headless=)
  *   ?showcase=roads  run src/modules/<name>/showcase.js after init (implies demo=0 unless demo=1 given)
  */

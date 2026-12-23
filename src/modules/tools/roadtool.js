@@ -74,7 +74,7 @@ export function createRoadTool(env) {
     const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, half = Math.max(0, widthOf(type) / 2 - 1), nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
     for (const k of half ? [-half, 0, half] : [0]) {
       const c = world.land.at(b.x + nx * k, b.z + nz * k);
-      if (c && c.kind !== 'park') return c.entity && c.entity.name ? `the ${c.entity.name.toLowerCase()} stands in the way` : 'this ground is taken';
+      if (c && c.kind !== 'park' && c.kind !== 'farm') return c.entity && c.entity.name ? `the ${c.entity.name.toLowerCase()} stands in the way` : 'this ground is taken';
     }
     return null;
   }
@@ -236,10 +236,24 @@ export function createRoadTool(env) {
     }
   }
 
+  /** A drag is two clicks: one where it starts, one where it is let go. */
+  function dragged() {
+    const { drag, endedDrag, alt } = env.input;
+    if (drag && drag.button === 0 && drag.active && !S.drag && !alt && !env.overUI && drag.startGroundValid) {
+      S.drag = drag;
+      const from = S.nodes[S.nodes.length - 1];
+      if (from && from.chained) S.nodes.length = 0;               // not carrying on from the last street after all
+      S.cursor = solveCursor(drag.startGround.x, drag.startGround.z, env.input.shift);
+      if (!S.nodes.length) S.nodes.push({ x: S.cursor.x, z: S.cursor.z, snap: S.cursor.snap });
+    } else if (S.drag && !drag) { S.dropped = S.drag === endedDrag && !env.overUI; S.drag = null; }
+  }
+
   function update() {
     const g = env.ground();
     if (!g) { S.cursor = null; return; }
+    dragged();
     S.cursor = solveCursor(g.x, g.z, env.input.shift);
+    if (S.dropped) { S.dropped = false; const n = S.nodes.length; click(); if (S.nodes.length === n && n === 1 && !S.nodes[0].chained) S.nodes.length = 0; }
     if (env.pressed('c')) S.curve = S.curve === 'bezier' ? 'straight' : 'bezier';
     if (env.click) click();
     if (env.rightClick) { if (S.nodes.length) { S.nodes.pop(); env.audio('click'); } }
@@ -400,7 +414,7 @@ export function createRoadTool(env) {
       chip.place(at.x, groundY(at.x, at.z) + 8.5, at.z);
     } else if (cursor && !nodes.length) {
       const chip = env.nextChip();
-      chip.set({ title: 'Click to start a road', sub: `${label(type)} · ${mode} · C to switch`, tone: 'accent' });
+      chip.set({ title: 'Click or drag to start a road', sub: `${label(type)} · ${mode} · C to switch`, tone: 'accent' });
       chip.place(cursor.x, groundY(cursor.x, cursor.z) + 5.5, cursor.z);
     }
     if (ang) {

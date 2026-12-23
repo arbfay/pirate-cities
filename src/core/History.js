@@ -16,9 +16,9 @@
  *
  * Events: history:changed { undo, redo, did } where did = 'undo' | 'redo' | null.
  */
-const ORDER = ['roads', 'services', 'parks', 'zones', 'buildings', 'ground'];
-// a street moves the plots, the plots their houses, then the parks change shape, and that moves plots again
-const SETTLE = ['zones', 'buildings', 'parks', 'zones', 'buildings'];
+const ORDER = ['roads', 'services', 'parks', 'farms', 'zones', 'buildings', 'ground'];
+// a street moves the plots, the plots their houses, then parks and fields change shape, and that moves plots again
+const SETTLE = ['zones', 'buildings', 'parks', 'farms', 'zones', 'buildings'];
 const DEPTH = 40;
 
 export class History {

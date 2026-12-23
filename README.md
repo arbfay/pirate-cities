@@ -1,6 +1,6 @@
 # Pirate Cities
 
-Build a Mediterranean port in 1680. Lay muddy lanes and cobbled market streets, and decide what every plot is for: feeding and supplying the town, or filling the treasury. Riders, coaches and cargo carts follow the roads you build.
+Build a Mediterranean port in 1680. Choose where to land, lay muddy lanes and cobbled market streets, and decide what every plot and field is for: feeding and supplying the town, or filling the treasury. Riders, coaches and cargo carts follow the roads you build.
 
 ![The demo port seen from the water in Pirate Cities](assets/pirate-harbour.jpg)
 
@@ -15,20 +15,29 @@ npm ci
 npm run dev
 ```
 
-Open [Pirate Cities](http://127.0.0.1:5180/) and choose **Found a city** for an empty map or **Explore demo city** to take over a busy port.
+Open [Pirate Cities](http://127.0.0.1:5180/) and choose **Found a city** for a map of your own or **Explore demo city** to take over a busy port.
 
 With the development server running, these links skip the menu.
 
 - [Explore the harbour](http://127.0.0.1:5180/?demo=1&seed=831337&cam=harbour&time=16) on the map shown above.
 - [Start on empty land](http://127.0.0.1:5180/?demo=0&seed=831337&quality=low) with lower graphics settings for less powerful computers.
 
+## Choose where to land
+
+The land decides what your town can live on, and no two maps are alike. A quarter to two fifths of every map is wooded, rich soil follows the river, and the hills are rock.
+
+**Found a city** opens a chart of the map with a flag on each place worth landing at: river meadows, a timber shore, a stony point, an open strand, a landing far upriver. Pick a flag to see how much rich soil, wood, rock and level ground lies within 300 m, or click any other spot on the chart. Your settlers pitch camp there, and the Home key brings you back to it.
+
+![The chart of a new map, with flags on the places to land](assets/landing.jpg)
+
 ## Build your first neighbourhood
 
-1. Press **1** and click twice to lay a street. Press **G** to snap road points to the grid.
+1. Press **1**, then drag to lay a street, or click where it starts and where it ends. Press **G** to snap road points to the grid.
 2. Press **2**, pick Cottages and paint along the street. Leave space for shops and workshops so new arrivals can find work and bread. Plots follow the street round its bends, and houses fill them back to the garden fence. Let the clock run while buildings go up.
-3. Press **3** to dig a well and build a granary near the homes. They snap to the street with a yard of their own, and any house they would replace shows in red before you click. Press **6** to check which households they reach.
+3. Press **4** to dig a well and build a granary near the homes. They snap to the street with a yard of their own, and any house they would replace shows in red before you click. Press **7** to check which households they reach.
 4. Place a pub near the well. Select it to check the kitchen's water supply, then hover over the treasury to see how much excise the port earns each week.
-5. Press **4** and click the empty middle of a block to turn it into a park. Homes nearby gain value and their people cheer up.
+5. People have to eat. Press **3** and drag out a field of food crops beside a street, where the ground shows greenest.
+6. Press **5** and click the empty middle of a block to turn it into a park. Homes nearby gain value and their people cheer up.
 
 ![A Dockside Pub with the eight port services open in the build menu](assets/port-services.jpg)
 
@@ -51,12 +60,32 @@ Changed your mind? Click a house with the other use in hand, or select it and us
 
 ![The zoning menu over a new harbour, with the four zones coloured on the ground](assets/zones.jpg)
 
+## Fields
+
+Press **3** for the Land menu. The ground shows its soil: the greener, the richer. Click to sow an ordinary field, drag a rectangle square to the street, or hold **Shift** and paint any shape. The label under the cursor says what the field will give before you pay for it.
+
+Fields have two uses, like the zones.
+
+| Crop | What it does |
+| --- | --- |
+| **Food crops** | Feed the town: on rich soil, a field of 100 × 100 m feeds about 350 people, who need no grain from abroad. |
+| **Tobacco** | Earns money. It fetches a third of its price raw, and all of it once curing sheds have dried it and warehouses can ship it. |
+
+- **Soil** decides the harvest. The best of it lies flat along the river, which is also the easiest place to build houses.
+- **Tobacco wears the soil out** in about eleven weeks, down to less than half the harvest. Six weeks of food crops rest it. Select a field and use **Change to**.
+- **A street has to reach the field**, or nobody can work it. A new crop takes five days to grow.
+- Grain from abroad gets dearer the more of it a town buys, so a large town without fields or fishermen pays for it.
+
+A new street trims a field or cuts it in two, and more of the same crop next door makes it larger. **Charts** (press **7**) has a map of the land with its soil, woods and rock.
+
+![Fields of maize, beans and tobacco along a street by the river](assets/fields.jpg)
+
 ## Running the port
 
 | Service | What changes in the city |
 | --- | --- |
 | Water Well | Fresh water attracts settlers and lets nearby pubs run their kitchens. |
-| Granary | A steady grain supply helps families settle and reduces departures during shortages. The grain comes from abroad and costs money every week; fishing huts and cottage gardens save part of it. |
+| Granary | A steady grain supply helps families settle and reduces departures during shortages. The grain comes from abroad and costs money every week; fields, fishing huts and cottage gardens save it. |
 | Dockside Pub | Patrons lift local spirits and pay excise. A pub beyond well range trades at 40% capacity. |
 | Church | Full parish coverage halves departures during hardship. |
 | Town Watch | Patrols calm pub crowds, reduce theft and raise nearby land values. |
@@ -78,19 +107,19 @@ The same menu has palms, benches, lanterns, stalls, cannon and ten other things 
 
 ![A Physic Garden laid out between the houses, with the Parks menu open](assets/parks.jpg)
 
-**What comes next.** Farms, woodcutting and quarries on land that suits them, then ships that buy what the port makes, for the Crown or for pirates. The demo's sailing ships and piers are still scenery. [DESIGN.md](DESIGN.md) has the plan and the reasons.
+**What comes next.** Woodcutting, quarries and building materials, then ships that buy what the port makes, for the Crown or for pirates. The demo's sailing ships and piers are still scenery. [DESIGN.md](DESIGN.md) has the plan and the reasons.
 
 ## Controls
 
 | Action | Input |
 | --- | --- |
 | Pan / orbit / zoom | WASD or arrow keys / right-drag / mouse wheel |
-| Reset camera | Home |
-| Roads / zoning / services | 1 / 2 / 3 |
-| Parks / demolish / charts | 4 / 5 / 6 |
+| Back to where you landed | Home |
+| Roads / zoning / land | 1 / 2 / 3 |
+| Services / parks / demolish / charts | 4 / 5 / 6 / 7 |
 | Place a service off the street, at any angle | Shift, then comma or period to turn it |
 | Turn a decoration before placing it | Comma or period |
-| Brush size for zones and parks | [ and ] |
+| Brush size for zones, parks and fields | [ and ] |
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y (⌘ on a Mac), or the arrows beside the menu |
 | Cycle options / cancel | Tab / Esc |
 | Pause or resume / change speed | Space / + or − |
@@ -100,7 +129,7 @@ The same menu has palms, benches, lanterns, stalls, cannon and ten other things 
 
 ## Development
 
-Pirate Cities uses Three.js and Vite. The [architecture guide](ARCHITECTURE.md) describes how the [simulation](src/modules/simulation), [interface](src/modules/ui) and other modules share the world. The [zone catalogue](src/shared/zoneCatalog.js) holds everything that tells the uses of land apart, the [service catalogue](src/shared/portServices.js) defines prices, upkeep, capacities and coverage radii, and the [park catalogue](src/shared/parkCatalog.js) does the same for parks and decorations.
+Pirate Cities uses Three.js and Vite. The [architecture guide](ARCHITECTURE.md) describes how the [simulation](src/modules/simulation), [interface](src/modules/ui) and other modules share the world. The [zone catalogue](src/shared/zoneCatalog.js) holds everything that tells the uses of land apart, the [service catalogue](src/shared/portServices.js) defines prices, upkeep, capacities and coverage radii, and the [park](src/shared/parkCatalog.js) and [field](src/shared/farmCatalog.js) catalogues do the same for parks, decorations and crops.
 
 ```sh
 node --test tools/*.test.mjs

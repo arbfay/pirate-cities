@@ -1,5 +1,5 @@
 /**
- * What goes where in a park: paths, beds and furniture for a region (shape.js) in a given style. Pure and
+ * What goes where in a park: paths, beds and furniture for a region (shared/region.js) in a given style. Pure and
  * seeded, so the same park always comes out the same and "another layout" is just another seed.
  *
  *   layOut(world, region, { style, seed }) → { paths: [{ pts, w }], plaza: { x, z, r } | null, beds: [rect…],

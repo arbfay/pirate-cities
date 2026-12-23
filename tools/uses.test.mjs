@@ -173,8 +173,8 @@ test('shops keep the town supplied, and that lifts its mood', () => {
 test('fishermen feed part of the town, but nobody lives on fish alone', () => {
   const none = settled(TOWN), some = settled({ ...TOWN, fishing: 10 }), many = settled({ ...TOWN, fishing: 80 });
   assert.ok(Math.abs(none.food - SERVES.garden) < 1e-9, 'only what grows in the garden');
-  assert.ok(Math.abs(some.needs.fed - 10 * some.jobFill * SERVES.fishing / some.population) < 0.01);
-  assert.equal(many.needs.fed, 0.6);
+  assert.ok(Math.abs(some.needs.fish - 10 * some.jobFill * SERVES.fishing / some.population) < 0.01);
+  assert.equal(many.needs.fish, 0.6);
   assert.ok(many.population >= some.population && some.happiness > none.happiness);
 });
 

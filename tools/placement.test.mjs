@@ -177,5 +177,5 @@ test('the Parks menu shows every style and decoration, with a picture and an ico
   const cat = CATEGORIES.find((c) => c.id === 'parks');
   assert.equal(cat.items.length, PARK_IDS.length + DECOR_IDS.length);
   for (const it of cat.items) { assert.ok(hasThumb(it.thumbId), it.id); assert.ok(ICONS[it.icon], it.icon); assert.ok(it.cost > 0 && it.desc); }
-  assert.deepEqual(CATEGORIES.map((c) => c.key), ['1', '2', '3', '4', '5', '6']);
+  assert.deepEqual(CATEGORIES.map((c) => c.key), ['1', '2', '3', '4', '5', '6', '7']);
 });

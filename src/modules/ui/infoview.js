@@ -123,6 +123,11 @@ export function createInfoView(hud) {
       const bl = (world.buildings && world.buildings.list) || [];
       if (bl.length) push('Buildings', fmtInt(bl.length));
     }
+    if (id === 'land') {
+      const t = world.farms && world.farms.api ? world.farms.api.totals() : null;
+      if (t) for (const use of Object.keys(t)) push(world.farms.api.uses[use].name, t[use].fields ? `${fmtInt(t[use].area * 1000)} m²` : 'none yet');
+      push('Town fed by its own', fmtPct(eco.needs ? eco.needs.fed : 0));
+    }
     return rows;
   }
 
@@ -155,7 +160,7 @@ export function createInfoView(hud) {
     const lots = (world.zones && world.zones.lots) || [];
     for (const c of lg.chips || []) {
       const n = lots.length ? lots.filter((l) => l.type === c.id).length : null;
-      chips.appendChild(h('span.fc-legend-chip', h('i.fc-chip', { style: { '--chip': c.color } }), h('span.txt', ZONE_LABELS[c.id] || c.label), n != null ? h('b', fmtInt(n)) : null));
+      chips.appendChild(h('span.fc-legend-chip', h('i.fc-chip', { style: { '--chip': c.color } }), h('span.txt', ZONE_LABELS[c.id] || c.label), n != null && ZONE_LABELS[c.id] ? h('b', fmtInt(n)) : null));
     }
   }
   let lastRowsKey = '';

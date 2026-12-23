@@ -6,6 +6,7 @@ import { LOCAL_IDS, SERVICE_TYPES } from '../../shared/portServices.js';
  * receives the same ids the HUD shows.
  */
 import { PARK_STYLES, DECOR } from '../../shared/parkCatalog.js';
+import { FARM_USES, FARM_MAX, RAW_LEAF } from '../../shared/farmCatalog.js';
 import { ROAD_BUILD_COST, ROAD_UPKEEP } from '../../shared/roadPrices.js';
 import { ZONES, USES, USE_IDS, SERVES, capacityOf } from '../../shared/zoneCatalog.js';
 
@@ -24,7 +25,7 @@ const EFFECT = {
   trade: (e) => [{ k: 'Cargo shipped', v: pct(e.needs.cargo) }],
   craft: (e) => [{ k: 'Building goes faster by', v: pct(e.needs.builders * SERVES.builders) }, { k: 'Upkeep saved', v: pct(e.needs.builders * SERVES.repairs) }],
   curing: (e) => [{ k: 'Cargo shipped', v: pct(e.needs.cargo) }],
-  fishing: (e) => [{ k: 'Town fed on fish', v: pct(e.needs.fed) }, { k: 'Spent on grain', v: `−⁠ƒ${Math.round(e.grain || 0).toLocaleString('en-US')}`, cls: 'upkeep', per: true }],
+  fishing: (e) => [{ k: 'Town fed on fish', v: pct(e.needs.fish) }, { k: 'Spent on grain', v: `−⁠ƒ${Math.round(e.grain || 0).toLocaleString('en-US')}`, cls: 'upkeep', per: true }],
   wharf: (e) => [{ k: 'Cargo shipped', v: pct(e.needs.cargo) }],
 };
 /** The figures that tell two uses of the same ground apart, for the menu and the panel of a plot. */
@@ -39,6 +40,26 @@ export function useRows(id, eco, { plot = true } = {}) {
     ...(worth < 0.95 ? [{ k: 'Earns, of its full worth', v: pct(worth), cls: 'upkeep' }] : []),
     ...(eco.needs ? EFFECT[id](eco) : []),
     { k: 'Demand', v: pct(eco.demandByUse && eco.demandByUse[id]) },
+  ];
+}
+
+/** The same for a field: what 1,000 m² of rich soil give, and what the town makes of it now. */
+export function farmRows(id, eco) {
+  const f = FARM_USES[id], e = eco.farms || {}, needs = eco.needs || {}, florins = (v) => `ƒ${Math.round(v).toLocaleString('en-US')}`;
+  return [
+    ...(id === 'crops' ? [
+      { k: 'Feeds, on the best soil', v: `${f.feeds} per 1,000 m²` },
+      { k: 'Town fed by its own', v: pct(needs.fed), cls: needs.fed > 0.6 ? 'free' : '' },
+      { k: 'Spent on grain', v: `−\u2060${florins(eco.grain || 0)}`, cls: 'upkeep', per: true },
+      ...(e.eaten < 0.95 ? [{ k: 'Of the harvest eaten', v: pct(e.eaten), cls: 'upkeep' }] : []),
+    ] : [
+      { k: 'Sells for, on the best soil', v: `${florins(f.earns)} per 1,000 m²`, cls: 'free', per: true },
+      { k: 'Raw leaf fetches', v: pct(RAW_LEAF) },
+      ...(e.leaf > 0 ? [{ k: 'Cured in the sheds', v: pct(e.cured), cls: e.cured < 0.6 ? 'upkeep' : '' }] : []),
+      { k: 'Cargo shipped', v: pct(needs.cargo) },
+    ]),
+    { k: 'Upkeep', v: `−\u2060${florins(f.upkeep)} per 1,000 m²`, cls: 'upkeep', per: true },
+    { k: 'Hands', v: `${Math.round(f.hands * 10)} per 10,000 m²` },
   ];
 }
 
@@ -63,6 +84,7 @@ export const SERVICES = Object.fromEntries(Object.entries(SERVICE_TYPES).map(([i
  * `service` maps to a simulation coverage overlay (world.services.api.setInfoView).
  */
 export const INFO_VIEWS = {
+  land: { label: 'The Land', icon: 'crops', color: '#d8b83c', desc: 'What the ground is good for: rich soil along the river, plain soil that yields a third of it, woods, and rock.', legend: { chips: [{ id: 'soil', label: 'Rich soil', color: '#cfa521' }, { id: 'plain', label: 'Plain soil', color: '#9d9462' }, { id: 'woods', label: 'Woods', color: '#2f6b38' }, { id: 'rock', label: 'Rock', color: '#a9a5b3' }] } },
   traffic: { label: 'Traffic Flow', icon: 'traffic', color: '#ff8a65', desc: 'Colour roads by congestion — green free-flowing, red jammed.', legend: { low: 'Free flow', high: 'Jammed', stops: ['#3ddc84', '#ffd54f', '#ff7043', '#d50000'] }, stat: 'congestion', invert: true },
   landvalue: { label: 'Land Value', icon: 'landvalue', color: '#ffd66b', desc: 'Where the city is worth the most. Patrols, parish relief, guilds and happy residents raise values. Nearby workshops lower them.', legend: { low: 'Low', high: 'High', stops: ['#1e3a5f', '#2b8ac6', '#6fe08c', '#ffd66b'] }, stat: 'landValue' },
   pollution: { label: 'Pollution', icon: 'pollution', color: '#b58cff', desc: 'Ground and air pollution from workshops and traffic.', legend: { low: 'Clean', high: 'Toxic', stops: ['#2ea86f', '#c8b560', '#9b6b3f', '#5d2e8c'] }, stat: 'pollution', invert: true },
@@ -98,12 +120,21 @@ export const CATEGORIES = [
     }),
   },
   {
-    id: 'services', label: 'Services', icon: 'citadel', key: '3', color: '#4fc3f7',
+    id: 'land', label: 'Land', icon: 'crops', key: '3', color: '#d8b83c',
+    desc: 'Draw fields where the soil is good: one crop feeds the town, the other sells abroad. A street has to reach them.',
+    items: Object.values(FARM_USES).map((f) => ({
+      id: 'farm-' + f.id, thumbId: 'farm:' + f.id, group: 'Fields', tool: 'farm', label: f.name, note: f.note, icon: f.icon, color: hexOf(f.color), cost: f.cost, price: `ƒ${f.cost}/m²`, unit: '/m²', desc: f.description,
+      stats: ['Click sows a field', 'Drag for a rectangle', 'Shift paints', `Up to ${FARM_MAX.toLocaleString('en-US')} m²`],
+      rows: (world) => farmRows(f.id, world.economy), options: { type: f.id, cost: f.cost },
+    })),
+  },
+  {
+    id: 'services', label: 'Services', icon: 'citadel', key: '4', color: '#4fc3f7',
     desc: 'Provision households, shelter gold and earn duties on trade.',
     items: Object.entries(SERVICES).map(([id, s]) => ({ id, tool: 'service', label: s.label, icon: s.icon, color: s.color, cost: s.cost, upkeep: s.upkeep, desc: s.desc, stats: [s.radius ? `${s.radius} m radius` : 'Port-wide', `${s.capacity.toLocaleString('en-US')} ${s.unit}`], options: { type: id, cost: s.cost, upkeep: s.upkeep } })),
   },
   {
-    id: 'parks', label: 'Parks', icon: 'grove', key: '4', color: '#7fc56a',
+    id: 'parks', label: 'Parks', icon: 'grove', key: '5', color: '#7fc56a',
     desc: 'Lay out a park, then stand things in it, or anywhere else there is room.',
     items: [
       ...Object.values(PARK_STYLES).map((s) => ({
@@ -119,12 +150,12 @@ export const CATEGORIES = [
     ],
   },
   {
-    id: 'bulldoze', label: 'Demolish', icon: 'mallet', key: '5', tool: 'bulldoze', hue: 'danger', color: '#ff6b6b',
-    desc: 'Demolish roads, buildings, parks and zoning. Refunds 50 % of build cost.', options: { refund: 0.5 },
+    id: 'bulldoze', label: 'Demolish', icon: 'mallet', key: '6', tool: 'bulldoze', hue: 'danger', color: '#ff6b6b',
+    desc: 'Demolish roads, buildings, parks, fields and zoning. Refunds 50 % of build cost.', options: { refund: 0.5 },
   },
   {
-    id: 'info', label: 'Charts', icon: 'compass', key: '6', color: '#b57cf0',
-    desc: 'Overlay city data: traffic, land value, pollution, happiness…',
+    id: 'info', label: 'Charts', icon: 'compass', key: '7', color: '#b57cf0',
+    desc: 'What the land is good for, and how the town is doing: traffic, land value, pollution, happiness…',
     items: Object.entries(INFO_VIEWS).map(([id, v]) => ({ id, thumbId: `view:${id}`, tool: 'info', label: v.label, icon: v.icon, color: v.color, cost: null, desc: v.desc, options: { view: id } })),
   },
 ];
@@ -140,12 +171,13 @@ export const SHORTCUTS = [
   { group: 'Camera', keys: [['Home']], desc: 'Reset the view' },
   { group: 'Tools', keys: [['1']], desc: 'Roads' },
   { group: 'Tools', keys: [['2']], desc: 'Zoning' },
-  { group: 'Tools', keys: [['3']], desc: 'Services' },
-  { group: 'Tools', keys: [['4']], desc: 'Parks and decorations' },
-  { group: 'Tools', keys: [['5']], desc: 'Demolish' },
-  { group: 'Tools', keys: [['6']], desc: 'Info views' },
+  { group: 'Tools', keys: [['3']], desc: 'Land: fields' },
+  { group: 'Tools', keys: [['4']], desc: 'Services' },
+  { group: 'Tools', keys: [['5']], desc: 'Parks and decorations' },
+  { group: 'Tools', keys: [['6']], desc: 'Demolish' },
+  { group: 'Tools', keys: [['7']], desc: 'Charts' },
   { group: 'Tools', keys: [['<'], ['>']], desc: 'Turn a decoration, or a building placed with Shift' },
-  { group: 'Tools', keys: [['['], [']']], desc: 'Brush size for zones and parks' },
+  { group: 'Tools', keys: [['['], [']']], desc: 'Brush size for zones, parks and fields' },
   { group: 'Tools', keys: [['Ctrl', 'Z']], chord: true, desc: 'Undo (⌘ Z on a Mac)' },
   { group: 'Tools', keys: [['Ctrl', 'Shift', 'Z'], ['Ctrl', 'Y']], chord: true, desc: 'Redo' },
   { group: 'Tools', keys: [['Esc']], desc: 'Cancel tool / close panel' },

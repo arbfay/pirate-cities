@@ -66,6 +66,8 @@ export class World {
     this.props = { api: null };
     /** Parks, squares and hand-placed decorations — parks module. */
     this.parks = { version: 0, list: [], decor: [], api: null };
+    /** Fields of food crops and tobacco — farms module. */
+    this.farms = { version: 0, list: [], api: null };
     /** Vehicles and pedestrians — traffic module. */
     this.traffic = { api: null, vehicles: 0, pedestrians: 0 };
     /** Port services (wells, granaries, pubs, etc.) — simulation module. */
@@ -115,6 +117,8 @@ export class World {
     this.tool = { active: 'select', options: {} };
     this.selection = null;
     this.notifications = [];
+    /** Where the settlers came ashore: { x, z, name }; null in the demo town and in showcases. */
+    this.landing = null;
   }
 
   inBounds(x, z) {

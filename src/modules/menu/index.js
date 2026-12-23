@@ -6,7 +6,8 @@
  * by the time the registry gets here the screen has already been shown and dismissed.
  *
  * Contract (called by core):
- *   showStartScreen(ctx) -> Promise<{ mode:'new'|'demo', seed:number, cityName:string, quality?:string }>
+ *   showStartScreen(ctx) -> Promise<{ mode:'new'|'demo', seed:number, cityName:string, quality?:string,
+ *                                     landing?:{ x, z, name } }>      `landing` is where a new town starts
  *   setProgress(fraction, text)   optional, mirrors the core loading bar
  *   hide()
  *
@@ -24,6 +25,7 @@ import { injectStyles } from './styles.js';
 import { suggestName, randomSeed } from './names.js';
 import { makeHeightSource } from './heightsource.js';
 import { paintRelief } from './Minimap.js';
+import { createLanding, LANDING_MARKUP } from './landing.js';
 
 export const name = 'menu';
 
@@ -38,6 +40,7 @@ const QUALITIES = [
 let root = null;
 let els = null;
 let chartRequest = 0;
+let chart = null;          // { seed, source } of the chart on show
 let resolveChoice = null;
 let progress = { target: 0.02, shown: 0, text: 'Preparing', stamp: 0, timer: 0 };
 let observers = [];
@@ -148,22 +151,41 @@ export function showStartScreen(ctx, opts = {}) {
 
   // ---- choices ----------------------------------------------------------------------------
   const wasPaused = world.time.paused;
-  const choose = (mode) => {
-    if (!root || root.dataset.phase !== 'choose') return;
-    const seed = clampSeed(parseInt(els.seedInput.value, 10));
+  const seedNow = () => clampSeed(parseInt(els.seedInput.value, 10));
+  const choose = (mode, landing = null) => {
+    if (!root || !['choose', 'land'].includes(root.dataset.phase)) return;
+    const seed = seedNow();
     const cityName = els.nameInput.value.trim().slice(0, 28) || suggestName(seed);
     world.time.paused = wasPaused;
     if (preview) { setTimeout(hide, 60); }
-    else { enterLoading(mode, seed, cityName); watchCoreProgress(events); }
+    else { enterLoading(mode, seed, cityName, landing); watchCoreProgress(events); }
     const choice = { mode, seed, cityName, quality: currentQuality };
+    if (landing) choice.landing = { x: landing.x, z: landing.z, name: landing.name };
     if (resolveChoice) { const r = resolveChoice; resolveChoice = null; r(choice); }
   };
   on(els.demoBtn, 'click', () => choose('demo'));
-  on(els.form, 'submit', (e) => { e.preventDefault(); choose('new'); });
+  // a new town first asks where to land; without a chart to pick from the game finds a place itself
+  const landing = createLanding(root, { onLand: (place) => choose('new', place), onBack: () => { root.dataset.phase = 'choose'; els.newBtn.focus({ preventScroll: true }); } });
+  let opening = false;
+  on(els.form, 'submit', async (e) => {
+    e.preventDefault();
+    if (opening || root.dataset.phase !== 'choose') return;
+    opening = true;
+    const seed = seedNow();
+    if (!chart || chart.seed !== seed) await refreshChart(seed);
+    opening = false;
+    if (!root) return;
+    if (!chart || chart.seed !== seed || !chart.source.land) { choose('new'); return; }
+    root.dataset.phase = 'land';
+    root.scrollTop = 0;
+    landing.show(chart.source);
+  });
 
   // ---- keyboard -----------------------------------------------------------------------------
-  on(root, 'keydown', (e) => {
-    if (e.key !== 'Tab' || root.dataset.phase !== 'choose') return;
+  on(document, 'keydown', (e) => {
+    if (!root) return;
+    if (e.key === 'Escape' && root.dataset.phase === 'land') { root.querySelector('#fm-back').click(); return; }
+    if (e.key !== 'Tab' || !['choose', 'land'].includes(root.dataset.phase)) return;
     const f = focusables();
     if (!f.length) return;
     const first = f[0], last = f[f.length - 1];
@@ -202,6 +224,7 @@ export function hide() {
   progress.timer = 0;
   root = null;
   els = null;
+  chart = null;
   setTimeout(() => {
     el.remove();
     const canvas = document.getElementById('game');
@@ -214,7 +237,9 @@ export function hide() {
 async function refreshChart(seed) {
   const request = ++chartRequest;
   const source = await makeHeightSource(seed);
-  if (els && request === chartRequest) paintRelief(els.seedmap, source, { grid: 168 });
+  if (!els || request !== chartRequest) return;
+  chart = { seed, source };
+  paintRelief(els.seedmap, source, { grid: 168, land: source.land });
 }
 
 function applyQuality(q, ctx) {
@@ -231,10 +256,10 @@ function applyQuality(q, ctx) {
   setTimeout(() => window.location.replace(url.toString()), 380);
 }
 
-function enterLoading(mode, seed, cityName) {
+function enterLoading(mode, seed, cityName, landing) {
   root.dataset.phase = 'loading';
   els.loadName.textContent = cityName;
-  els.loadMeta.textContent = mode === 'demo' ? `Demo city · seed ${seed}` : `Empty map · seed ${seed}`;
+  els.loadMeta.textContent = mode === 'demo' ? `Demo city · seed ${seed}` : `${landing ? landing.name : 'Empty map'} · seed ${seed}`;
   progress = { target: 0.03, shown: 0, text: mode === 'demo' ? 'Waking the city' : 'Shaping the land', stamp: performance.now(), timer: 0 };
   paintProgress();
   progress.timer = setInterval(tickProgress, 180);
@@ -375,6 +400,7 @@ function markup(seed, suggested, cityName, quality) {
         <p id="fm-qnote"></p>
       </fieldset>
     </form>
+    ${LANDING_MARKUP}
     <div class="fm-load">
       <div class="fm-era">Making landfall</div>
       <h2 id="fm-load-name"></h2>

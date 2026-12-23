@@ -38,7 +38,7 @@ const LOD_NEAR = 32;
 
 /** Materials that never need to reach the shadow map: every caster costs one draw call per cascade. */
 const NO_CAST = new Set([
-  'lamp_glow', 'fire', 'fire_night', 'net', 'cork', 'rope', 'stone', 'bone', 'fruit_a', 'fruit_b',
+  'lamp_glow', 'fire', 'fire_night', 'net', 'cork', 'rope', 'stone', 'bone', 'fruit_a', 'fruit_b', 'leaf_dry',
   'tuft_a', 'tuft_b', 'tuft_c', 'tuft_flower', 'bed', 'contact', 'lightpool',
 ]);
 
@@ -156,6 +156,10 @@ export class PropAssets {
       roughnessMap: `${SHARED}old_planks_02/arm.jpg`,
     }, { anisotropy: aniso });
 
+    const reed = await this.ctx.assets.loadPBR({
+      map: `${SHARED}reed_roof_03/color.jpg`, normalMap: `${SHARED}reed_roof_03/normal.jpg`, roughnessMap: `${SHARED}reed_roof_03/arm.jpg`,
+    }, { anisotropy: aniso });
+
     /* --------------------------------------------------------- materials */
     const S = (o) => new THREE.MeshStandardMaterial(o);
     this.mat('bark', S({ map: bark, color: 0xcfc4ae, roughness: 0.88, metalness: 0, vertexColors: true }));
@@ -184,6 +188,8 @@ export class PropAssets {
     this.mat('wood', timber(1.75, 1.62, 1.45));
     this.mat('paint', timber(3.4, 4.4, 6.2));                  // boat strakes: the scan bleached to grey, then tinted per instance
     this.mat('canvas', S({ color: 0xffffff, roughness: 0.95, side: THREE.DoubleSide }));   // awnings, tinted per stall
+    this.mat('thatch', S({ ...reed, color: new THREE.Color(1.15, 1.0, 0.78), roughness: 1 }));
+    this.mat('leaf_dry', S({ color: 0x6f4a22, roughness: 0.92, side: THREE.DoubleSide }));   // tobacco hung up to cure
     this.mat('rope', S({ color: 0x8f7a54, roughness: 0.95 }));
     this.mat('sack', S({ color: 0xa8946c, roughness: 0.98 }));
     this.mat('cork', S({ color: 0x8a5f3a, roughness: 0.9 }));
@@ -399,6 +405,9 @@ export class PropAssets {
     W('pillory', pirate.makePillory(), { maxDist: 200, cap: 24 });
     W('fingerpost', pirate.makeFingerpost(), { maxDist: 150, cap: 60 });
     W('cookfire', pirate.makeCookfire(), { maxDist: 170, cap: 60 });
+    W('field_hut', pirate.makeFieldHut(), { maxDist: 520, cap: 60 });
+    W('drying_shed', pirate.makeDryingShed(), { maxDist: 520, cap: 60 });
+    W('scarecrow', pirate.makeScarecrow(), { maxDist: 170, cap: 60 });
     W('stall', pirate.makeStall(), { maxDist: 220, cap: 160, tintMat: 'canvas' });
     W('duckboard', pirate.makeDuckboard(), { maxDist: 130, cap: 1100, cast: false });
     W('rowboat', pirate.makeRowboat(), { maxDist: 260, cap: 160, tintMat: 'paint' });

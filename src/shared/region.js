@@ -1,22 +1,25 @@
 /**
- * Working out which ground a park gets. A park is a set of 1 m samples of the land register rather than an
- * outline, so it can take any shape and always fits: whatever the player sweeps over, streets, public
- * buildings, other parks, water and lived-in plots are left out and the park closes up round them.
+ * Working out which ground an area the player draws gets: a park, a field. It is a set of 1 m samples of the land
+ * register rather than an outline, so it can take any shape and always fits: whatever the player sweeps over,
+ * streets, public buildings, other areas, water and lived-in plots are left out and the area closes up round them.
  *
- *   openGround(world, bounds, opts)   the samples a park may use, as a window
+ *   openGround(world, bounds, opts)   the samples an area may use, as a window
  *   sweepRect / sweepBrush / fillBlock → Region | { reason }
+ *
+ * opts (all optional): min, max  square metres; noun, for the reasons given; suits(x, z), is this ground any good for
+ * it; ignore, the id of the area itself; keepZoned, leave plots alone that are zoned but empty
  *
  * Region: { cells (register indices), area, x, z (roomiest spot), room (metres clear round it), window,
  *           inside(x, z), edge(x, z) (metres to the edge, positive inside), outline: [[{x, z}…]…] }
  */
-import { inPoly, polyBounds, rectPoly } from '../../shared/plots.js';
-import { PARK_MIN, PARK_MAX } from '../../shared/parkCatalog.js';
+import { inPoly, polyBounds, rectPoly } from './plots.js';
 
+const MIN = 100, MAX = 16000;
 const FILL_REACH = 96;      // how far from the click a block may stretch
 const NECK = 2.5;           // metres: gaps narrower than twice this do not let a fill leak through
 
-/** Window of register samples covering `bounds`; `open[i]` is 1 where a park may lie. */
-export function openGround(world, bounds, { keepZoned = false, ignore = null } = {}) {
+/** Window of register samples covering `bounds`; `open[i]` is 1 where the area may lie. */
+export function openGround(world, bounds, { keepZoned = false, ignore = null, suits = null } = {}) {
   const land = world.land, { terrain } = world, h = land.half, N = land.N, road = land.syncRoads();
   const i0 = Math.max(1, Math.floor(bounds.x0 + h)), i1 = Math.min(N - 3, Math.ceil(bounds.x1 + h));
   const j0 = Math.max(1, Math.floor(bounds.z0 + h)), j1 = Math.min(N - 3, Math.ceil(bounds.z1 + h));
@@ -28,10 +31,10 @@ export function openGround(world, bounds, { keepZoned = false, ignore = null } =
     if (road[k]) continue;
     const c = land.at(x, z);
     if (c && c.id !== ignore) continue;
-    if (terrain.isWater(x, z) || steep(x, z)) continue;
+    if (terrain.isWater(x, z) || steep(x, z) || (suits && !suits(x, z))) continue;
     open[j * W + i] = 1;
   }
-  // somebody's garden is not a park; ground that is only zoned is, unless asked to keep it
+  // somebody's garden is taken; ground that is only zoned is not, unless asked to keep it
   for (const lot of (world.zones && world.zones.lots) || []) {
     if (!lot.poly || (lot.buildingId == null && !keepZoned)) continue;
     const b = polyBounds(lot.poly);
@@ -68,7 +71,7 @@ function flood(start, W, H, ok, limit = Infinity) {
 }
 
 /** Turn a mask into a region: drop slivers, keep the largest piece, measure it. */
-export function toRegion(win, mask, { near = null } = {}) {
+export function toRegion(win, mask, { near = null, min = MIN, max = MAX, noun = 'park' } = {}) {
   const { W, H } = win;
   // open by 1.2 m: strips too thin to walk along are not worth having
   const thick = clearance(mask, W, H), core = new Uint8Array(W * H);
@@ -91,10 +94,10 @@ export function toRegion(win, mask, { near = null } = {}) {
     const i = (c % W) + a, j = Math.floor(c / W) + b, n = j * W + i;
     if (i >= 0 && j >= 0 && i < W && j < H && mask[n] && !keep[n]) { keep[n] = 1; area++; }
   }
-  return measure(win, keep, area);
+  return measure(win, keep, area, { min, max, noun });
 }
 
-function measure(win, keep, area) {
+function measure(win, keep, area, { min, max, noun }) {
   const { W, H } = win, edge = clearance(keep, W, H);
   let top = 0;
   for (let k = 0; k < edge.length; k++) if (edge[k] > edge[top]) top = k;
@@ -116,8 +119,8 @@ function measure(win, keep, area) {
     },
   };
   region.outline = trace(region);
-  if (area < PARK_MIN) region.reason = 'too small for a park';
-  else if (area > PARK_MAX) region.reason = 'too large for one park';
+  if (area < min) region.reason = `too small for a ${noun}`;
+  else if (area > max) region.reason = `too large for one ${noun}`;
   return region;
 }
 
@@ -126,7 +129,7 @@ function trace({ window: win, keep }) {
   const { W, H } = win, on = (i, j) => i >= 0 && j >= 0 && i < W && j < H && keep[j * W + i] === 1;
   const next = new Map(), key = (i, j) => j * (W + 2) + i;
   const link = (a, b, c, d) => { const k = key(a, b), l = next.get(k); if (l) l.push([c, d]); else next.set(k, [[c, d]]); };
-  // sample (i, j) owns the unit square centred on it; walk its open sides with the park on the left
+  // sample (i, j) owns the unit square centred on it; walk its open sides with the area on the left
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (on(i, j)) {
     if (!on(i, j - 1)) link(i, j, i + 1, j);
     if (!on(i + 1, j)) link(i + 1, j, i + 1, j + 1);
@@ -182,6 +185,7 @@ export function sweepBrush(world, points, r, opts = {}) {
 
 /** The open ground round a point, up to the streets, houses and water that close it in. */
 export function fillBlock(world, x, z, opts = {}) {
+  const { max = MAX, noun = 'park' } = opts;
   const win = openGround(world, { x0: x - FILL_REACH, x1: x + FILL_REACH, z0: z - FILL_REACH, z1: z + FILL_REACH }, { keepZoned: true, ...opts });
   const start = win.at(x, z);
   if (start < 0 || !win.open[start]) return { reason: 'this ground is taken' };
@@ -193,22 +197,22 @@ export function fillBlock(world, x, z, opts = {}) {
     for (const [a, b] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]) if (a >= 0 && b >= 0 && a < W && b < H && d[b * W + a] > d[seed]) seed = b * W + a;
   }
   if (d[seed] <= NECK) return { reason: 'there is no room here' };
-  const f = flood(seed, W, H, (n) => d[n] > NECK, PARK_MAX * 1.3);
-  if (f.cells.some((k) => { const i = k % W, j = Math.floor(k / W); return i < 3 || j < 3 || i > W - 4 || j > H - 4; })) return { reason: 'this ground is too open to fill. Drag out a park instead' };
-  if (f.cells.length > PARK_MAX * 1.2) return { reason: 'this ground is too open to fill in one go. Drag out part of it' };
+  const f = flood(seed, W, H, (n) => d[n] > NECK, max * 1.3);
+  if (f.cells.some((k) => { const i = k % W, j = Math.floor(k / W); return i < 3 || j < 3 || i > W - 4 || j > H - 4; })) return { reason: `this ground is too open to fill. Drag out a ${noun} instead` };
+  if (f.cells.length > max * 1.2) return { reason: 'this ground is too open to fill in one go. Drag out part of it' };
   const mask = new Uint8Array(W * H), R = Math.ceil(NECK);
   for (const c of f.cells) for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) {
     const i = (c % W) + a, j = Math.floor(c / W) + b;
     if (a * a + b * b <= R * R + 1 && i >= 0 && j >= 0 && i < W && j < H && win.open[j * W + i]) mask[j * W + i] = 1;
   }
-  return toRegion(win, mask, { near: { x, z } });
+  return toRegion(win, mask, { ...opts, near: { x, z } });
 }
 
-/** Rebuild a region from register samples: a park after a street was cut through it, or two joined. */
-export function regionOf(world, cells, { ignore = null } = {}) {
+/** Rebuild a region from register samples: an area after a street was cut through it, or two joined. */
+export function regionOf(world, cells, opts = {}) {
   const N = world.land.N, h = world.land.half, b = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
   for (const k of cells) { const i = k % N, x = i - h, z = (k - i) / N - h; b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); }
-  const want = new Set(cells), win = openGround(world, pad(b), { ignore }), mask = new Uint8Array(win.W * win.H);
+  const want = new Set(cells), win = openGround(world, pad(b), opts), mask = new Uint8Array(win.W * win.H);
   for (let j = 0; j < win.H; j++) for (let i = 0; i < win.W; i++) { const k = j * win.W + i; if (win.open[k] && want.has((win.j0 + j) * N + win.i0 + i)) mask[k] = 1; }
-  return toRegion(win, mask);
+  return toRegion(win, mask, opts);
 }

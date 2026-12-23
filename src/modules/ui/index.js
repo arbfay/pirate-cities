@@ -154,7 +154,7 @@ export async function init(ctx) {
       case 'Space': hud.setSpeed(world.time.speed === 0 || world.time.paused ? 1 : 0); break;
       case 'Equal': case 'NumpadAdd': hud.setSpeed(Math.min(3, (world.time.speed || 0) + 1)); break;
       case 'Minus': case 'NumpadSubtract': hud.setSpeed(Math.max(0, (world.time.speed || 0) - 1)); break;
-      case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5': case 'Digit6': {
+      case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5': case 'Digit6': case 'Digit7': {
         const i = +code.slice(5);
         if (e.shiftKey) { if (i <= 3) hud.setSpeed(i); else handled = false; }
         else hud.toolbar.toggleCategory(CATEGORIES[i - 1].id);

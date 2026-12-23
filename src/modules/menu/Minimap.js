@@ -4,7 +4,7 @@
  * (~10 ms) to repaint on every keystroke in the seed field, so rerolling visibly changes the land.
  */
 const MAP_HALF = 1024;          // world.half — the playable map
-const VIEW_HALF = 1180;         // a little margin so the coastline is not clipped
+export const VIEW_HALF = 1180;         // a little margin so the coastline is not clipped
 
 const RAMP = [
   // [height, r, g, b]
@@ -30,11 +30,18 @@ function ramp(h, out) {
   out[2] = a[3] + (b[3] - a[3]) * t;
 }
 
+/** What the land offers, on top of the relief: [least, colour, strength at 1]. */
+export const LAND_INK = { soil: [0.5, [196, 176, 74], 0.62], woods: [0.4, [44, 74, 40], 0.78], stone: [0.35, [142, 134, 126], 0.6] };
+const wash = (c, v, [least, ink, most]) => {
+  const t = v <= least ? 0 : Math.min(1, 0.45 + (v - least) / (1 - least)) * most;
+  for (let k = 0; k < 3; k++) c[k] += (ink[k] - c[k]) * t;
+};
+
 /**
  * Paint a relief chart of `source` into `canvas`.
  * @param {HTMLCanvasElement} canvas
  * @param {{sample(x,z,lod):number}} source
- * @param {{ grid?:number, showFrame?:boolean, viewHalf?:number, lod?:number }} [opts]
+ * @param {{ grid?:number, showFrame?:boolean, viewHalf?:number, lod?:number, land?:object }} [opts] `land` inks in soil, woods and stone
  */
 export function paintRelief(canvas, source, opts = {}) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -46,7 +53,7 @@ export function paintRelief(canvas, source, opts = {}) {
   if (!ctx) return;
 
   const aspect = Math.max(0.25, Math.min(4, canvas.width / canvas.height));
-  const base = Math.max(48, Math.min(opts.grid || 176, 220));
+  const base = Math.max(48, Math.min(opts.grid || 176, 300));
   const Gy = Math.round(aspect >= 1 ? base : base * aspect);
   const Gx = Math.round(aspect >= 1 ? base * aspect : base);
   const halfZ = opts.viewHalf || VIEW_HALF;
@@ -71,6 +78,14 @@ export function paintRelief(canvas, source, opts = {}) {
       const k = j * Gx + i;
       const h = H[k];
       ramp(h, c);
+      if (opts.land && h > 0.9) {
+        const x = -halfX + i * sx, z = -halfZ + j * sz;
+        if (Math.abs(x) <= MAP_HALF && Math.abs(z) <= MAP_HALF) {
+          wash(c, opts.land.stone(x, z), LAND_INK.stone);
+          wash(c, opts.land.soil(x, z), LAND_INK.soil);
+          wash(c, opts.land.woods(x, z), LAND_INK.woods);
+        }
+      }
       const hl = H[j * Gx + (i > 0 ? i - 1 : i)];
       const hr = H[j * Gx + (i < Gx - 1 ? i + 1 : i)];
       const hd = H[(j > 0 ? j - 1 : j) * Gx + i];
