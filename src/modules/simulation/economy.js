@@ -17,7 +17,7 @@
  *    demand collapses to 0, the move-in rate collapses with it and the city never populates.
  *  - Jobs come from the market, workshops and waterfront plus service-building staff.
  *  - Happiness blends service coverage, shops, who lives here, parks, tax pressure, unemployment, traffic and
- *    pollution — held at its seed value until the first residents arrive.
+ *    pollution — what settlers expect of a new town until somebody lives there.
  *  - Demand is kept per use (`demandByUse`): how far the town is from having enough of it. A zone's own figure
  *    (`demand`) is the larger of its two.
  *  - Money flows continuously (per game minute); income / expenses are quoted **per game week**
@@ -70,7 +70,8 @@ const DOCKHANDS = 0.4;             // warehouse workers it takes to ship what on
 const EXPORTS = ['trade', 'curing'];
 const COMPANY = 0.08;              // settled families lift the mood by this much, a town of lodgers lowers it
 const SUPPLIES = 0.25;             // happiness between a town without shops and one that lacks nothing
-const GRAIN = 1.2;                 // ƒ a week for the grain one person eats: it comes by ship, fish and garden greens do not
+const GRAIN = 1.5;                 // ƒ a week for the grain one person eats: it comes by ship, fish and garden greens do not
+const NEW_TOWN = 0.72;             // how settlers picture a town nobody lives in (World starts it there too)
 const JOBLESS_TAX = 0.2;           // what somebody without work still pays of the tax on homes
 /** How readily they pack up when life turns sour: a family has more to lose than a lodger. */
 const RESTLESS = { cottage: 0.7, lodging: 1.5 };
@@ -424,7 +425,7 @@ export class Economy {
       b.landValue = this.landValueAt(b.x, b.z, st && st.covVersion === sVersion ? st.cov : null, st ? this._amenityOf(st) : null);
     }
 
-    // ---------- 5. happiness (held at its seed value until someone lives here) ----------
+    // ---------- 5. happiness (what people expect of the place, until someone lives here) ----------
     const tr = e.taxRate, taxPressure = -taxMood(tr);
     e.disorder = 0;
     if (inhabited) {
@@ -438,7 +439,7 @@ export class Economy {
       );
       this._happinessTarget = target;
       e.happiness = damp(e.happiness, target, 0.12, 1);
-    }
+    } else e.happiness = damp(e.happiness, NEW_TOWN, 0.02, 1);         // nobody is left to give it a bad name
 
     // ---------- 6. demand ----------
     // vacancy only counts homes that have HAD time to fill: a street of houses finished this morning

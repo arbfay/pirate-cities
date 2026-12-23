@@ -30,17 +30,18 @@ The land yields something, workshops improve it, the town uses what it needs, an
 
 ## Zones
 
-Four zones, each with a choice of two uses. The first use serves the town; the second earns roughly twice as much from the same ground.
+Four zones, each with a choice of two uses. The first use serves the town; the second can earn roughly twice as much from the same ground, in a town that is looked after.
 
 | Zone | Serves the town | Earns more |
 | --- | --- | --- |
-| **Homes** | **Cottages.** Few people to a plot, but settled families: they lift the mood of the whole town and pay a fair tax each. | **Lodging houses.** Three times the hands on the same plot, and they fill quickly. Lodgers pay little, drink a lot and make trouble. |
+| **Homes** | **Cottages.** Few people to a plot, but settled families: they lift the mood of the whole town, grow a third of their food, pay a fair tax each and stay when times are hard. | **Lodging houses.** Three times the hands on the same plot. Lodgers pay little, drink a lot and make trouble. Without work they pay next to nothing, and leave. |
 | **Market** | **Shops and taverns.** Each worker keeps ten townspeople supplied. A town without shops is unhappy. | **Trading houses.** Few jobs, but the best taxes and duties in town. They want skilled crews and warehouses to ship through. |
-| **Workshops** | **Builders' yards.** Houses go up as much as 60 % faster and are improved sooner. | **Curing sheds.** Many jobs and good money from export, if warehouses can move the casks. The smoke bothers the neighbours. |
-| **Waterfront** | **Fishing huts.** Each fisherman feeds twelve people, which spares the granaries. | **Warehouses.** Trading houses and curing sheds earn half their worth until warehouses can ship their goods. |
+| **Workshops** | **Builders' yards.** Plots are built on and houses improved as much as 60 % faster, and upkeep costs up to 30 % less. | **Curing sheds.** Many jobs and good money from export, if warehouses can move the casks. The smoke bothers the neighbours. |
+| **Waterfront** | **Fishing huts.** Each fisherman feeds twelve people, who then need no grain from abroad. | **Warehouses.** Trading houses and curing sheds earn half their worth until warehouses can ship their goods. With nothing to ship, warehouses stand idle. |
 
+- **The best town has some of both.** Three rules see to it. Mood is money: a miserable town pays little more than half its taxes, and people leave. No work, no newcomers: homes alone do not make a town. Enough is enough: shops, builders, fishermen and warehouses earn by how much the town needs them. A test holds us to it.
 - **Waterfront** can only be painted where a plot comes within 60 m of the sea or of a river that reaches it.
-- **Changing your mind is cheap.** Painting the other use over a plot keeps the house. It stands empty under scaffolding while it is rebuilt inside, and undo brings the old use back.
+- **Changing your mind is cheap.** One click with the other use changes a plot and keeps the house. It stands empty under scaffolding while it is rebuilt inside, and undo brings the old use back.
 - **Offices are gone.** What they stood for, merchants and counting houses, is the trading house.
 
 The figures live in one table, [`src/shared/zoneCatalog.js`](src/shared/zoneCatalog.js). The menu, the economy and the tests all read them from there.
@@ -102,4 +103,4 @@ A setback should cost a week or two, never a town, and the first year is quiet.
 
 - **Goods in a warehouse, or flows per week?** Flows are simpler to read; stock makes shortages and raids matter. Current plan: stock for food, timber and stone, flows for the rest.
 - **How visible should a yield be?** At the least, a map view of the soil, the woods and the stone. Perhaps also the figure under the brush while drawing a field.
-- **Should the two uses ever become equal?** At the moment trading houses always out-earn shops. A town of nothing but trading houses fails on mood and shipping; playtesting should show whether that is enough.
+- **Does the balance hold in play?** In simulated towns the mix wins: on the same ground, a mixed town took in ƒ14,500 a week, one of only earning uses ƒ9,400 and one of only serving uses ƒ6,600. People play differently from simulations, so the numbers will need another look.

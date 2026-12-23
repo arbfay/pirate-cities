@@ -17,7 +17,7 @@
  *
  * Everything is deterministic for a given `?seed`.
  */
-import { ZONE_IDS, isHome } from '../shared/zoneCatalog.js';
+import { ZONE_IDS, isHome, otherUse, capacityOf } from '../shared/zoneCatalog.js';
 import { DEG2RAD, clamp, lerp } from '../shared/math.js';
 import { Gfx } from './gfx.js';
 import { buildDistrictGround } from './DistrictGround.js';
@@ -403,7 +403,7 @@ export async function buildDemoCity(ctx) {
     // population) on any seed whose streets do not line up with the patch grid.
     const edge = Math.max(0, Math.max(Math.abs(u) - GRID_U1, (COAST_V + GRID_V0) - v));
     const r = world.rng.fork(0x9a17 + Math.round(u / 224) * 613 + Math.round(v / 224) * 17);
-    if (r.chance(0.06)) return 'shop';
+    if (r.chance(0.04)) return 'shop';
     return r.chance(edge < 200 ? 0.2 : edge < 380 ? 0.1 : 0.03) ? 'lodging' : 'cottage';
   };
 
@@ -429,6 +429,18 @@ export async function buildDemoCity(ctx) {
       quays[u < 420 ? 'wharf' : 'fishing'].push(...lot.cells);
     }
     for (const type in quays) if (quays[type].length) zones.paint(quays[type], type);
+    // How much work and how many homes a site yields differs from map to map. Match them: cottages in the middle of town
+    // are let out by the room where hands are short, lodging houses at the edge become cottages where work is.
+    const held = (home) => world.zones.lots.reduce((n, l) => n + (isHome(l.type) === home ? capacityOf(l.type, l.cells.length, 4) : 0), 0);
+    const middle = (l) => { const p = toLocal(l.x, l.z); return Math.hypot(p.u, p.v - CORE_V); }, turn = [];
+    let short = held(false) / 0.57 - held(true);
+    const from = short > 0 ? 'cottage' : 'lodging', to = otherUse(from), side = Math.sign(short);
+    for (const l of world.zones.lots.filter((q) => q.type === from).sort((a, b) => side * (middle(a) - middle(b)))) {
+      if (short * side <= 0) break;
+      short -= capacityOf(to, l.cells.length, 4) - capacityOf(from, l.cells.length, 4);
+      turn.push(...l.cells);
+    }
+    if (turn.length) zones.paint(turn, to);
     await frames(ctx, 2);
   };
   try {
@@ -584,8 +596,11 @@ export async function buildDemoCity(ctx) {
       Object.assign(world.time, t0date);
       events.emit('time:set', hour);
       // the block held back: zoned last so its lots are still scaffolding
-      if (siteCells && zones) { zones.paint(siteCells, 'lodging'); await frames(ctx, 1); }
-      buildings?.fastForward?.(60 * 60 * 30);
+      if (siteCells && zones && buildings) {
+        zones.paint(siteCells, 'lodging');
+        for (const l of world.zones.lots) if (l.buildingId == null && l.type === 'lodging') buildings.spawn(l, { level: 2 });
+        buildings.fastForward(60 * 60);
+      }
       await frames(ctx, 1);
     }
   } catch (err) {
@@ -665,10 +680,10 @@ function zoneFor(u, dv, rng) {
   const r = Math.hypot(u * 0.80, dv * 1.06);
   const pick = (...mix) => { let x = rng(); for (const [use, share] of mix) if ((x -= share) < 0) return use; return mix[0][0]; };
   if (r < 150) return pick(['trade', 0.7], ['shop', 0.3]);                                            // merchants round the square
-  if (r < 285) return pick(['trade', 0.4], ['lodging', 0.35], ['shop', 0.25]);
-  if (r < 430) return pick(['cottage', 0.55], ['lodging', 0.3], ['shop', 0.15]);
-  if (r < 560) return pick(['cottage', 0.65], ['craft', 0.2], ['lodging', 0.15]);
-  return pick(['cottage', 0.85], ['shop', 0.08], ['lodging', 0.07]);                                    // the edge of town
+  if (r < 285) return pick(['lodging', 0.45], ['trade', 0.4], ['shop', 0.15]);
+  if (r < 430) return pick(['cottage', 0.55], ['lodging', 0.37], ['shop', 0.08]);
+  if (r < 560) return pick(['cottage', 0.7], ['lodging', 0.18], ['craft', 0.12]);
+  return pick(['cottage', 0.87], ['lodging', 0.08], ['shop', 0.05]);                                    // the edge of town
 }
 
 

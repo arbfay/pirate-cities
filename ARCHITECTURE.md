@@ -74,7 +74,7 @@ A module that throws at import/init is isolated (recorded in `window.__game.modu
 | `traffic` | traffic | `api:{ setDensity(f) }, vehicles, pedestrians` |
 | `services` | simulation | `{ api, list, types, version }` (World seeds `list: []`, `version: 0` so readers never see `undefined`) — `api.place(type,x,z)`, `coverageAt(x,z)`, `setInfoView(view)`; records `{ id, type, name, x, y, z, yaw, w, d, height, radius, capacity, upkeep, workers, state, siteFactor, efficiency, plot:{ poly, front, back, cols, depth, w, d } }`; `api.canPlace(type,x,z,opts)` → `{ ok, reason, site, clears }`; events `service:added`, `service:removed`, `services:changed`. Service buildings are rendered by simulation (visuals.js) |
 | `audio` | audio | `api: { unlock, setVolume, setMuted, toggle }`; events in: `audio:volume` (number or `{master, ambience, sfx, ui, muted}`), `audio:mute`, `audio:play(name)` (hover, click, toggle, select, place, road, zone, bulldoze, notify, error), `audio:sfx {kind,x,z}` (cannon, pipe, conch, thunder, bell, carpass); events out: `audio:ready`, `audio:state` |
-| `economy` | simulation | `money, population, households, jobs, workers, employed, unemployment, income, expenses, net` (all flows are **per game week**, `economy.period === 'week'`), `taxRate, happiness, demand{homes,market,workshops,waterfront}, demandByUse{per use}, uses{per use → built, residents, jobs, taxed, pays}, needs{supplied, fed, builders, cargo} (see §5d), food, thirst, education, pollution, congestion, landValue, coverage{local service→0..1}, disorder, amenity (what parks give the average resident, 0..1), parkUpkeep, taxes{per zone}, taxMood (what the rates do to happiness), costs{services,parks,roads,admin}, port{protectedGold,storage,exposed,theft,excise,duties}, budget, milestone, alerts[]`. `World` pre-seeds `minute/weekday/totalDays` and `employed/unemployment/net/period` so the HUD can bind before the simulation initialises. |
+| `economy` | simulation | `money, population, households, jobs, workers, employed, unemployment, income, expenses, net` (all flows are **per game week**, `economy.period === 'week'`), `taxRate, happiness, demand{homes,market,workshops,waterfront}, demandByUse{per use}, uses{per use → built, residents, jobs, taxed, pays}, needs{supplied, fed, builders, cargo}, busy{shop, craft, fishing, wharf}, spirit (see §5d), food, grain, thirst, education, pollution, congestion, landValue, coverage{local service→0..1}, disorder, amenity (what parks give the average resident, 0..1), parkUpkeep, taxes{per zone}, taxMood (what the rates do to happiness), costs{services,parks,roads,admin,grain}, port{protectedGold,storage,exposed,theft,excise,duties}, budget, milestone, alerts[]`. `World` pre-seeds `minute/weekday/totalDays` and `employed/unemployment/net/period` so the HUD can bind before the simulation initialises. |
 | `env` | environment | sun/sky/fog/weather/wind/nightFactor (also calls `engine.setSun/setHemisphere/setFog/setEnvironment/setExposure`) |
 | `tool` | ui / tools | `active` ('select','road','zone','service','park','decor','bulldoze',…), `options` |
 | `selection` | tools | selected entity `{ kind:'building'|'road'|'lot', id }` |
@@ -97,10 +97,11 @@ Segment record: `{ id, a:nodeId, b:nodeId, type, width, length, curve:THREE.Curv
 
 **zones.api**
 ```js
-paint(cells /* [{cx,cz}] */, use /* 'cottage'|'lodging'|'shop'|'trade'|'craft'|'curing'|'fishing'|'wharf' | null (erase), see §5d */)
+paint(cells /* [{cx,cz,x?,z?}] */, use /* 'cottage'|'lodging'|'shop'|'trade'|'craft'|'curing'|'fishing'|'wharf' | null (erase), see §5d */, { at })
 paintRect(x0, z0, x1, z1, use)
+survey(cells, use, { at }) → { cells, refused }   // what that would come to
 allows(cell, use)                  // false for a waterfront use on a plot too far from open water
-lotsFor(use?)                      // lots: { id, cells:[{cx,cz}], front:[…], back:[…], poly:[…], area, x, z, w, d, yaw, type, roadSegmentId, frontage:{x,z,nx,nz}, buildingId|null }
+lotsFor(use?)                      // lots: { id, cells:[{cx,cz,x,z}], front:[…], back:[…], poly:[…], area, x, z, w, d, yaw, type, roadSegmentId, frontage:{x,z,nx,nz}, buildingId|null }
 plotAt(x, z, cols, depth)          // whole cells on the street front nearest a point, for public buildings → { x, z, w, d, yaw, front, back, poly, y, segmentId } | { reason }
 setOverlayVisible(bool)            // coloured zone tiles (tools turn this on while zoning)
 ```
@@ -185,18 +186,28 @@ for `game:start`; it must not assume a demo city exists.
 
 ## 5d. Zones and their uses
 
-`src/shared/zoneCatalog.js` is the one table of what land can be zoned for: four zones (`homes`, `market`, `workshops`, `waterfront`) with two uses each. The first use of a zone serves the town, the second earns about twice as much from the same ground. A plot's and a building's `type` is a **use**; `zoneOf(type)` gives its zone. Taxes and demand bars go by zone, everything else by use. Nothing outside the table should compare type ids to find out how big, smoky or profitable a use is: ask for its field.
+`src/shared/zoneCatalog.js` is the one table of what land can be zoned for: four zones (`homes`, `market`, `workshops`, `waterfront`) with two uses each. The first use of a zone serves the town, the second can earn about twice as much from the same ground. A plot's and a building's `type` is a **use**; `zoneOf(type)` gives its zone. Taxes and demand bars go by zone, everything else by use. Nothing outside the table should compare type ids to find out how big, smoky or profitable a use is: ask for its field.
 
 What the uses do for each other is kept in `economy.needs`, all 0..1 and worked out once a game hour:
 
 | | from | does |
 |---|---|---|
-| `supplied` | shop workers against population | happiness |
-| `fed` | fishermen against population, at most 0.6 | counts as grain in every home (`economy.food` is both together) |
-| `builders` | builders' yards against population | construction and improvements up to 60 % faster (`buildings`) |
+| `supplied` | shop workers against population | up to 25 points of happiness |
+| `fed` | fishermen against population, at most 0.6 | food in every home, and less grain to buy |
+| `builders` | builders' yards against population | plots are taken up, built and improved up to 60 % faster (`buildings`); 30 % less upkeep |
 | `cargo` | warehouses against trading houses and curing sheds | those two earn 50–100 % of their worth |
 
-Painting another use of the **same** zone over a built plot converts it: `ZoneGrid` takes the plot whole if the brush covers half of it, `buildings` keeps the house and its level and puts it back under scaffolding. Another zone clears the plot as before. `node --test tools/uses.test.mjs` covers the table, the coast and the yields. The reasons behind all this, and what comes next, are in [DESIGN.md](DESIGN.md).
+Three things keep either use of a zone from being the right answer everywhere:
+
+- **Mood** (`economy.spirit`, 0.55..1): all taxes and duties are paid in proportion. Below 45 % happiness people leave, and few come (`welcome`).
+- **Work**: people without it pay a fifth of their tax, and above 12 % unemployment newcomers stay away. Lodgers leave twice as readily as families (`RESTLESS`).
+- **Enough is enough** (`economy.busy`): shops, builders, fishermen and warehouses earn 40–100 % of their worth, by how much of what they do the town needs.
+
+`uses[use].worth` is all of that together, and what the menu quotes yields with. `economy.food` counts grain, fish and cottage gardens; `economy.grain` is the weekly bill for the grain.
+
+Paint belongs to a plot's own cells, not to map squares: at an angle to the map two plots share squares. Pass cells on as you got them (`{cx, cz, x, z}`), and draw previews from `zones.api.survey`, which gives the same answer painting works from.
+
+Painting another use of the **same** zone over a built plot converts it: `ZoneGrid` takes the plot whole if the brush covers half of it or its middle is on it, `buildings` keeps the house and its level and puts it back under scaffolding. Another zone clears the plot as before. `node --test tools/uses.test.mjs` covers the table, the coast, changes of use on the real houses (`tools/houses.mjs`) and the balance: in every zone the town that earns most must have some of both uses. The reasons behind all this, and what comes next, are in [DESIGN.md](DESIGN.md).
 
 ## 6. Events
 

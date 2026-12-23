@@ -34,18 +34,20 @@ With the development server running, these links skip the menu.
 
 ## What to do with a plot
 
-There are four zones, and each offers two uses. One serves the town, the other earns about twice as much from the same ground.
+There are four zones, and each offers two uses. One serves the town. The other can earn about twice as much from the same ground, as long as the town is looked after. The best town has some of both.
 
 | Zone | Serves the town | Earns more |
 | --- | --- | --- |
-| **Homes** | **Cottages** house settled families, who lift the mood of the whole town. | **Lodging houses** bring three times the hands, along with drink and trouble. |
-| **Market** | **Shops and taverns** keep people supplied, and a supplied town is a happy one. | **Trading houses** pay the best taxes and duties. |
-| **Workshops** | **Builders’ yards** put up and improve houses up to 60 % faster. | **Curing sheds** give plenty of jobs and money, but the smoke bothers the neighbours. |
-| **Waterfront** | **Fishing huts** feed up to 60 % of the town. | **Warehouses** ship what trading houses and curing sheds make. Without them, those earn half. |
+| **Homes** | **Cottages** house settled families, who lift the mood of the whole town and grow a third of their food. | **Lodging houses** bring three times the hands, along with drink and trouble. Without work, lodgers pay next to nothing and leave. |
+| **Market** | **Shops and taverns** keep people supplied, ten for every worker, and a supplied town is a happy one. | **Trading houses** pay the best taxes and duties. |
+| **Workshops** | **Builders’ yards** put up and improve houses up to 60 % faster, and keep streets and public buildings for up to 30 % less. | **Curing sheds** give plenty of jobs and money, but the smoke bothers the neighbours. |
+| **Waterfront** | **Fishing huts** feed up to 60 % of the town, who then need no grain from abroad. | **Warehouses** ship what trading houses and curing sheds make. Without them, those earn half; with nothing to ship, warehouses stand idle. |
+
+Mood is money: a happy town pays its taxes in full, a miserable one little more than half, and then people start to leave. Once the town has enough of something, more of it earns little.
 
 The bar under each card in the menu shows how much the town wants it right now. Hover over a card for the jobs, the tax and the effect so far. The waterfront needs the sea or a river within 60 m; ground that is too far away shows in red under the brush.
 
-Changed your mind? Paint the other use over a plot, or select a house and use **Change to**. The house stays and is rebuilt inside.
+Changed your mind? Click a house with the other use in hand, or select it and use **Change to**. The house stays and is rebuilt inside.
 
 ![The zoning menu over a new harbour, with the four zones coloured on the ground](assets/zones.jpg)
 
@@ -54,7 +56,7 @@ Changed your mind? Paint the other use over a plot, or select a house and use **
 | Service | What changes in the city |
 | --- | --- |
 | Water Well | Fresh water attracts settlers and lets nearby pubs run their kitchens. |
-| Granary | A steady grain supply helps families settle and reduces departures during shortages. Fishing huts take over part of the job. |
+| Granary | A steady grain supply helps families settle and reduces departures during shortages. The grain comes from abroad and costs money every week; fishing huts and cottage gardens save part of it. |
 | Dockside Pub | Patrons lift local spirits and pay excise. A pub beyond well range trades at 40% capacity. |
 | Church | Full parish coverage halves departures during hardship. |
 | Town Watch | Patrols calm pub crowds, reduce theft and raise nearby land values. |

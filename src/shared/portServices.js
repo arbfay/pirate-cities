@@ -10,7 +10,7 @@ export const SERVICE_TYPES = {
   granary: {
     name: 'Granary', group: 'provisions', radius: 420, capacity: 1800, unit: 'residents',
     cost: 14500, upkeep: 185, workers: 9, w: 24, d: 19, height: 11, plot: [4, 3], color: 0xf4bb57, icon: '🌾',
-    description: 'Stores grain for local families. Households settle faster and stay longer when food and water are both available.',
+    description: 'Stores grain, which comes by ship at ƒ1.50 a week for everybody who eats it. Households settle faster and stay longer when food and water are both available.',
   },
   pub: {
     name: 'Dockside Pub', group: 'community', radius: 215, capacity: 550, unit: 'patrons',

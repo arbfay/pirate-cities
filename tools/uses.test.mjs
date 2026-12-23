@@ -268,3 +268,27 @@ test('better houses pay more, homes and workplaces alike', () => {
   assert.deepEqual(tax(1), [1, 1]);
   for (const v of tax(5)) assert.ok(Math.abs(v - (1 + 4 * LEVEL_TAX_BONUS)) < 1e-9);
 });
+
+test('a town that drove everybody out can win people back', () => {
+  const t = town(), e = t.world.economy, eco = new Economy(t.world, t.events, t.model, makeRng(3)), weeks = (n) => { for (let h = 0; h < 168 * n; h++) eco.hour(); };
+  eco.quiet = true;
+  const many = (n, id, type, z, hold) => Array.from({ length: n }, (_, i) => ({ id: id + i, type, state: 'built', level: 1, x: i * 8, z, residents: type === 'lodging' ? hold : 0, jobs: type === 'lodging' ? 0 : hold }));
+  const homes = many(12, 'h', 'lodging', 0, 25), work = [...many(4, 's', 'shop', 30, 10), ...many(8, 'w', 'trade', 400, 14)];
+  const stand = (list) => { t.world.buildings.list = list; t.world.buildings.version = (t.world.buildings.version || 0) + 1; };
+  stand([...homes, ...work]);
+  for (const z of ZONE_IDS) eco.setTax(z, 0.3);
+  weeks(60);
+  assert.ok(e.population < 40 && e.happiness < 0.2, `${e.population} stayed in spite of everything`);
+  stand(work);                                                              // the player gives up on the empty houses
+  for (const z of ZONE_IDS) eco.setTax(z, 0.08);
+  weeks(2);
+  assert.equal(e.population, 0);
+  stand([...homes, ...work]);
+  weeks(8);
+  assert.ok(e.population > 150, `${e.population} came back`);
+});
+
+test('a first street without a single public building still grows into a hamlet', () => {
+  const e = settled({ cottage: 200, craft: 60 }, { days: 30 });
+  assert.ok(e.population > 80, `${e.population} people`);
+});

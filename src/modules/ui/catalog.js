@@ -24,7 +24,7 @@ const EFFECT = {
   trade: (e) => [{ k: 'Cargo shipped', v: pct(e.needs.cargo) }],
   craft: (e) => [{ k: 'Building goes faster by', v: pct(e.needs.builders * SERVES.builders) }, { k: 'Upkeep saved', v: pct(e.needs.builders * SERVES.repairs) }],
   curing: (e) => [{ k: 'Cargo shipped', v: pct(e.needs.cargo) }],
-  fishing: (e) => [{ k: 'Town fed on fish', v: pct(e.needs.fed) }, { k: 'Spent on grain', v: `−⁠ƒ${Math.round(e.grain || 0)}`, cls: 'upkeep', per: true }],
+  fishing: (e) => [{ k: 'Town fed on fish', v: pct(e.needs.fed) }, { k: 'Spent on grain', v: `−⁠ƒ${Math.round(e.grain || 0).toLocaleString('en-US')}`, cls: 'upkeep', per: true }],
   wharf: (e) => [{ k: 'Cargo shipped', v: pct(e.needs.cargo) }],
 };
 /** The figures that tell two uses of the same ground apart, for the menu and the panel of a plot. */
@@ -91,7 +91,7 @@ export const CATEGORIES = [
   },
   {
     id: 'zoning', label: 'Zoning', icon: 'chart', key: '2', color: '#8fd95a',
-    desc: 'Each zone has two uses: the first serves the town, the second earns more. Paint beside a street; paint again to change your mind.',
+    desc: 'Each zone has two uses: one serves the town, the other earns more while the town is well served. Paint again to change your mind.',
     items: USE_IDS.map((id) => {
       const u = USES[id];
       return { id, tool: 'zone', group: ZONES[u.zone].name, label: u.name, note: u.note, need: id, icon: u.icon, color: u.color, cost: 0, desc: u.description, rows: (world) => useRows(id, world.economy), options: { type: id } };
