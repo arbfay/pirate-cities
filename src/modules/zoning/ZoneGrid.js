@@ -74,6 +74,7 @@ export class ZoneGrid {
     this._nextLot = 1;
     this.dirty = true;
     this.now = 0;
+    this._back = null; // lots undo is bringing back, while it does
     this.geometryVersion = 0; // bumps when the cell set changes
     this.lotVersion = 0; // bumps when types / lots change
     this.stats = { cells: 0, blocked: 0, blockedRoad: 0, blockedWater: 0, blockedSlope: 0, blockedClaim: 0, conflicts: 0, lots: 0, lotCells: 0, zonedCells: 0, coverage: 1, buildMs: 0, lotMs: 0 };
@@ -353,7 +354,7 @@ export class ZoneGrid {
   }
 
   _better(a, b) { // does cell a win over cell b?
-    if (a.held !== b.held) return a.held;                         // a house already stands on it
+    if (a.held !== b.held) return a.held > b.held;                // a house already stands on it
     if (a.k !== b.k) return a.k < b.k;
     if (a.width !== b.width) return a.width > b.width;
     if (a.seg !== b.seg) return a.seg < b.seg;
@@ -364,12 +365,12 @@ export class ZoneGrid {
   /** Flag the cells that belong to a plot somebody has built on, so a new street cannot take the ground from under a house. */
   _markHeld(cells) {
     const held = new Map(), spot = (x, z) => Math.round(x) * 100003 + Math.round(z);
-    for (const l of this.lots) if (l.buildingId != null) for (const c of l._cells) { const k = spot(c.x, c.z), a = held.get(k); if (a) a.push(c); else held.set(k, [c]); }
+    for (const l of this.lots) if (l.buildingId != null) for (const c of l._cells) { const k = spot(c.x, c.z), a = held.get(k), o = { c, rank: this._back && (this._back.has(l) || l.buildingId < this._since) ? 2 : 1 }; if (a) a.push(o); else held.set(k, [o]); }
     for (const c of cells) {
-      c.held = false;
+      c.held = 0;                                                  // 1 = a house stands here, 2 = one that stood here before what is being undone
       if (!held.size) continue;
-      for (let i = -1; i <= 1 && !c.held; i++) for (let j = -1; j <= 1 && !c.held; j++) {
-        c.held = (held.get(spot(c.x + i, c.z + j)) || []).some((o) => o.k === c.k && Math.abs(o.x - c.x) < SAME && Math.abs(o.z - c.z) < SAME && Math.cos(o.yaw - c.yaw) > 0.97);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const { c: o, rank } of held.get(spot(c.x + i, c.z + j)) || []) {
+        if (rank > c.held && o.k === c.k && Math.abs(o.x - c.x) < SAME && Math.abs(o.z - c.z) < SAME && Math.cos(o.yaw - c.yaw) > 0.97) c.held = rank;
       }
     }
   }
@@ -481,6 +482,42 @@ export class ZoneGrid {
     }
   }
 
+  // ------------------------------------------------------------------ undo (see core/History)
+  /** The paint, and every built plot with what a later rebuild may change about it. */
+  look() {
+    this.ensure();
+    const lots = [];
+    for (const lot of this.lots) if (lot.buildingId != null) lots.push({ lot, posts: lot.posts, depth: lot.depth, type: lot.type, _cells: lot._cells, buildingId: lot.buildingId });
+    return { keys: Int32Array.from(this.paint.keys()), types: Uint8Array.from(this.paint.values()), lots, geometry: this.geometryVersion };
+  }
+  diff({ keys, types, lots, geometry }) {
+    this.ensure();
+    const now = new Set(this.lots), same = (p, q) => p === q || (p.length === q.length && p.every((a, i) => Math.abs(a.x - q[i].x) + Math.abs(a.z - q[i].z) < 0.01));
+    if (geometry === this.geometryVersion && keys.length === this.paint.size && keys.every((k, i) => this.paint.get(k) === types[i])
+      && lots.every((was) => now.has(was.lot) && was.buildingId === was.lot.buildingId)) return null;
+    // a cell knows its neighbours, so holding on to one would keep a whole old grid in memory
+    const bare = (cells) => cells.map(({ x, z, k, yaw, key }) => ({ x, z, k, yaw, key }));
+    const changed = lots.filter((was) => !now.has(was.lot) || was.depth !== was.lot.depth || was.type !== was.lot.type || was.buildingId !== was.lot.buildingId || !same(was.posts, was.lot.posts));
+    return { keys, types, lots: changed.map((was) => {
+      const _cells = bare(was._cells);
+      if (!now.has(was.lot)) was.lot._cells = _cells;
+      return { ...was, _cells };
+    }) };
+  }
+  /**
+   * `since`: houses with a lower id stood here before what is being undone, and come first where plots meet;
+   * `leaving`: houses about to go with it, which hold no ground any more.
+   */
+  put({ keys, types, lots }, since, leaving = []) {
+    this.paint = new Map(Array.from(keys, (k, i) => [k, types[i]]));
+    this._back = new Set(lots.map(({ lot, ...was }) => Object.assign(lot, was)));
+    this._since = since;
+    this.lots = [...this._back, ...this.lots.filter((l) => !this._back.has(l) && !leaving.includes(l.buildingId) && l._cells.every((c) => this.paint.get(c.key) === zoneIndexOf(l.type)))];
+    this.buckets = new Map();                                      // the paint is exact: nothing to take over from cells nearby
+    this.rebuild();
+    this._back = null;
+  }
+
   // ------------------------------------------------------------------ queries
   /** Oriented cell under a world point, or null. */
   cellAt(x, z) {
@@ -556,8 +593,8 @@ export class ZoneGrid {
     const prevAt = new Map(), spot = (x, z) => Math.round(x) * 100003 + Math.round(z);
     for (const l of this.lots) if (l.posts) { const k = spot(l.posts[0].x, l.posts[0].z), a = prevAt.get(k); if (a) a.push(l); else prevAt.set(k, [l]); }
     const same = (p, q) => Math.abs(p.x - q.x) < SAME && Math.abs(p.z - q.z) < SAME;
-    const prevFrom = (p) => {
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const l of prevAt.get(spot(p.x + i, p.z + j)) || []) if (same(l.posts[0], p)) return l;
+    const prevFrom = (p, among) => {
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const l of prevAt.get(spot(p.x + i, p.z + j)) || []) if (same(l.posts[0], p) && (!among || among.has(l))) return l;
       return null;
     };
     this._wings = [];
@@ -591,13 +628,15 @@ export class ZoneGrid {
         // 1. keep previous lots whose columns are all still here, same type, deep enough. Re-packing
         //    the whole run instead would move lots far from any change (packing runs end to end) and
         //    every moved lot loses its building.
-        const keep = [];
-        for (let p = 0; p < L;) {
-          const old = prevFrom(posts[p]);
+        //    Lots that undo brings back take their columns before any other.
+        const keep = [], used = new Uint8Array(L);
+        for (const among of this._back ? [this._back, null] : [null]) for (let p = 0; p < L;) {
+          const old = used[p] ? null : prevFrom(posts[p], among);
           let ok = old && old.type === rec.id && p + old.posts.length <= L;
-          if (ok) for (let q = 0; q < old.posts.length; q++) if (!same(posts[p + q], old.posts[q]) || (colDepth[i + p + q] < old.depth && old.buildingId == null)) { ok = false; break; }
-          if (ok) { keep.push({ p, w: old.posts.length, d: Math.min(old.depth, ...old.posts.map((_, q) => colDepth[i + p + q])), old }); p += old.posts.length; } else p++;
+          if (ok) for (let q = 0; q < old.posts.length; q++) if (used[p + q] || !same(posts[p + q], old.posts[q]) || (colDepth[i + p + q] < old.depth && old.buildingId == null)) { ok = false; break; }
+          if (ok) { keep.push({ p, w: old.posts.length, d: Math.min(old.depth, ...old.posts.map((_, q) => colDepth[i + p + q])), old }); used.fill(1, p, p + old.posts.length); p += old.posts.length; } else p++;
         }
+        keep.sort((a, b) => a.p - b.p);
         // 2. pack the columns between kept lots
         const placed = [];
         let from = 0;

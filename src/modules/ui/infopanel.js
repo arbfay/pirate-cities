@@ -277,14 +277,15 @@ export function createInfoPanel(hud) {
       foot.appendChild(b);
     }
     if (v.kind === 'park') {
+      const change = (label, fn) => (world.history ? world.history.run(label, fn) : fn());
       const api = world.parks.api, p = v.entity, act = (label, ic, title, desc, fn, to = foot) => { const b = h('button.fc-btn', { 'aria-label': title, onClick: () => { fn(); refresh(); } }, svg(icon(ic)), label); hud.tooltip.attach(b, { icon: ic, title, desc }); to.appendChild(b); };
-      act('Shuffle', 'refresh', 'Another layout', 'Draw the paths, trees and beds again. Free, and your own additions stay.', () => api.restyle(p.id));
+      act('Shuffle', 'refresh', 'Another layout', 'Draw the paths, trees and beds again. Free, and your own additions stay.', () => change('Park layout', () => api.restyle(p.id)));
       act('Decorate', 'decor', 'Decorate', 'Stand palms, benches, stalls or cannon in it.', () => hud.selectTool('decor', { type: 'bench' }));
       const styles = h('div.fc-park-styles', h('span', 'Change to'));
       foot.appendChild(styles);
       for (const id of PARK_IDS) if (id !== p.style) {
         const d = PARK_STYLES[id], cost = Math.max(0, Math.round(p.area * (d.cost - PARK_STYLES[p.style].cost * 0.5) / 10) * 10);
-        act(d.name.split(' ').pop(), d.icon, `Make it a ${d.name}`, `${d.description} ${cost ? 'Costs ' + fmtMoney(cost) + '.' : 'Free.'}`, () => api.restyle(p.id, id), styles);
+        act(d.name.split(' ').pop(), d.icon, `Make it a ${d.name}`, `${d.description} ${cost ? 'Costs ' + fmtMoney(cost) + '.' : 'Free.'}`, () => change(`${p.name} as a ${d.name.toLowerCase()}`, () => api.restyle(p.id, id)), styles);
       }
     }
     if (v.kind === 'building' || v.kind === 'park' || v.kind === 'road' || v.kind === 'lot' || v.kind === 'service') {

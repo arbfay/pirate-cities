@@ -128,7 +128,7 @@ export async function showcase(ctx) {
     api.notify({ ...a, life: 0 });
   } else {
     api.notify({ kind: 'money', title: `${eco.period === 'week' ? 'Weekly' : 'Monthly'} budget`, text: 'Income ƒ86,400 · Expenses ƒ61,150 · Net +ƒ25,250', life: 12000 });
-    api.notify({ kind: 'milestone', title: 'Milestone: Great Town', text: `${eco.cityName} reached 24,000 residents. Reward ƒ320,000 — new services unlocked.`, life: 0 });
+    api.notify({ kind: 'milestone', title: 'Milestone: Great Town', text: `${eco.cityName} reached 24,000 residents. Reward ƒ320,000.`, life: 0 });
     staged.push('notifications');
   }
   // Reviewer disclosure goes to the console, not the HUD.

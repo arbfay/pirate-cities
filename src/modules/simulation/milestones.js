@@ -45,6 +45,7 @@ export class Milestones {
       name: this.index >= 0 ? MILESTONES[this.index].name : 'Founding',
       next: next ? next.name : null,
       nextPopulation: next ? next.population : null,
+      nextReward: next ? next.reward : null,
       progress: next ? Math.min(1, e.population / next.population) : 1,
       reached: this.reached.slice(),
     };

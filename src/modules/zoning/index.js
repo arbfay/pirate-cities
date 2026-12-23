@@ -102,6 +102,9 @@ function rebuildFromRoads(reason) {
   if (lotSignature() !== lastLotSig) emitChanged([], reason);
 }
 
+/** Take in changed streets and claims now rather than next frame. */
+function settle() { if (grid.dirty) rebuildFromRoads('roads'); }
+
 function refreshSelection() {
   if (!overlay) return;
   if (selectedLotId == null) { overlay.setSelectedLot(-1); return; }
@@ -191,6 +194,19 @@ export async function init(ctx) {
     selectedLotId = p && p.kind === 'lot' ? p.id : null;
     refreshSelection();
   }));
+
+  if (world.history) world.history.keep('zones', {
+    look: () => { settle(); return grid.look(); },
+    diff: (before) => grid.diff(before),
+    put: (diff, entry) => {
+      grid.put(diff, entry.since, entry.diff.buildings ? entry.diff.buildings.back : []);
+      world.zones.lots = grid.lots;
+      refreshSelection();
+      emitChanged([], 'undo');
+    },
+    settle,
+    after: () => { for (const l of grid.lots) l.y = world.terrain.getHeight(l.x, l.z); shownGeometry = -1; },   // drape the overlay over the ground again
+  });
 
   await ground.init();
 

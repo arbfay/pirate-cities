@@ -184,6 +184,14 @@ export function createRoadTool(env) {
     return false;
   }
 
+  /** Undo while drawing takes back the last point, unless that only carries on from a finished street. */
+  function back() {
+    if (!S.nodes.length || S.nodes[S.nodes.length - 1].chained) return false;
+    S.nodes.pop();
+    return true;
+  }
+  function undone() { S.nodes.length = 0; }
+
   function pending() {
     if (!S.cursor) return null;
     const pts = S.nodes.concat([{ x: S.cursor.x, z: S.cursor.z }]);
@@ -209,16 +217,19 @@ export function createRoadTool(env) {
     }
     const api = roadsApi();
     if (!api) return;
-    const built = api.build(pts.map((q) => ({ x: q.x, z: q.z })), S.type, { curve: S.curve === 'bezier' ? 'bezier' : 'straight' });
-    if (built && built.segments && built.segments.length) {
-      if (world.economy) {
+    const built = env.act(label(S.type), () => {
+      const made = api.build(pts.map((q) => ({ x: q.x, z: q.z })), S.type, { curve: S.curve === 'bezier' ? 'bezier' : 'straight' });
+      if (made && made.segments && made.segments.length && world.economy) {
         world.economy.money -= ev.cost;
         events.emit('economy:changed', world.economy);
       }
+      return made;
+    });
+    if (built && built.segments && built.segments.length) {
       env.audio('road');
       S.lastBuiltEnd = { x: p.x, z: p.z, t: env.time };
       S.nodes.length = 0;
-      S.nodes.push({ x: p.x, z: p.z, snap: { kind: 'node' } }); // chain from the new end node
+      S.nodes.push({ x: p.x, z: p.z, snap: { kind: 'node' }, chained: true }); // chain from the new end node
     } else {
       env.audio('error');
       S.nodes.length = 0;
@@ -425,5 +436,5 @@ export function createRoadTool(env) {
     return Math.abs(wrap(ang - k)) < 0.02 ? k : null;
   }
 
-  return { name: 'road', enter, exit, update, draw, cancel, stage, state: S, cursorStyle: () => 'crosshair' };
+  return { name: 'road', enter, exit, update, draw, cancel, back, undone, stage, state: S, cursorStyle: () => 'crosshair' };
 }

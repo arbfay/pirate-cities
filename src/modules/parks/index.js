@@ -77,6 +77,12 @@ export async function init(c) {
     weeklyUpkeep: () => model.weeklyUpkeep(),
   };
 
+  if (world.history) world.history.keep('parks', {
+    ...model.keeper(),
+    settle: () => { if (reshape) { reshape = 0; if (model.list.length || model.decor.length) model.reshape(); } },
+    after: () => { if (model.decor.length) model.tidy(); },        // a house may stand by now where an ornament did
+  });
+
   offs = [
     events.on('roads:changed', () => { reshape = 2; }),
     events.on('service:added', yard),

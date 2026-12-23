@@ -209,27 +209,33 @@ export function createBulldozeTool(env) {
     return 0;
   }
 
-  function remove(hit) {
-    if (!hit || hit.kind === 'terrain' || !hit.entity) return false;
-    const key = hit.kind + ':' + hit.id;
-    if (S.removedThisDrag.has(key)) return false;
-    S.removedThisDrag.add(key);
+  /** Pull it down and pay the refund; true when it went. */
+  function demolish(hit, refund) {
     let done = false;
-    const refund = refundFor(hit);
     try {
       if (hit.kind === 'park') done = world.parks.api.remove(hit.id);
       else if (hit.kind === 'decor') done = world.parks.api.removeDecor(hit.id);
       else if (hit.kind === 'parkitem') done = takeAway(env, hit.thing);
-      if (hit.kind === 'road' && world.roads.api) done = world.roads.api.remove(hit.id) !== false;
+      else if (hit.kind === 'road' && world.roads.api) done = world.roads.api.remove(hit.id) !== false;
       else if (hit.kind === 'building' && world.buildings.api) done = world.buildings.api.remove(hit.id) !== false;
       else if (hit.kind === 'service' && world.services.api) done = world.services.api.remove(hit.id) !== false;
       else if (hit.kind === 'lot' && world.zones.api && hit.entity.cells) done = world.zones.api.paint(hit.entity.cells, null) > 0;
     } catch (err) {
       console.warn('[tools] bulldoze failed', err);
-      done = false;
     }
+    if (done && refund && world.economy) { world.economy.money += refund; events.emit('economy:changed', world.economy); }
+    return done;
+  }
+
+  function remove(hit) {
+    if (!hit || hit.kind === 'terrain' || !hit.entity) return false;
+    const key = hit.kind + ':' + hit.id;
+    if (S.removedThisDrag.has(key)) return false;
+    S.removedThisDrag.add(key);
+    const refund = refundFor(hit), what = describe(hit, world), sweep = env.input.drag && env.input.drag.active;
+    const label = sweep || !what ? 'Demolition' : hit.kind === 'parkitem' ? `Cleared from ${what.title}` : `Demolished: ${what.title}`;
+    const done = env.act(label, () => demolish(hit, refund));
     if (done) {
-      if (refund && world.economy) { world.economy.money += refund; events.emit('economy:changed', world.economy); }
       if (world.selection && world.selection.id === hit.id) { world.selection = null; events.emit('entity:selected', null); }
       env.audio('bulldoze');
       S.flash = 0.35;

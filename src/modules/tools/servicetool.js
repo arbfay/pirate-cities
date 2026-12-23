@@ -46,7 +46,7 @@ export function createServiceTool(env) {
     if (!g || !env.click) return;
     const a = api();
     if (!a) return;
-    const rec = a.place(S.type, g.x, g.z, optsFor(g.x, g.z));
+    const rec = env.act(def(S.type).name || S.type, () => a.place(S.type, g.x, g.z, optsFor(g.x, g.z)));
     if (rec) { env.audio('place'); S.yawOffset = 0; }
     else env.audio('error');
   }

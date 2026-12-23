@@ -74,6 +74,11 @@ const HOUSEHOLD_SIZES = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 5]; // drawn per mo
 // start is 100 % unemployed, happiness falls to the clamp and the first residents move straight out.
 function informalJobs(pop) { return Math.min(45, 10 + pop * 0.08); }
 
+/** What the tax rates do to happiness: 10 % is neutral, 15 % → −0.11, 5 % → +0.11. */
+export function taxMood(rates) {
+  return (0.10 - (rates.residential * 2 + rates.commercial + rates.industrial + rates.office) / 5) * 2.2;
+}
+
 const SLOT = Object.fromEntries(LOCAL_IDS.map((id, index) => [id, index]));
 
 // A local parish can absorb half the pressure to leave during hard times.
@@ -151,6 +156,12 @@ export class Economy {
   buildings() {
     if (this._buildingSource) { const l = this._buildingSource(); if (l && l.length) return l; }
     return this.world.buildings.list || [];
+  }
+
+  /** Who lives in a building; given what this returned earlier, moves them back in. */
+  household(id, back) {
+    if (back) this._occ.set(id, back);
+    return this._occ.get(id) || null;
   }
 
   setTax(type, rate) {
@@ -387,9 +398,7 @@ export class Economy {
     }
 
     // ---------- 5. happiness (held at its seed value until someone lives here) ----------
-    const tr = e.taxRate;
-    const avgTax = (tr.residential * 2 + tr.commercial + tr.industrial + tr.office) / 5;
-    const taxPressure = (avgTax - 0.10) * 2.2; // 15 % → −0.11, 5 % → +0.11
+    const tr = e.taxRate, taxPressure = -taxMood(tr);
     e.disorder = 0;
     if (inhabited) {
       const util = (cov.well + cov.granary) / 2;
@@ -520,6 +529,8 @@ export class Economy {
     e.expenses = Math.round(expenses);
     e.net = e.income - e.expenses;
     e.taxes = this._taxes;
+    e.taxMood = taxMood(tr);
+    e.costs = { services: this._serviceCost, parks: this._parkCost, roads: roadCost, admin: ADMIN_COST };
     this._hourlyNet = (income - expenses) / this.hoursInPeriod();
   }
 

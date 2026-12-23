@@ -1,0 +1,203 @@
+// Undo and redo (core/History): what one action did goes back, what the town did meanwhile stays. Real streets,
+// plots, public buildings and parks; houses and ground are stand-ins simple enough to check by hand.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { History } from '../src/core/History.js';
+import { groundKeeper } from '../src/modules/terrain/undo.js';
+import { Economy, taxMood } from '../src/modules/simulation/economy.js';
+import { Milestones, MILESTONES } from '../src/modules/simulation/milestones.js';
+import { town, CURVE } from './town.mjs';
+
+function undoable() {
+  const t = town(), { world, grid, net, parks } = t;
+  const told = [], h = new History(world, { emit: (type, p) => { if (type === 'history:changed') told.push(p); else t.events.emit(type, p); } });
+  world.services.version = 0;
+  const sync = () => { if (grid.dirty) grid.ensure(); world.zones.lots = grid.lots; };
+  // houses: numbered, one per plot, gone when their plot is
+  let next = 1;
+  const houses = new Map();
+  const list = () => { world.buildings.list = [...houses.values()]; };
+  const settleHouses = () => { const lots = new Map(grid.lots.map((l) => [l.id, l])); for (const b of [...houses.values()]) { const l = lots.get(b.lotId); if (!l || l.type !== b.type) { houses.delete(b.id); if (l && l.buildingId === b.id) l.buildingId = null; } else l.buildingId = b.id; } list(); };
+  const grow = () => { sync(); for (const l of grid.lots) if (l.buildingId == null) { const id = next++; l.buildingId = id; houses.set(id, { id, lotId: l.id, type: l.type, x: l.x, z: l.z, w: l.w, d: l.d, yaw: l.yaw, prints: [{ x: l.x, z: l.z, w: l.w, d: l.d, yaw: l.yaw }] }); } list(); };
+  world.buildings.api = { remove: (id) => { const b = houses.get(id), l = b && grid.lotById(b.lotId); if (l) l.buildingId = null; houses.delete(id); list(); return !!b; } };
+  h.keep('roads', net.keeper());
+  h.keep('services', t.model.keeper());
+  h.keep('parks', { ...parks.keeper(), settle: () => { if (parks.list.length) parks.reshape(); } });
+  h.keep('zones', { look: () => { sync(); return grid.look(); }, diff: (b) => grid.diff(b), put: (d, e) => { grid.put(d, e.since, e.diff.buildings ? e.diff.buildings.back : []); sync(); settleHouses(); }, settle: sync });
+  h.keep('buildings', {
+    nextId: () => next, settle: settleHouses,
+    look: () => new Map(houses),
+    diff: (before) => { const gone = [...before.values()].filter((b) => !houses.has(b.id)), back = [...houses.keys()].filter((id) => !before.has(id)); return gone.length || back.length ? { gone, back } : null; },
+    put: ({ gone, back }) => { for (const id of back) world.buildings.api.remove(id); for (const b of gone) { const l = grid.lotById(b.lotId); if (!l) continue; if (l.buildingId != null) houses.delete(l.buildingId); l.buildingId = b.id; houses.set(b.id, b); } list(); },
+  });
+  const state = () => {
+    sync();
+    return {
+      streets: [...net.segments.values()].map((s) => `${s.id} ${s.a} ${s.b} ${s.type} ${s.length.toFixed(3)} ${s.points.length} ${s.lanes.length}`),
+      nodes: [...net.nodes.values()].map((n) => `${n.id} ${[...n.segments].sort()}`).sort(),
+      paint: [...grid.paint].sort((a, b) => a[0] - b[0]),
+      plots: grid.lots.filter((l) => l.buildingId != null).map((l) => `${l.id} ${l.buildingId} ${l.width}x${l.depth} ${l.x.toFixed(2)} ${l.z.toFixed(2)}`).sort(),
+      houses: [...houses.keys()].sort((a, b) => a - b),
+      services: t.services.list.map((s) => `${s.id} ${s.x.toFixed(2)} ${s.z.toFixed(2)}`).sort(),
+      parks: parks.list.map((p) => `${p.id} ${p.name} ${p.style} ${p.seed} ${p.area} ${p.cleared.length} ${parks.itemsOf(p).length}`).sort(),
+      decor: parks.decor.map((d) => `${d.id} ${d.park}`).sort(),
+      claims: [...world.land.claims.values()].map((c) => `${c.id} ${c.samples.length}`).sort(),
+    };
+  };
+  return { ...t, h, told, grow, houses, state };
+}
+/** Three streets, houses on every plot. */
+function village() {
+  const t = undoable();
+  t.roads.build([{ x: -120, z: 0 }, { x: 120, z: 0 }], 'avenue');
+  t.roads.build([{ x: -60, z: 0 }, { x: -60, z: 60 }, { x: 0, z: 110 }], 'local', CURVE);
+  t.roads.build([{ x: 60, z: 0 }, { x: 60, z: 120 }], 'local');
+  t.zone();
+  t.grow();
+  return t;
+}
+
+const ACTIONS = {
+  'a street through the plots': (t) => t.roads.build([{ x: -110, z: 45 }, { x: 110, z: 45 }], 'local'),
+  'a demolished street': (t) => t.roads.remove([...t.world.roads.segments.keys()][1]),
+  rezoning: (t) => t.grid.paintRect(-90, -50, 40, 50, 'com-low'),
+  'erased zoning': (t) => t.grid.paintRect(-90, -50, 40, 50, null),
+  'a church on top of houses': (t) => t.services.place('church', 20, -30, { silent: true }),
+  'a demolished house': (t) => t.world.buildings.api.remove(3),
+  'a park': (t) => t.parks.create({ a: { x: -40, z: -60 }, b: { x: 30, z: -110 } }, 'market'),
+};
+for (const [name, act] of Object.entries(ACTIONS)) test(`undo and redo ${name}`, () => {
+  const t = village(), before = t.state();
+  assert.ok(t.h.run(name, () => act(t)), 'the action itself works');
+  const after = t.state();
+  assert.notDeepEqual(after, before);
+  assert.deepEqual(t.h.peek(), { undo: name, redo: null });
+  assert.equal(t.h.undo(), name);
+  assert.deepEqual(t.state(), before);
+  assert.deepEqual(t.h.peek(), { undo: null, redo: name });
+  assert.equal(t.h.redo(), name);
+  // (a house that made way still kept its cells from the new street the first time round, so the paint may differ)
+  const again = t.state();
+  for (const what of ['nodes', 'plots', 'houses', 'services', 'parks', 'claims']) assert.deepEqual(again[what], after[what], what);
+  t.h.undo();
+  assert.deepEqual(t.state(), before);
+});
+
+test('a street that cuts a park in two gives it back whole, with what the player stood in it', () => {
+  const t = undoable();
+  t.roads.build([{ x: -120, z: 0 }, { x: 120, z: 0 }]);
+  t.sync();
+  t.h.run('park', () => t.parks.create({ a: { x: -50, z: 20 }, b: { x: 50, z: 70 } }, 'grove'));
+  t.h.run('bench', () => t.parks.decorate('bench', 30, 45));
+  const whole = t.state();
+  t.h.run('street', () => t.roads.build([{ x: 0, z: 0 }, { x: 0, z: 120 }]));
+  assert.equal(t.parks.list.length, 2);
+  t.h.undo();
+  assert.deepEqual(t.state(), whole);
+  t.h.undo();
+  t.h.undo();
+  assert.equal(t.parks.list.length + t.parks.decor.length, 0);
+});
+
+test('houses that went up since go only with the ground they stand on', () => {
+  const t = village(), settled = t.state();
+  t.h.run('street', () => t.roads.build([{ x: 120, z: 0 }, { x: 220, z: 0 }], 'avenue'));
+  t.h.run('zoning', () => t.grid.paintRect(110, -40, 230, 40, 'res-low'));
+  t.grow();
+  const grown = t.houses.size;
+  assert.ok(grown > settled.houses.length);
+  t.h.run('house', () => t.world.buildings.api.remove(settled.houses[0]));
+  t.h.undo();
+  assert.equal(t.houses.size, grown, 'undoing the last thing leaves the new houses alone');
+  t.h.undo();
+  assert.deepEqual([...t.houses.keys()].sort((a, b) => a - b), settled.houses, 'their zoning went, and so did they');
+  t.h.undo();
+  assert.deepEqual(t.state(), settled);
+});
+
+test('money comes back, but taxes paid in the meantime stay; a refund has to be there to be returned', () => {
+  const t = village(), e = t.world.economy;
+  e.money = 100000;
+  t.h.run('pub', () => t.services.place('pub', 30, 40, { silent: true }));
+  const cost = 100000 - e.money;
+  assert.ok(cost > 0);
+  e.money += 777;
+  t.h.undo();
+  assert.equal(e.money, 100777);
+  t.h.redo();
+  assert.equal(e.money, 100777 - cost);
+  t.h.run('demolish', () => { t.services.remove(t.services.list[0].id); e.money += 500; });
+  e.money = 100;
+  assert.equal(t.h.undo(), null);
+  assert.equal(t.h.peek().undo, 'demolish', 'still there for when there is money');
+  e.money = 500;
+  assert.equal(t.h.undo(), 'demolish');
+  assert.equal(e.money, 0);
+});
+
+test('one drag is one step, nothing done is no step, and a new action ends the redo', () => {
+  const t = village(), before = t.state(), drag = {};
+  for (let x = -100; x < 60; x += 16) t.h.run('brush', () => t.grid.paintRect(x, -30, x + 16, 0, 'ind'), { stroke: drag });
+  t.h.run('nothing', () => t.services.place('church', 0, 0, { silent: true }));
+  assert.equal(t.h.peek().undo, 'brush');
+  t.h.undo();
+  assert.deepEqual(t.state(), before);
+  assert.equal(t.h.peek().undo, null);
+  t.h.run('erase', () => t.grid.paintRect(-100, -30, 0, 0, null));
+  assert.deepEqual(t.h.peek(), { undo: 'erase', redo: null });
+  assert.deepEqual(t.told.map((p) => p.did), [null, 'undo', null]);
+});
+
+test('streets changed behind its back make the history worthless, so it forgets', () => {
+  const t = village();
+  t.h.run('street', () => t.roads.build([{ x: 120, z: 0 }, { x: 220, z: 0 }]));
+  t.roads.build([{ x: 220, z: 0 }, { x: 300, z: 0 }]);
+  assert.equal(t.h.undo(), null);
+  assert.deepEqual(t.h.peek(), { undo: null, redo: null });
+});
+
+test('the ground goes back too, except where a newer house stands, and that waits its turn', () => {
+  const N = 65, hm = { N, spacing: 2, half: 64, version: 0, data: new Float32Array(N * N).fill(5) };
+  const vegetation = { trees: [{ x: 0, z: 0, alive: 1 }, { x: 40, z: 40, alive: 1 }], clearMask: new Uint8Array(32 * 32), maskN: 32, maskCell: 4, half: 64 };
+  const world = { buildings: { list: [] } }, patches = [];
+  const k = groundKeeper({ world, hm, vegetation, changed: (r) => patches.push(r) });
+  const at = (x, z) => ((z + 64) / 2) * N + (x + 64) / 2, dig = (x, z, h) => { hm.data[at(x, z)] = h; hm.version++; };
+  assert.equal(k.diff(null, null), null, 'the first look only remembers');
+  dig(0, 0, 7); dig(40, 40, 8); vegetation.trees[0].alive = vegetation.trees[1].alive = 0;
+  const street = k.diff(null, null);
+  dig(0, 0, 9); dig(20, 0, 3);                                    // a house goes up on it and levels its plot
+  world.buildings.list.push({ id: 12, x: 0, z: 0, w: 16, d: 16, yaw: 0 });
+  assert.equal(k.diff(null, street), street);
+  assert.equal(street.h.get(at(0, 0)), 5, 'what was there first is what counts');
+  const left = k.put(street, { since: 12 });
+  assert.deepEqual([hm.data[at(0, 0)], hm.data[at(20, 0)], hm.data[at(40, 40)]], [9, 5, 5]);
+  assert.deepEqual(vegetation.trees.map((v) => v.alive), [0, 1]);
+  assert.ok(patches.length > 0);
+  world.buildings.list.length = 0;
+  k.put(k.join(null, left), { since: 0 });
+  assert.equal(hm.data[at(0, 0)], 5);
+  assert.equal(vegetation.trees[0].alive, 1);
+});
+
+test('taxes: every rate can be set, and the books and the mood follow', () => {
+  const t = town(), e = t.world.economy, eco = new Economy(t.world, t.events, t.model, () => 0.5);
+  Object.assign(e, { population: 1000, jobFill: 1, jobsByClass: { commercial: 100, industrial: 100, office: 100, services: 0 } });
+  eco.recomputeRates();
+  const even = { ...e.taxes }, net = e.net;
+  assert.ok(Math.abs(e.taxMood) < 1e-9, '10 % is neutral');
+  for (const k of ['residential', 'commercial', 'industrial', 'office']) {
+    assert.equal(eco.setTax(k, 0.12), true);
+    assert.ok(e.taxes[k] > even[k] * 1.19, `${k} pays more`);
+  }
+  assert.ok(e.net > net && e.taxMood < 0);
+  eco.setTax('residential', 5);
+  assert.equal(e.taxRate.residential, 0.3, 'there is a limit');
+  assert.ok(taxMood({ residential: 0, commercial: 0, industrial: 0, office: 0 }) > 0.2);
+  assert.ok(Math.abs(Object.values(e.costs).reduce((a, b) => a + b, 0) + e.port.theft - e.expenses) < 1, 'the costs shown add up');
+});
+
+test('the next milestone says what it pays', () => {
+  const t = town();
+  new Milestones(t.world, t.events);
+  assert.equal(t.world.economy.milestone.nextReward, MILESTONES[0].reward);
+});

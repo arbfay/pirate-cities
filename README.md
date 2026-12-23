@@ -72,9 +72,11 @@ The same menu has palms, benches, lanterns, stalls, cannon and ten other things 
 | Place a service off the street, at any angle | Shift, then comma or period to turn it |
 | Turn a decoration before placing it | Comma or period |
 | Brush size for zones and parks | [ and ] |
+| Undo / redo | Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y (⌘ on a Mac), or the arrows beside the menu |
 | Cycle options / cancel | Tab / Esc |
 | Pause or resume / change speed | Space / + or − |
 | Toggle grid / hide interface | G / H |
+| Treasury and taxes | T, or click the money |
 | Settings / notifications / shortcuts | O / N / F1 |
 
 ## Development

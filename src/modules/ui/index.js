@@ -17,6 +17,7 @@ import { createToolbar } from './toolbar.js';
 import { createInfoPanel } from './infopanel.js';
 import { createInfoView } from './infoview.js';
 import { createSettings } from './settings.js';
+import { createTreasury } from './treasury.js';
 import { createShortcuts } from './shortcuts.js';
 import { createOnboarding } from './onboarding.js';
 import { CATEGORIES } from './catalog.js';
@@ -86,6 +87,7 @@ export async function init(ctx) {
     hud.tooltip.pin(null);
     if (hud.shortcuts.isOpen) return hud.shortcuts.close();
     if (hud.settings.isOpen) return hud.settings.close();
+    if (hud.treasury.isOpen) return hud.treasury.close();
     if (hud.toasts.centre.isOpen) return hud.toasts.centre.close();
     if (world.tool.active !== 'select') { hud.toolbar.closeTray(); return hud.selectTool('select', {}); }
     if (hud.toolbar.openId) return hud.toolbar.closeTray();
@@ -100,6 +102,7 @@ export async function init(ctx) {
   hud.info = createInfoPanel(hud);
   hud.infoview = createInfoView(hud);
   hud.settings = createSettings(hud);
+  hud.treasury = createTreasury(hud);
   hud.shortcuts = createShortcuts(hud);
   hud.onboarding = createOnboarding(hud); // after top + toolbar: it rings their buttons
 
@@ -108,7 +111,7 @@ export async function init(ctx) {
   applyInputMode(root);
 
   // ---------- events ----------
-  const refreshStats = () => { hud.top.refreshStats(); hud.toolbar.refreshDemand(); if (hud.info.isOpen) hud.info.refresh(); if (hud.infoview.isOpen) hud.infoview.refresh(); };
+  const refreshStats = () => { hud.top.refreshStats(); hud.toolbar.refreshDemand(); if (hud.info.isOpen) hud.info.refresh(); if (hud.infoview.isOpen) hud.infoview.refresh(); if (hud.treasury.isOpen) hud.treasury.refresh(); };
   events.on('sim:tick', refreshStats);
   events.on('economy:changed', refreshStats);
   events.on('milestone', refreshStats);
@@ -127,6 +130,11 @@ export async function init(ctx) {
   events.on('notification', (a, b, c) => {
     const n = typeof a === 'string' ? { kind: a, title: b, text: c } : a;
     hud.toasts.push(n);
+  });
+  // Undoing something is often out of sight, so say what it was. The buttons live in the toolbar.
+  events.on('history:changed', (p) => {
+    hud.toolbar.refreshHistory(p);
+    if (p.did) hud.toasts.push({ kind: 'info', icon: p.did, title: p.did === 'undo' ? `Undone: ${p.redo}` : `Redone: ${p.undo}`, life: 2400, quiet: true });
   });
   events.on('building:levelup', (b) => {
     if (b && hud.info.isOpen && hud.info.current && hud.info.current.entity === b) hud.info.refresh();
@@ -157,6 +165,7 @@ export async function init(ctx) {
       case 'KeyG': { const t = world.terrain && world.terrain.api; if (t && t.toggleGrid) t.toggleGrid(); else handled = false; break; }
       case 'KeyO': hud.settings.toggle(); break;
       case 'KeyN': hud.toasts.centre.toggle(); break;
+      case 'KeyT': hud.treasury.toggle(); break;
       case 'F1': hud.shortcuts.toggle(); break;
       case 'Slash': if (e.shiftKey) hud.shortcuts.toggle(); else handled = false; break;
       default: handled = false;
@@ -185,6 +194,7 @@ export async function init(ctx) {
     setWeather: hud.setWeather,
     openSettings: () => hud.settings.open(),
     openNotifications: () => hud.toasts.centre.open(),
+    openTreasury: () => hud.treasury.open(),
     openShortcuts: () => hud.shortcuts.open(),
     onboarding: hud.onboarding,
     pinTooltip: (el, content) => hud.tooltip.pin(el, content),

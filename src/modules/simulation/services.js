@@ -204,6 +204,27 @@ export class ServicesModel {
     return true;
   }
 
+  /** Undo for public buildings (see core/History). */
+  keeper() {
+    return {
+      look: () => new Map(this._byId),
+      diff: (before) => {
+        const added = this.list.filter((b) => !before.has(b.id)).map((b) => b.id), gone = [...before.values()].filter((b) => !this._byId.has(b.id));
+        return added.length || gone.length ? { added, gone } : null;
+      },
+      put: ({ added, gone }) => {
+        for (const id of added) this.remove(id);
+        for (const rec of gone) {
+          this.world.land.claim(rec.id, { kind: 'service', poly: rec.plot.poly, entity: rec });
+          this.list.push(rec);
+          this._byId.set(rec.id, rec);
+          this._refresh(rec.type);
+          this._bump('service:added', rec);
+        }
+      },
+    };
+  }
+
   at(x, z) {
     for (const b of this.list) if (inRect(b, x, z)) return b;
     return null;

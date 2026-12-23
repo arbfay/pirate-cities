@@ -60,6 +60,8 @@ export async function init(ctx) {
     stats: () => ({ segments: network.segments.size, nodes: network.nodes.size, version: world.roads.version, flattenCalls: network.flattenCalls, badFans: network.badFans || 0, ...renderer.stats }),
   };
 
+  if (world.history) world.history.keep('roads', network.keeper());
+
   // terrain may (re)initialise after us — re-fit heights when it does
   offs.push(events.on('terrain:ready', () => { if (network.segments.size) network.refreshAll(); }));
   offs.push(events.on('infoview:changed', (p) => { infoView = p && p.view ? p.view : null; infoDirty = true; }));

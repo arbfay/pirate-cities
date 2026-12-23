@@ -8,6 +8,9 @@ import { SERVICE_TYPES } from '../../shared/portServices.js';
  * coverage radius, and the park and decoration tools. Everything is built through the public module APIs (roads / zones /
  * buildings / services), so the tools work with whatever modules are actually loaded.
  *
+ * Whatever a tool changes goes through `env.act(label, fn)`, which makes it undoable (core/History). Ctrl+Z and
+ * Ctrl+Shift+Z / Ctrl+Y are handled here; the toolbar buttons call `world.tools.api.undo()` / `redo()`.
+ *
  * Events in : tool:select (tool, options), tool:changed (from __game.setTool)
  * Events out: tool:changed, entity:selected { kind, id, entity } | null, notification, audio:play,
  *             economy:changed (road cost / bulldoze refund)
@@ -102,6 +105,8 @@ export async function init(ctx) {
     pressed: (k) => input.justPressed(k),
     audio: (n) => events.emit('audio:play', n),
     notify: (kind, title, text) => events.emit('notification', { kind, title, text }),
+    /** Do something undoable. All that happens while one mouse button stays down is undone together. */
+    act: (label, fn) => (world.history ? world.history.run(label, fn, { stroke: input.drag }) : fn()),
   };
 
   tools = {
@@ -125,6 +130,15 @@ export async function init(ctx) {
     else if (sel.kind && sel.id != null) world.selection = { kind: sel.kind, id: sel.id, entity: sel.entity || (world.selection && world.selection.entity) || null };
   }));
 
+  // the thing in the info panel may just have been undone, and so may the street the next one was to start from
+  offs.push(events.on('history:changed', ({ did }) => {
+    if (!did) return;
+    const sel = world.selection;
+    if (sel && sel.id != null && lookup(world, sel.kind, sel.id) !== sel.entity) { world.selection = null; events.emit('entity:selected', null); }
+    if (active && active.undone) active.undone();
+    env.audio('click');
+  }));
+
   // --- keyboard -----------------------------------------------------------
   escHandler = (e) => {
     if (e.key !== 'Escape' || e.repeat) return;
@@ -140,7 +154,12 @@ export async function init(ctx) {
   window.addEventListener('keydown', escHandler, true);
 
   keyHandler = (e) => {
-    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+    if (e.repeat || e.altKey || isTyping(e.target)) return;
+    if (e.ctrlKey || e.metaKey) {
+      const letter = String(e.key).toLowerCase(), which = letter === 'y' || (letter === 'z' && e.shiftKey) ? 'redo' : letter === 'z' ? 'undo' : null;
+      if (which) { e.preventDefault(); api[which](); }
+      return;
+    }
     // The HUD owns 1-6 and Esc whenever it is loaded (it initialises after this module, so the
     // check has to happen per keystroke, not at init).
     if (uiPresent()) return;
@@ -363,6 +382,13 @@ export const api = {
   get options() { return ctxRef ? ctxRef.world.tool.options : null; },
   select: (tool, options = {}) => applyTool(tool, options),
   cancel: () => (active && active.cancel ? active.cancel() : false),
+  /** Undo the last thing built, painted or pulled down; first drops a street that is only half drawn. */
+  undo: () => {
+    if (!ctxRef || !ctxRef.world.history || ctxRef.input.drag) return null;
+    if (active && active.back && active.back()) { env.audio('click'); return null; }
+    return ctxRef.world.history.undo();
+  },
+  redo: () => (ctxRef && ctxRef.world.history && !ctxRef.input.drag ? ctxRef.world.history.redo() : null),
   pick: (ndc) => (picker ? picker.pick(ndc || ctxRef.input.ndc) : null),
   selectEntity: (kind, id) => debugPreview('select', { kind, id }),
   debugPreview,

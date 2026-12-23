@@ -40,6 +40,8 @@ export const api = {
   getSpeed() { return ctx.world.time.speed; },
   setTax(type, rate) { return economy.setTax(type, rate); },
   getTax(type) { return ctx.world.economy.taxRate[type]; },
+  /** Who lives in a building; pass what this returned to move them back in (undo). */
+  household(id, back) { return economy ? economy.household(id, back) : null; },
   /** Local land value 0..1 at a world point (services nearby, industry within 120 m, city happiness). */
   landValueAt(x, z) { return economy ? economy.landValueAt(x, z) : ctx.world.economy.landValue; },
 
@@ -123,6 +125,7 @@ export async function init(c) {
   milestones = new Milestones(world, events);
   api.services = services.api;
   world.simulation = { api };
+  if (world.history) world.history.keep('services', services.keeper());
 
   events.on('notification', (n) => {
     if (!n) return;
