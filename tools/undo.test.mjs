@@ -201,3 +201,11 @@ test('the next milestone says what it pays', () => {
   new Milestones(t.world, t.events);
   assert.equal(t.world.economy.milestone.nextReward, MILESTONES[0].reward);
 });
+
+test('a house keeps its plot on the terrace it cut into a hillside', () => {
+  const t = village(), before = t.state(), flat = t.world.terrain.getHeight;
+  const b = [...t.houses.values()][0];
+  t.world.terrain.getHeight = (x, z) => (Math.hypot(x - b.x, z - b.z) < 9 ? 12 : flat(x, z));
+  t.sync();
+  assert.deepEqual(t.state().plots, before.plots);
+});

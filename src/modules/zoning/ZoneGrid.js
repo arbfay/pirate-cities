@@ -110,6 +110,7 @@ export class ZoneGrid {
       this._stripsFor = roads.version;
       const candidates = [];
       for (const st of this.frames) for (const c of st.cells) if (c) candidates.push(c);
+      this._markHeld(candidates);
       for (const c of candidates) if (this._blocked(c)) { c.blocked = true; this.stats.blocked++; }
       this._resolveConflicts(candidates);
       // A cell only counts as zonable when the whole strip in front of it survived: a cell that
@@ -348,7 +349,8 @@ export class ZoneGrid {
         if (terrain.isWater && terrain.isWater(q[e * 2], q[e * 2 + 1])) { st.blockedWater++; return true; }
       }
       c.slope = hi - lo;
-      if (hi - lo > MAX_SLOPE) { st.blockedSlope++; return true; }
+      // a house on a hillside has cut its own terrace: that is no reason to take the plot away again
+      if (hi - lo > MAX_SLOPE && !c.held) { st.blockedSlope++; return true; }
     }
     return false;
   }
@@ -382,7 +384,6 @@ export class ZoneGrid {
    */
   _resolveConflicts(cands) {
     const alive = cands.filter((c) => !c.blocked);
-    this._markHeld(alive);
     alive.sort((a, b) => (this._better(a, b) ? -1 : 1));
     const buckets = new Map();
     const quad = (c) => c.quad || (c.quad = [0, 2, 4, 6].map((i) => ({ x: c.corners[i], z: c.corners[i + 1] })));
