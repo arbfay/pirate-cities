@@ -13,6 +13,7 @@ import { TerrainChunks } from './TerrainChunks.js';
 import { Water } from './Water.js';
 import { Vegetation } from './Vegetation.js';
 import { clamp, smoothstep, lerp } from '../../shared/math.js';
+import { polyBounds } from '../../shared/plots.js';
 
 export const name = 'terrain';
 
@@ -225,6 +226,19 @@ export async function init(ctx) {
       return y;
     },
     /**
+     * Level a plot of any shape or angle ([{x,z}…]) and clear its trees. Streets keep their height: samples
+     * within 2 m of one are left alone. Returns the level used.
+     */
+    levelPlot: (poly, y, falloff = 4) => {
+      if (y == null) y = poly.reduce((sum, p) => sum + hm.getHeight(p.x, p.z), 0) / poly.length;
+      y = Math.max(y, hm.waterLevel + 0.6);
+      const b = polyBounds(poly, falloff);
+      pushDirty(hm.levelPolygon(poly, y, falloff, (x, z) => world.land.nearRoad(x, z, 2)), b.x0, b.z0, b.x1, b.z1);
+      vegetation.clearPolygon(poly, 1);
+      return y;
+    },
+    clearVegetationPolygon: (poly, margin = 0) => vegetation.clearPolygon(poly, margin),
+    /**
      * Conform the terrain to a road corridor: `points` = dense centreline samples {x,y,z} with the
      * final bed height in y, `width` = full corridor width, `falloff` = blend metres outside.
      * Interpolates along the polyline (no terraces) and clears vegetation in the corridor.
@@ -236,6 +250,12 @@ export async function init(ctx) {
       for (const p of points) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
       pushDirty(hm.conformPath(points, width, falloff), minX - reach, minZ - reach, maxX + reach, maxZ + reach);
       vegetation.clearPolyline(points, width + 3);
+    },
+    /** Cut the ground down to a street's bed where a neighbour's grading pushed it back up through the paving. */
+    capPath: (points, width) => {
+      if (!points || points.length < 2) return;
+      const xs = points.map((p) => p.x), zs = points.map((p) => p.z), r = width / 2 + 3;
+      pushDirty(hm.conformPath(points, width, 0.01, true), Math.min(...xs) - r, Math.min(...zs) - r, Math.max(...xs) + r, Math.max(...zs) + r);
     },
     /** Conform a disc (junction pad) to height y with a smooth falloff. */
     conformDisc: (x, z, r, y, falloff = 6) => {

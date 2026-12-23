@@ -1,5 +1,6 @@
 import { clamp01, smoothstep } from '../../shared/math.js';
 import { SERVICE_TYPES, SERVICE_IDS, LOCAL_IDS, PROVISIONS } from '../../shared/portServices.js';
+import { fromLocal, inPoly, inRect, rectPoly, sharedArea } from '../../shared/plots.js';
 export { SERVICE_TYPES, SERVICE_IDS, LOCAL_IDS, PROVISIONS };
 
 // Accept old tool requests at the boundary. Live records use the port's own service names.
@@ -11,11 +12,10 @@ export function falloff(dist, radius) {
   return smoothstep(1.0, 0.7, dist / radius);
 }
 
-// Axis-aligned extents of the rotated courtyard, for conservative placement checks.
-function bounds(def, yaw = 0) {
-  const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
-  return { hx: (def.w * c + def.d * s) / 2, hz: (def.d * c + def.w * s) / 2 };
-}
+const SETBACK = 2.5;      // metres of forecourt between the street and the front wall
+const MAX_FALL = 8;       // metres the ground may drop across a plot before it counts as a cliff
+const CELL = 8;
+const HOLDER = { park: 'a park is laid out here', landmark: 'this ground is taken' };
 
 export class ServicesModel {
   constructor(world, events, economyRef) {
@@ -54,6 +54,8 @@ export class ServicesModel {
       place: (type, x, z, opts) => self.place(type, x, z, opts),
       remove: (id) => self.remove(id),
       canPlace: (type, x, z, opts) => self.canPlace(type, x, z, opts),
+      /** Where a building would stand if placed at a point: canPlace plus the plot, even when it is refused. */
+      siteFor: (type, x, z, opts) => self.canPlace(type, x, z, opts),
       coverageAt: (x, z, type) => self.coverageAt(x, z, type),
       rawCoverageAt: (x, z, type) => self.rawCoverageAt(x, z, type),
       get: (id) => self._byId.get(id) || null,
@@ -82,51 +84,72 @@ export class ServicesModel {
     return type === 'pub' ? 0.4 + 0.6 * this.rawCoverageAt(x, z, 'well') : 1;
   }
 
-  canPlace(type, x, z, opts = {}) {
-    const id = this.resolveType(type);
-    if (!id) return { ok: false, reason: `unknown service type "${type}"` };
-    const def = SERVICE_TYPES[id];
-    const world = this.world;
-    const { hx, hz } = bounds(def, opts.yaw);
-    const hw = hx + 2, hd = hz + 2;
-    if (!world.inBounds(x - hw, z - hd) || !world.inBounds(x + hw, z + hd)) return { ok: false, reason: 'outside the map' };
-    const terrain = world.terrain;
-    if (terrain.isWater(x, z) || terrain.isWater(x - hw, z - hd) || terrain.isWater(x + hw, z + hd) || terrain.isWater(x - hw, z + hd) || terrain.isWater(x + hw, z - hd)) {
-      return { ok: false, reason: 'cannot build on water' };
-    }
-    if (!opts.free && this.economy.money < def.cost) return { ok: false, reason: 'not enough money' };
-    // overlap with other service buildings (axis-aligned bounds, footprints are compact)
-    for (const b of this.list) {
-      const other = bounds(b, b.yaw);
-      if (Math.abs(b.x - x) < other.hx + hx + 3 && Math.abs(b.z - z) < other.hz + hz + 3) return { ok: false, reason: 'overlaps another service building' };
-    }
-    // overlap with zoned buildings
-    const buildings = world.buildings && world.buildings.list;
-    if (Array.isArray(buildings) && !opts.ignoreBuildings) {
-      for (const b of buildings) {
-        if (!b || typeof b.x !== 'number') continue;
-        const bw = (b.w || 16) / 2, bd = (b.d || 16) / 2;
-        if (Math.abs(b.x - x) < bw + hw && Math.abs(b.z - z) < bd + hd) return { ok: false, reason: 'overlaps a building' };
+  /**
+   * The land a building would take. Normally that is a street plot of whole zoning cells, as near under
+   * (x, z) as the grid allows, with the building set back from the walk and facing it. With `snap: false`
+   * (or no street grid at all) the building stands exactly at (x, z), turned by `yaw`, and its plot is a
+   * plain rectangle round it.
+   */
+  _plot(def, x, z, opts) {
+    const [cols, depth] = def.plot, zones = this.world.zones && this.world.zones.api;
+    if (opts.snap !== false && zones && typeof zones.plotAt === 'function') {
+      let reason = null;
+      for (let extra = 0; extra <= 2; extra++) {                 // on a bend it may take a wider frontage to fit
+        const site = zones.plotAt(x, z, cols + extra, depth);
+        if (site.reason) { reason = reason || site.reason; break; }
+        if (site.w < def.w || site.d < def.d) { reason = 'the bend is too tight'; continue; }
+        const forward = Math.max(def.d / 2 - site.d / 2, site.d / 2 - SETBACK - def.d / 2);
+        return { ...site, ...fromLocal(site.x, site.z, site.yaw, 0, forward) };
       }
+      return { reason };
     }
-    // overlap with roads (centre-line distance)
-    const roads = world.roads && world.roads.api;
-    if (roads && typeof roads.nearest === 'function' && !opts.ignoreRoads) {
-      try {
-        const hit = roads.nearest(x, z, Math.max(hw, hd) + 14);
-        if (hit?.segment) {
-          const angle = hit.point ? Math.atan2(hit.point.x - x, hit.point.z - z) - (opts.yaw || 0) : 0;
-          const reach = Math.abs(Math.sin(angle)) * def.w / 2 + Math.abs(Math.cos(angle)) * def.d / 2;
-          if (hit.distance < reach + 2 + (hit.segment.width || 12) / 2) return { ok: false, reason: 'too close to a road' };
-        }
-      } catch (_) { /* roads api not ready */ }
+    const yaw = opts.yaw || 0, w = cols * CELL, d = depth * CELL;
+    const c = fromLocal(x, z, yaw, 0, -Math.min(d / 2 - SETBACK - def.d / 2, (d - def.d) / 2 + SETBACK));
+    const poly = rectPoly(c.x, c.z, w, d, yaw);
+    return { x, z, yaw, w, d, cols, depth, poly, front: poly.slice(0, 2), back: [poly[3], poly[2]] };
+  }
+
+  /** Houses that would have to go: any with a wall on the plot, or whose own street front it takes. */
+  _inTheWay(poly) {
+    const out = [], zones = this.world.zones, lots = new Map(((zones && zones.lots) || []).map((l) => [l.id, l]));
+    for (const b of (this.world.buildings && this.world.buildings.list) || []) {
+      if (!b || typeof b.x !== 'number' || (b.x - poly[0].x) ** 2 + (b.z - poly[0].z) ** 2 > 90 * 90) continue;
+      const lot = lots.get(b.lotId);
+      if ((b.prints || [{ w: 16, d: 16, ...b }]).some((p) => sharedArea(poly, rectPoly(p.x, p.z, p.w, p.d, p.yaw)) > 0.5)
+        || (lot && lot._cells && lot._cells.some((c) => c.k === 0 && inPoly(poly, c.x, c.z)))) out.push(b);
     }
-    return { ok: true, type: id, def, siteFactor: this.siteFactor(id, x, z) };
+    return out;
   }
 
   /**
-   * Place a service building. Deducts the building cost (unless opts.free). Returns the record or null.
-   * opts: { yaw, free, ignoreRoads, ignoreBuildings, name }
+   * Could `type` be built at (x, z)? → { ok, reason, type, def, siteFactor, site, clears }. `site` holds the
+   * plot and where the building stands on it (null only when no street can be found); `clears` lists the
+   * houses that would be pulled down to make room.
+   */
+  canPlace(type, x, z, opts = {}) {
+    const id = this.resolveType(type);
+    if (!id) return { ok: false, reason: `unknown service type "${type}"` };
+    const def = SERVICE_TYPES[id], plot = this._plot(def, x, z, opts);
+    const no = (reason, site = plot, clears = []) => ({ ok: false, reason, type: id, def, site: site.poly ? site : null, clears });
+    if (plot.reason) return no(plot.reason);
+    const land = this.world.land.survey(plot.poly);
+    if (land.outside) return no('outside the map');
+    if (land.water) return no('cannot build on water');
+    if (land.claims.length) {
+      const c = land.claims[0];
+      return no(HOLDER[c.kind] || `${c.entity && c.entity.name ? 'the ' + c.entity.name.toLowerCase() : 'another building'} stands here`);
+    }
+    if (land.road && !opts.ignoreRoads) return no('a street runs through it');
+    if (land.hi - land.lo > MAX_FALL) return no('the ground is too steep');
+    const clears = opts.ignoreBuildings ? [] : this._inTheWay(plot.poly);
+    if (!opts.free && this.economy.money < def.cost) return no('not enough money', plot, clears);
+    return { ok: true, type: id, def, siteFactor: this.siteFactor(id, plot.x, plot.z), site: plot, clears };
+  }
+
+  /**
+   * Place a service building: takes its plot, pulls down the houses on it, levels the ground and deducts the
+   * cost (unless opts.free). Returns the record or null.
+   * opts: { yaw, snap, free, ignoreRoads, ignoreBuildings, name, silent }
    */
   place(type, x, z, opts = {}) {
     const check = this.canPlace(type, x, z, opts);
@@ -135,16 +158,15 @@ export class ServicesModel {
       if (!opts.silent) this.events.emit('notification', { kind: 'warning', title: 'Cannot build here', text: check.reason });
       return null;
     }
-    const def = check.def;
-    const world = this.world;
-    const y = world.terrain.getHeight(x, z);
+    const { def, site } = check, world = this.world;
     const rec = {
       id: 'svc-' + this._nextId++,
       type: def.id,
       name: opts.name || def.name,
-      x, y, z,
-      yaw: opts.yaw || 0,
+      x: site.x, y: world.terrain.getHeight(site.x, site.z), z: site.z,
+      yaw: site.yaw,
       w: def.w, d: def.d, height: def.height,
+      plot: { w: site.w, d: site.d, cols: site.cols, depth: site.depth, front: site.front, back: site.back, poly: site.poly },
       radius: def.radius,
       capacity: def.capacity,
       upkeep: def.upkeep,
@@ -154,23 +176,14 @@ export class ServicesModel {
       efficiency: 1,
       flattened: false,
     };
-    // terrace the whole lot (building + lawn + kerb) if the terrain module offers it: the pad then
-    // sits flush on level ground and the visuals need no retaining wall
-    const tapi = world.terrain.api;
-    if (tapi) {
-      try {
-        const yaw = rec.yaw, c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
-        const hw = (def.w + 15) / 2, hd = (def.d + 15) / 2;
-        const ex = hw * c + hd * s, ez = hw * s + hd * c;
-        if (typeof tapi.flattenRect === 'function') {
-          const level = tapi.flattenRect(x - ex, z - ez, x + ex, z + ez, undefined, 10);
-          if (Number.isFinite(level)) { rec.y = level; rec.flattened = true; }
-        } else if (typeof tapi.flatten === 'function') {
-          const cell = world.toCell(x - ex, z - ez);
-          const level = tapi.flatten(cell.cx, cell.cz, Math.ceil(ex * 2 / world.cellSize), Math.ceil(ez * 2 / world.cellSize), undefined);
-          if (Number.isFinite(level)) { rec.y = level; rec.flattened = true; }
-        }
-      } catch (_) { /* optional */ }
+    for (const b of check.clears) if (world.buildings.api) world.buildings.api.remove(b.id);
+    world.land.claim(rec.id, { kind: 'service', poly: site.poly, entity: rec });
+    // the whole plot sits level with the walk in front of it, or with its own ground where that is higher
+    const level = world.terrain.api && world.terrain.api.levelPlot;
+    if (level) {
+      const h = site.poly.map((p) => world.terrain.getHeight(p.x, p.z)), mean = h.reduce((a, v) => a + v, 0) / h.length;
+      rec.y = level(site.poly, Math.max(Number.isFinite(site.y) ? site.y - 0.12 : -Infinity, mean - 0.6), 5);
+      rec.flattened = true;
     }
     if (!opts.free) this.economy.money -= def.cost;
     this.list.push(rec);
@@ -185,16 +198,14 @@ export class ServicesModel {
     if (!rec) return false;
     this.list.splice(this.list.indexOf(rec), 1);
     this._byId.delete(id);
+    this.world.land.release(id);
     this._refresh(rec.type);
     this._bump('service:removed', rec);
     return true;
   }
 
   at(x, z) {
-    for (const b of this.list) {
-      const dx = x - b.x, dz = z - b.z, c = Math.cos(b.yaw), s = Math.sin(b.yaw);
-      if (Math.abs(dx * c - dz * s) <= b.w / 2 && Math.abs(dx * s + dz * c) <= b.d / 2) return b;
-    }
+    for (const b of this.list) if (inRect(b, x, z)) return b;
     return null;
   }
 

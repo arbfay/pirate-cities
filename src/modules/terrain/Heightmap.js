@@ -13,6 +13,7 @@
  */
 import { SimplexNoise } from '../../shared/noise.js';
 import { clamp, smoothstep, lerp } from '../../shared/math.js';
+import { inPoly, edgeDistance, polyBounds } from '../../shared/plots.js';
 
 export const WATER_LEVEL = 0;
 
@@ -424,12 +425,36 @@ export class Heightmap {
   }
 
   /**
+   * Level a polygon of any shape to height y, blending out over `falloff` metres. `spare(x, z)` keeps a
+   * sample as it is: a plot must never lift or undercut the street it fronts.
+   */
+  levelPolygon(poly, y, falloff = 4, spare = null) {
+    const { N, spacing, half, data } = this;
+    const b = polyBounds(poly, falloff);
+    const i0 = clamp(Math.floor((b.x0 + half) / spacing), 0, N - 1), i1 = clamp(Math.ceil((b.x1 + half) / spacing), 0, N - 1);
+    const j0 = clamp(Math.floor((b.z0 + half) / spacing), 0, N - 1), j1 = clamp(Math.ceil((b.z1 + half) / spacing), 0, N - 1);
+    if (i1 < i0 || j1 < j0) return null;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = -half + i * spacing, z = -half + j * spacing;
+      const w = inPoly(poly, x, z) ? 1 : 1 - smoothstep(0, falloff, edgeDistance(poly, x, z));
+      if (w <= 0 || (spare && spare(x, z))) continue;
+      const k = j * N + i;
+      data[k] = lerp(data[k], y, w);
+      if (data[k] > this.maxH) this.maxH = data[k];
+      if (data[k] < this.minH) this.minH = data[k];
+    }
+    this.version++;
+    return { i0, i1, j0, j1 };
+  }
+
+  /**
    * Conform the terrain to a corridor: `points` = dense centreline samples {x,y,z} carrying the final
    * bed height in `y`, `width` = full corridor width, `falloff` = metres of smooth blend outside it.
    * Heights are interpolated along the polyline (no terraces), every grid point is touched once.
    * Returns the modified grid bounds {i0,i1,j0,j1} or null.
    */
-  conformPath(points, width, falloff = 6) {
+  /** `lowerOnly` cuts away what stands above the bed and leaves everything else alone. */
+  conformPath(points, width, falloff = 6, lowerOnly = false) {
     if (!points || points.length < 2) return null;
     const { N, spacing, half, data } = this;
     const r = width / 2, reach = r + falloff;
@@ -468,6 +493,7 @@ export class Heightmap {
       const w = d <= r ? 1 : 1 - smoothstep(r, reach, d);
       if (w <= 0) continue;
       const g = j * N + i;
+      if (lowerOnly && (d > r || data[g] <= bestY[k])) continue;
       data[g] = lerp(data[g], bestY[k], w);
       if (data[g] > this.maxH) this.maxH = data[g];
       if (data[g] < this.minH) this.minH = data[g];

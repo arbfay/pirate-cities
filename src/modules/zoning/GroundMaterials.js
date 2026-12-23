@@ -64,17 +64,20 @@ const VERT_DECL = /* glsl */ `
 attribute vec2 aLocal;
 attribute vec4 aInfo;
 attribute vec2 aBay;
+attribute vec4 aRect;
+varying vec4 vRect;
 varying vec2 vLocal;
 varying vec4 vInfo;
 varying vec2 vBay;
 varying vec3 vWPosG;
 `;
 const VERT_BODY = /* glsl */ `
-vLocal = aLocal; vInfo = aInfo; vBay = aBay;
+vLocal = aLocal; vInfo = aInfo; vBay = aBay; vRect = aRect;
 vWPosG = (modelMatrix * vec4(transformed, 1.0)).xyz;
 `;
 
 const FRAG_DECL = /* glsl */ `
+varying vec4 vRect;
 varying vec2 vLocal;
 varying vec4 vInfo;
 varying vec2 vBay;
@@ -95,6 +98,9 @@ float zgRnd = vInfo.y;
 float zgAO = vInfo.z;
 vec2 zgW = vWPosG.xz;
 vec2 zgL = vLocal;
+// garden plots end where the spade stopped, not on a ruled line
+float zgIn = min(min(vRect.x, vRect.y), min(vRect.z, vRect.w));
+if (zgIn < 1.4 && zgIn + (zg_n(zgW * 1.1) - 0.5) * 1.1 + (zg_n(zgW * 4.3) - 0.5) * 0.5 < 0.45) discard;
 float zgNear = 1.0 - smoothstep(70.0, 210.0, length(vWPosG - cameraPosition));
 float zgRough = 0.0;   // extra roughness (dust, gravel)
 float zgDirt = 0.0;    // 0 grass .. 1 bare soil (lawn family only)
@@ -139,8 +145,10 @@ else if (zgKind > 3.5 && zgKind < 4.5) {
 }
 // ---------------- kitchen plot: dug soil in drills ----------------
 else if (zgKind > 4.5 && zgKind < 5.5) {
-  zgDirt = 0.92 - 0.25 * zg_n(zgW * 1.4);
-  diffuseColor.rgb *= 0.80 + 0.30 * zg_stripe(zgL.y, 0.62, 0.17);
+  float drill = zg_stripe(zgL.y, 0.95, 0.20);
+  float leaf = drill * smoothstep(0.30, 0.55, zg_n(zgW * 2.4) * 0.6 + zgC * 0.4) * step(0.25, zg_n(zgW * 0.35 + 5.0));
+  diffuseColor.rgb = vec3(0.062, 0.100, 0.026) * (0.6 + 0.8 * zgC);
+  zgDirt = (0.95 - 0.12 * zg_n(zgW * 1.4)) * (1.0 - 0.9 * leaf);
   zgRough += 0.04;
 }
 // ---------------- stony storage ground ----------------
@@ -157,8 +165,8 @@ else if (zgKind > 6.5 && zgKind < 7.5) {
 }
 // ---------------- cottage back garden: more dirt than grass ----------------
 else if (zgKind > 7.5 && zgKind < 8.5) {
-  zgDirt = clamp(smoothstep(0.42, 0.74, zg_n(zgW * 0.22 + zgRnd * 10.0)) * 0.9 + (1.0 - zgAO) * 0.35, 0.0, 0.94);
-  diffuseColor.rgb *= mix(0.90, 1.10, zg_n(zgW * 0.75));
+  zgDirt = clamp(smoothstep(0.24, 0.52, zg_n(zgW * 0.42 + zgRnd * 10.0) * 0.7 + zgB * 0.3) * 0.95 + (1.0 - zgAO) * 0.35, 0.0, 0.94);
+  diffuseColor.rgb = vec3(0.050, 0.067, 0.019) * (0.6 + 0.7 * zgC + 0.4 * zgA);
 }
 // ---------------- cobbled strip in front of the houses, sinking into the ground ----------------
 else if (zgKind > 8.5) {
@@ -180,6 +188,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.052, 0.040, 0.028), zgPool * 0.8
 #ifdef ZG_LAWN
 {
   vec3 soil = texture2D(uDirtMap, vMapUv * uDirtTile).rgb * uDirtTint;
+  soil = mix(soil, vec3(dot(soil, vec3(0.33))) * vec3(2.60, 1.85, 1.15), 0.85);          // warmer than the scan, which reads violet from above
   diffuseColor.rgb = mix(diffuseColor.rgb, soil * mix(0.86, 1.16, zg_n(zgW * 0.9)), clamp(zgDirt, 0.0, 1.0));
 }
 #endif
@@ -202,6 +211,7 @@ const FRAG_NORMAL = /* glsl */ `
 const FRAG_ROUGH = /* glsl */ `
 #include <roughnessmap_fragment>
 roughnessFactor = clamp(roughnessFactor + zgRough + 0.06 * (zg_n(vWPosG.xz * 0.09) - 0.5), 0.05, 1.0);
+roughnessFactor = mix(roughnessFactor, 1.0, zgDirt);
 roughnessFactor = mix(roughnessFactor, 0.08, zgPool);
 `;
 
@@ -265,7 +275,7 @@ export async function createGroundMaterials(ctx) {
       mat.defines = { ZG_LAWN: '' };
     }
     mat.userData.uniforms = u;
-    mat.customProgramCacheKey = () => 'zoning-ground-' + def.key + '-port2';
+    mat.customProgramCacheKey = () => 'zoning-ground-' + def.key + '-port6';
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, u);
       shader.vertexShader = shader.vertexShader

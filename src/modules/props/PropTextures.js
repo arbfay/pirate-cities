@@ -89,7 +89,7 @@ export function makeLeafCardTexture(size = 512, seed = 5, hueBase = 102, lightBa
     g.stroke();
   }
 
-  const leaf = (x, y, r, rot, hue, sat, light) => {
+  const leaf = (x, y, r, rot, hue, sat, light, petals = false) => {
     g.save();
     g.translate(x, y); g.rotate(rot);
     const grd = g.createLinearGradient(0, -r, 0, r);
@@ -97,7 +97,7 @@ export function makeLeafCardTexture(size = 512, seed = 5, hueBase = 102, lightBa
     grd.addColorStop(1, hsl(hue - 7, sat * 0.92, light * 0.68));
     g.fillStyle = grd;
     g.beginPath();
-    if (shape === 2) {                                   // blossom: five little petals
+    if (petals) {                                        // blossom: five little petals
       for (let k = 0; k < 5; k++) {
         const a = (k / 5) * Math.PI * 2;
         g.moveTo(0, 0);
@@ -109,7 +109,8 @@ export function makeLeafCardTexture(size = 512, seed = 5, hueBase = 102, lightBa
       g.bezierCurveTo(-r * 0.7, r * 0.56, -r * 0.76, -r * 0.46, 0, -r);
     }
     g.fill();
-    if (shape !== 2) {
+    if (petals) { g.fillStyle = hsl(44, 0.85, 0.58); g.beginPath(); g.arc(0, 0, r * 0.26, 0, Math.PI * 2); g.fill(); }
+    else {
       g.strokeStyle = hsl(hue - 12, sat * 0.45, light * 0.46);
       g.lineWidth = Math.max(0.8, r * 0.055);
       g.beginPath(); g.moveTo(0, -r * 0.78); g.lineTo(0, r * 0.78); g.stroke();
@@ -132,7 +133,11 @@ export function makeLeafCardTexture(size = 512, seed = 5, hueBase = 102, lightBa
     const r = size * (0.034 + rng() * 0.024) * (1 - 0.28 * edge);
     const hue = hueBase + (rng() - 0.5) * 20;
     const light = lightBase * (0.74 + 0.5 * t) + (rng() - 0.5) * 0.055;
-    leaf(p.x, p.y, r, rng() * Math.PI * 2, hue, 0.38 + rng() * 0.24, Math.max(0.1, light));
+    // a frangipani in flower: white and blush clusters over dark green leaves
+    const bloom = shape === 2 && t > 0.3 && rng() < 0.3;
+    if (bloom) leaf(p.x, p.y, r * 0.86, rng() * Math.PI * 2, 350 + rng() * 40, 0.30 + rng() * 0.35, 0.74 + rng() * 0.16, true);
+    else if (shape === 2) leaf(p.x, p.y, r * 1.15, rng() * Math.PI * 2, hue, 0.36 + rng() * 0.2, Math.max(0.1, light));
+    else leaf(p.x, p.y, r, rng() * Math.PI * 2, hue, 0.38 + rng() * 0.24, Math.max(0.1, light));
   });
   return tex(c, { aniso: 16, wrap: THREE.ClampToEdgeWrapping });
 }

@@ -30,6 +30,26 @@ export function drawFootprint(env, box, color, opts = {}) {
   return outline;
 }
 
+/**
+ * A plot by its true outline: matching point lists along the street and along the rear boundary, so a plot
+ * on a bend is drawn bent.
+ */
+export function drawPlot(env, front, back, color, opts = {}) {
+  const { vec, fill, groundY } = env;
+  const P = (p) => ({ x: p.x, y: groundY(p.x, p.z), z: p.z });
+  const mid = (a, b, t) => P({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+  const N = 4, ring = [];
+  for (const p of front) ring.push(P(p));
+  for (let j = 1; j < N; j++) ring.push(mid(front[front.length - 1], back[back.length - 1], j / N));
+  for (const p of back.slice().reverse()) ring.push(P(p));
+  for (let j = N - 1; j > 0; j--) ring.push(mid(front[0], back[0], j / N));
+  vec.polyline(ring, { color, width: opts.width || 3.0, alpha: 0.95, glow: 1.3, closed: true });
+  for (let i = 0; i < front.length - 1; i++) for (let j = 0; j < N; j++) {
+    fill.quad(mid(front[i], back[i], j / N), mid(front[i + 1], back[i + 1], j / N), mid(front[i + 1], back[i + 1], (j + 1) / N), mid(front[i], back[i], (j + 1) / N),
+      [i, j, i + 1, j, i + 1, j + 1, i, j + 1], color, [opts.alpha == null ? 0.25 : opts.alpha, opts.pattern || 0, 0.55, 0]);
+  }
+}
+
 /** Holographic cage over a volume: vertical corner posts, a top outline and translucent walls. */
 export function drawCage(env, box, color, opts = {}) {
   const { vec, fill, groundY } = env;

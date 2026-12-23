@@ -5,6 +5,7 @@ import { LOCAL_IDS, SERVICE_TYPES } from '../../shared/portServices.js';
  * Service ids / costs mirror src/modules/simulation/services.js so `world.services.api.place(type, x, z)`
  * receives the same ids the HUD shows.
  */
+import { PARK_STYLES, DECOR } from '../../shared/parkCatalog.js';
 import { ROAD_BUILD_COST, ROAD_UPKEEP } from '../../shared/roadPrices.js';
 
 /** Cities: Skylines II style zone colour chips (light/dark density). */
@@ -94,16 +95,33 @@ export const CATEGORIES = [
     items: Object.entries(SERVICES).map(([id, s]) => ({ id, tool: 'service', label: s.label, icon: s.icon, color: s.color, cost: s.cost, upkeep: s.upkeep, desc: s.desc, stats: [s.radius ? `${s.radius} m radius` : 'Port-wide', `${s.capacity.toLocaleString('en-US')} ${s.unit}`], options: { type: id, cost: s.cost, upkeep: s.upkeep } })),
   },
   {
-    id: 'bulldoze', label: 'Demolish', icon: 'mallet', key: '4', tool: 'bulldoze', hue: 'danger', color: '#ff6b6b',
-    desc: 'Demolish roads, buildings and zoning. Refunds 50 % of build cost.', options: { refund: 0.5 },
+    id: 'parks', label: 'Parks', icon: 'grove', key: '4', color: '#7fc56a',
+    desc: 'Lay out a park, then stand things in it, or anywhere else there is room.',
+    items: [
+      ...Object.values(PARK_STYLES).map((s) => ({
+        id: 'park-' + s.id, thumbId: 'park:' + s.id, group: 'Lay out', tool: 'park', label: s.name, icon: s.icon, color: hexOf(s.color), cost: s.cost, unit: '/m²', desc: s.description,
+        stats: ['Click fills a block', 'Drag for a rectangle', 'Shift paints'],
+        rows: [{ k: 'Upkeep', v: `−⁠ƒ${(s.upkeep * 10).toFixed(0)} per 1,000 m²`, per: true, cls: 'upkeep' }, { k: 'Charm', v: `${Math.round(s.charm * 100)} %` }],
+        options: { type: s.id, cost: s.cost },
+      })),
+      ...Object.values(DECOR).map((d) => ({
+        id: 'decor-' + d.id, thumbId: 'decor:' + d.id, group: 'Decorate', compact: true, tool: 'decor', label: d.name, icon: 'decor', color: '#c9b27a', cost: d.cost, desc: d.description,
+        stats: ['Click for one', 'Drag for a row', '< > turn it'], options: { type: d.id, cost: d.cost },
+      })),
+    ],
   },
   {
-    id: 'info', label: 'Charts', icon: 'compass', key: '5', color: '#b57cf0',
+    id: 'bulldoze', label: 'Demolish', icon: 'mallet', key: '5', tool: 'bulldoze', hue: 'danger', color: '#ff6b6b',
+    desc: 'Demolish roads, buildings, parks and zoning. Refunds 50 % of build cost.', options: { refund: 0.5 },
+  },
+  {
+    id: 'info', label: 'Charts', icon: 'compass', key: '6', color: '#b57cf0',
     desc: 'Overlay city data: traffic, land value, pollution, happiness…',
     items: Object.entries(INFO_VIEWS).map(([id, v]) => ({ id, thumbId: `view:${id}`, tool: 'info', label: v.label, icon: v.icon, color: v.color, cost: null, desc: v.desc, options: { view: id } })),
   },
 ];
 
+function hexOf(c) { return '#' + c.toString(16).padStart(6, '0'); }
 export function zoneIcon(id) {
   return { 'res-low': 'house', 'res-high': 'apartments', 'com-low': 'shop', 'com-high': 'tower', ind: 'industry', office: 'office' }[id] || 'zone';
 }
@@ -129,8 +147,11 @@ export const SHORTCUTS = [
   { group: 'Tools', keys: [['1']], desc: 'Roads' },
   { group: 'Tools', keys: [['2']], desc: 'Zoning' },
   { group: 'Tools', keys: [['3']], desc: 'Services' },
-  { group: 'Tools', keys: [['4']], desc: 'Demolish' },
-  { group: 'Tools', keys: [['5']], desc: 'Info views' },
+  { group: 'Tools', keys: [['4']], desc: 'Parks and decorations' },
+  { group: 'Tools', keys: [['5']], desc: 'Demolish' },
+  { group: 'Tools', keys: [['6']], desc: 'Info views' },
+  { group: 'Tools', keys: [['<'], ['>']], desc: 'Turn a decoration, or a building placed with Shift' },
+  { group: 'Tools', keys: [['['], [']']], desc: 'Brush size for zones and parks' },
   { group: 'Tools', keys: [['Esc']], desc: 'Cancel tool / close panel' },
   { group: 'Tools', keys: [['Tab']], desc: 'Cycle items in the open sub-menu' },
   { group: 'Simulation', keys: [['Space']], desc: 'Pause / resume' },

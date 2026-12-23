@@ -2,13 +2,9 @@
 import * as THREE from 'three';
 import { makeRng, hash2, hashString } from '../../shared/random.js';
 import { clamp } from '../../shared/math.js';
+import { inRect } from '../../shared/plots.js';
 import { GroundCover } from './PropGround.js';
 
-/** Share of the lot a built mass actually covers, per zone type (see indexBuildings). */
-const FOOTPRINT = {
-  'res-low': [0.58, 0.52], 'res-high': [0.80, 0.72], 'com-low': [0.86, 0.80],
-  'com-high': [0.90, 0.86], office: [0.88, 0.84], ind: [0.90, 0.86], default: [0.82, 0.78],
-};
 /**
  * Ground contact occlusion per kind: `r` = [half-width, half-depth] in metres of the darkening
  * ellipse, `rot` = turn it with the instance (carts, benches, fences), `every` = decal only every
@@ -54,6 +50,8 @@ export class PropScatter {
     this.sources = [];
     this.counts = {};
     this.extras = [];                // set dressing placed by other modules, re-added after every scatter
+    this.sets = new Map();           // owner → items: parks, yards and what the player put down (see placeSet)
+    this.owner = null;               // whose props `add` is adding, so a set can be taken away again
     this.paved = new Set();          // 0.9 m grid cells covered by boards this module laid
     this.buildings = [];             // { x, z, hw, hd, c, s } footprint rects for collision tests
     this.ground = new GroundCover(this);
@@ -63,13 +61,51 @@ export class PropScatter {
     const kind = this.assets.kinds.get(kindId);
     if (!kind) return;
     if (item.s === undefined) item.s = 1;
+    if (this.owner != null) item.own = this.owner;
     kind.items.push(item);
     this.counts[kindId] = (this.counts[kindId] || 0) + 1;
   }
 
   /** A warm luminaire the renderer may put a real PointLight on. */
   addSource(x, y, z, color, intensity, range) {
-    this.sources.push({ x, y, z, color, intensity, range });
+    this.sources.push({ x, y, z, color, intensity, range, own: this.owner });
+  }
+
+  /**
+   * Put down (or replace) everything one owner has standing about, without scattering the town again.
+   * Items are { kind, x, z, yaw, s? }; lanterns and torches come with their light.
+   */
+  placeSet(id, items) {
+    this.dropSet(id);
+    this.sets.set(id, items);
+    this.owner = id;
+    for (const it of items) this.standing(it);
+    this.contacts(id);
+    this.owner = null;
+  }
+  removeSet(id) { this.dropSet(id); return this.sets.delete(id); }
+  dropSet(id) {
+    if (!this.sets.has(id)) return;
+    for (const kind of this.assets.kinds.values()) if (kind.items.some((it) => it.own === id)) {
+      const n = kind.items.length;
+      kind.items = kind.items.filter((it) => it.own !== id);
+      this.counts[kind.id] = (this.counts[kind.id] || 0) - (n - kind.items.length);
+    }
+    for (let i = this.sources.length - 1; i >= 0; i--) if (this.sources[i].own === id) this.sources.splice(i, 1);
+  }
+
+  /** One prop from a set, with the looks its kind gets anywhere else. Seeded by where it stands. */
+  standing({ kind, x, z, yaw = 0, s = 1, sx }) {
+    const rng = makeRng(hash2(this.world.seed ^ 0x9a7c, (Math.round(x * 8) << 14) ^ Math.round(z * 8))), y = this.groundY(x, z);
+    if (kind === 'lantern_post') { this.lantern(x, y, z, yaw, rng); return; }
+    if (kind === 'torch') { this.torch(x, y, z, rng); return; }
+    const t = 0.80 + rng() * 0.34;
+    if (kind.startsWith('palm_')) this.add(kind, { x, y: y - 0.05, z, yaw, s, tint: [t * (0.95 + rng() * 0.18), t, t * (0.82 + rng() * 0.2)] });
+    else if (kind.startsWith('tree_')) this.add(kind, { x, y: y - 0.05, z, yaw, s, tint: this.crownTint(rng, this.crownSpecies(kind)) });
+    else if (kind.startsWith('bush_')) this.add(kind, { x, y: y - 0.05, z, yaw, s, tint: this.leafTint(rng) });
+    else if (kind.startsWith('tuft_')) this.add(kind, { x, y: y - 0.02, z, yaw, s, tint: [t * 1.04, t, t * 0.94] });
+    else if (kind.startsWith('fence_') || kind === 'palisade') this.add(kind, { x, y: y - 0.05, z, yaw, s, sx: sx || 1.04, sy: 0.9 + rng() * 0.2, tint: this.boards(rng) });
+    else this.put(kind, x, z, yaw, rng, { y, s });
   }
 
   /* ------------------------------------------------------------- helpers */
@@ -190,43 +226,34 @@ export class PropScatter {
   alongRoad(e) { return Math.atan2(e.tx, e.tz); }
 
   /**
-   * Rebuild the building footprint index used to keep hedges, shrubs and driveways out of walls.
-   * `world.buildings.list` reports the *lot* extent in `w`/`d`, not the built mass, so the mass is
-   * approximated per zone type (houses cover about half their plot, towers nearly all of it).
+   * Index the walls that stand on the ground, so nothing grows or is stacked inside a house: every house
+   * and shed of every building (`b.prints`), and the public buildings.
    */
   indexBuildings() {
     this.buildings.length = 0;
-    const list = (this.world.buildings && this.world.buildings.list) || [];
-    for (const b of list) {
-      if (!b || b.w == null) continue;
-      const f = FOOTPRINT[b.type] || FOOTPRINT.default;
-      const yaw = b.yaw || 0;
-      this.buildings.push({
-        x: b.x, z: b.z, hw: b.w * 0.5 * f[0], hd: b.d * 0.5 * f[1],
-        c: Math.cos(yaw), s: -Math.sin(yaw), lotId: b.lotId,
-        lotHw: b.w * 0.5, lotHd: b.d * 0.5, frac: f,
-      });
-    }
+    this.byLot = new Map();
     this.cells = new Map();                                 // 32 m buckets: scattering asks inBuilding tens of thousands of times
-    for (const b of this.buildings) {
-      const r = b.hw + b.hd + 3;
-      for (let i = Math.floor((b.x - r) / 32); i <= Math.floor((b.x + r) / 32); i++) for (let j = Math.floor((b.z - r) / 32); j <= Math.floor((b.z + r) / 32); j++) {
+    const add = (r, lotId = null) => {
+      const b = { x: r.x, z: r.z, w: r.w, d: r.d, yaw: r.yaw || 0, hw: r.w / 2, hd: r.d / 2, lotId };
+      this.buildings.push(b);
+      const reach = b.hw + b.hd + 3;
+      for (let i = Math.floor((b.x - reach) / 32); i <= Math.floor((b.x + reach) / 32); i++) for (let j = Math.floor((b.z - reach) / 32); j <= Math.floor((b.z + reach) / 32); j++) {
         const key = i * 4096 + j, list = this.cells.get(key);
         if (list) list.push(b); else this.cells.set(key, [b]);
       }
+      return b;
+    };
+    for (const b of (this.world.buildings && this.world.buildings.list) || []) {
+      if (!b || b.w == null) continue;
+      // the first print is the house on the street, the one a front path leads to
+      (b.prints && b.prints.length ? b.prints : [b]).forEach((p, i) => { const e = add(p, b.lotId); if (!i && b.lotId != null) this.byLot.set(b.lotId, e); });
     }
-    this.byLot = new Map();
-    for (const b of this.buildings) if (b.lotId != null) this.byLot.set(b.lotId, b);
+    for (const s of (this.world.services && this.world.services.list) || []) add(s);
   }
 
-  /** True when (x,z) falls inside any building footprint grown by `pad` metres. */
+  /** True when (x,z) falls inside any wall grown by `pad` metres. */
   inBuilding(x, z, pad = 0.35) {
-    for (const b of (this.cells.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)) || [])) {
-      const dx = x - b.x, dz = z - b.z;
-      if (Math.abs(dx) + Math.abs(dz) > b.hw + b.hd + pad + 2) continue;
-      const lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c;
-      if (Math.abs(lx) <= b.hw + pad && Math.abs(lz) <= b.hd + pad) return true;
-    }
+    for (const b of this.cells.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)) || []) if (inRect(b, x, z, pad)) return true;
     return false;
   }
 
@@ -252,6 +279,8 @@ export class PropScatter {
     this.lots();
     this.foreshore();
     for (const { kind, item } of this.extras) this.add(kind, { ...item });
+    for (const [id, items] of this.sets) { this.owner = id; for (const it of items) this.standing(it); }
+    this.owner = null;
     this.ground.run(density);
     this.contacts();
     return this.counts;
@@ -279,22 +308,25 @@ export class PropScatter {
    * One ground-occlusion decal under every prop that stands on the ground. Runs last so it sees the
    * final placement list — a prop added anywhere in this file is grounded automatically.
    */
-  contacts() {
+  contacts(owner = null) {
     for (const id in CONTACT) {
       const kind = this.assets.kinds.get(id);
       if (!kind || !kind.items.length) continue;
       const spec = CONTACT[id];
       const every = spec.every || 1;
-      for (let i = 0; i < kind.items.length; i += every) {
-        const it = kind.items[i];
+      const items = owner == null ? kind.items : kind.items.filter((it) => it.own === owner);
+      for (let i = 0; i < items.length; i += every) {
+        const it = items[i];
         const sc = it.s || 1;
         const stretch = spec.rot ? (it.sx || 1) : 1;      // a stretched hedge piece gets a stretched shadow
+        if (owner == null) this.owner = it.own != null ? it.own : null;
         this.add('contact', {
           x: it.x, y: it.y + 0.03, z: it.z, yaw: spec.rot ? it.yaw : 0, s: 1,
           sx: spec.r[0] * 2 * sc * stretch, sy: 1, sz: spec.r[1] * 2 * sc,
         });
       }
     }
+    if (owner == null) this.owner = null;
   }
 
   /** Warm pool a luminaire lays on the pavement, and the halo around the head itself. */
@@ -441,15 +473,17 @@ export class PropScatter {
     const seen = new Set();
     const STEP = 2.2;      // fence piece length (the geometry is 2 m and is stretched to fit)
     for (const lot of lots) {
-      if (!lot.corners || !lot.buildingId) continue;
+      if (!lot.front || !lot.buildingId) continue;
       const rng = makeRng(hash2(this.world.seed, hashString('propsl:' + lot.id)));
       const style = lot.type === 'ind' ? (rng() < 0.6 ? 'palisade' : null)
         : lot.type === 'res-low' ? (rng() < 0.74 ? 'fence_drift' : null)
           : lot.type === 'res-high' ? (rng() < 0.30 ? 'fence_drift' : null) : null;
       if (style) {
-        const c = lot.corners;                       // [f0 f1 b1 b0] going around the lot
-        for (const [i, j] of [[2, 3], [3, 0], [1, 2]]) {      // rear + the two sides (never the frontage)
-          const x0 = c[i * 2], z0 = c[i * 2 + 1], x1 = c[j * 2], z1 = c[j * 2 + 1];
+        // the two sides and the rear, bend and all (never the frontage)
+        const { front, back } = lot, n1 = back.length - 1;
+        const runs = [[front[0], back[0]], [front[n1], back[n1]], ...back.slice(1).map((p, i) => [back[i], p])];
+        for (const [p0, p1] of runs) {
+          const x0 = p0.x, z0 = p0.z, x1 = p1.x, z1 = p1.z;
           const len = Math.hypot(x1 - x0, z1 - z0);
           if (len < 1.2) continue;
           const n = Math.max(1, Math.round(len / STEP));
@@ -566,7 +600,7 @@ export class PropScatter {
     if (rng() < 0.30) try_('plank_bench', lat - side * 1.9, stop - 0.35, yawOut, 0.05);
 
     // --- the yard behind: hens, nets, firewood, a palm for shade
-    const rear = dc + b.hd, deep = lot.d - rear;
+    const rear = dc + b.hd, deep = lot.depth * lot.cellSize - rear;
     if (deep > 2.6) {
       const yard = () => rear + 1.2 + rng() * (deep - 2.2);
       if (rng() < 0.34) try_('coop', ac - side * edgeX * 0.7, yard(), yawOut + Math.PI + (rng() - 0.5) * 0.6, 1.0, { s: 0.92 });
@@ -610,7 +644,7 @@ export class PropScatter {
       if (g < 0.35 || g > 3.6) continue;                                  // flat inland ground, or a cliff
       const sx = -gx / g, sz = -gz / g;
       if (!this.isWater(x + sx * 26, z + sz * 26)) continue;              // downhill has to end in the sea
-      if (onRoad(x, z) || onRoad(x + 2, z + 2) || onRoad(x - 2, z - 2) || this.inBuilding(x, z, 2.2)) continue;
+      if (onRoad(x, z) || onRoad(x + 2, z + 2) || onRoad(x - 2, z - 2) || this.inBuilding(x, z, 2.2) || this.world.land.at(x, z)) continue;
       const sea = Math.atan2(sx, sz), r = rng();
       if (r < 0.30) this.put('rowboat', x, z, sea + (rng() - 0.5) * 0.9 + (rng() < 0.2 ? Math.PI : 0), rng);
       else if (r < 0.42) this.put('net_rack', x, z, sea + (rng() - 0.5) * 0.8, rng);

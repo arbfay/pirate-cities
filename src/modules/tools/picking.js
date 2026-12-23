@@ -3,10 +3,11 @@
  *
  * Buildings and service buildings are volumes, so the ray is marched in XZ and tested against the
  * record's oriented box (buildings.api.at is a spatial-hash lookup, services.list is short). Roads,
- * lots and terrain are flat, so the terrain hit point resolves them. The first volume along the ray
+ * parks, lots and terrain are flat, so the terrain hit point resolves them. The first volume along the ray
  * wins, which gives CS2-like behaviour: a tower in front of a street is picked, not the street.
  */
 import * as THREE from 'three';
+import { inRect } from '../../shared/plots.js';
 
 const _ray = new THREE.Raycaster();
 const _p = new THREE.Vector3();
@@ -15,15 +16,36 @@ export function createPicker(ctx) {
   const { world, camera } = ctx;
 
   const inBox = (b, x, y, z) => {
-    const yaw = b.yaw || 0;
-    const c = Math.cos(-yaw), s = Math.sin(-yaw);
-    const dx = x - b.x, dz = z - b.z;
-    const lx = dx * c - dz * s, lz = dx * s + dz * c;
-    const hw = (b.w || 16) / 2 + 0.4, hd = (b.d || 16) / 2 + 0.4;
-    if (Math.abs(lx) > hw || Math.abs(lz) > hd) return false;
+    if (!inRect({ x: b.x, z: b.z, w: b.w || 16, d: b.d || 16, yaw: b.yaw }, x, z, 0.4)) return false;
     const base = b.y != null ? b.y : world.terrain.getHeight(b.x, b.z);
     return y >= base - 2.5 && y <= base + (b.height || 12) + 0.6;
   };
+
+  const TALL = { palm: 8, tree: 6, black: 7, lantern: 3.4, torch: 2.8, stall: 2.8 };
+  /**
+   * A decoration, or something a park came with, under the cursor: whichever upright the ray passes
+   * closest to → { decor } | { park, item } with `t`, metres along the ray, or null.
+   */
+  function thing(ndc) {
+    const api = world.parks && world.parks.api;
+    if (!ndc || !api) return null;
+    _ray.setFromCamera(ndc, camera);
+    const { origin: o, direction: d } = _ray.ray, end = world.terrain.raycast(_ray.ray, _p) ? o.distanceTo(_p) : 1200;
+    let best = null, bd = 1;
+    const test = (kind, x, z, r, make) => {
+      const y0 = world.terrain.getHeight(x, z), top = TALL[kind.split('_')[0]] || 1.6;
+      for (const h of [0.2, 0.5, 0.85]) {                          // three points up the upright are plenty at these sizes
+        const dx = x - o.x, dy = y0 + top * h - o.y, dz = z - o.z, t = dx * d.x + dy * d.y + dz * d.z;
+        if (t < 1 || t > end + 6) continue;
+        const wide = Math.max(0.6, r, t * 0.006) + (h > 0.6 && top > 5 ? 1.2 : 0), off = Math.hypot(dx - d.x * t, (dy - d.y * t) * (top > 2 ? 0.5 : 1), dz - d.z * t) / wide;
+        if (off < bd) { bd = off; best = { ...make(), x, z, t }; }
+      }
+    };
+    for (const k of api.decor) test(k.prop, k.x, k.z, k.r, () => ({ decor: k }));
+    const at = end < 1200 ? api.at(_p.x, _p.z) : null;
+    if (at) for (const item of api.itemsOf(at)) if (!item.kind.startsWith('tuft_')) test(item.kind, item.x, item.z, 0.6, () => ({ park: at, item }));
+    return best;
+  }
 
   /** Ray → first building / service volume, else the ground entity under the cursor. */
   function pick(ndc, opts = {}) {
@@ -55,6 +77,11 @@ export function createPicker(ctx) {
         if (b && inBox(b, x, y, z)) { bestT = t; best = { kind: 'building', id: b.id, entity: b }; break; }
       }
     }
+    const small = opts.things ? thing(ndc) : null;
+    if (small && small.t < bestT) {
+      const e = small.decor || { ...small.item, id: `${small.park.id}:${small.item.x.toFixed(1)}:${small.item.z.toFixed(1)}` };
+      return { kind: small.decor ? 'decor' : 'parkitem', id: e.id, entity: e, thing: small, point: { x: small.x, y: 0, z: small.z }, distance: small.t };
+    }
     if (best) {
       const t = bestT;
       best.point = { x: ray.origin.x + ray.direction.x * t, y: ray.origin.y + ray.direction.y * t, z: ray.origin.z + ray.direction.z * t };
@@ -71,6 +98,8 @@ export function createPicker(ctx) {
         return { kind: 'road', id: hit.segment.id, entity: hit.segment, point: groundHit, distance: maxT, t: hit.t };
       }
     }
+    const park = world.parks && world.parks.api && world.parks.api.at(groundHit.x, groundHit.z);
+    if (park) return { kind: 'park', id: park.id, entity: park, point: groundHit, distance: maxT };
     const zApi = world.zones && world.zones.api;
     if (!opts.skipLots && zApi && typeof zApi.lotAt === 'function') {
       const lot = zApi.lotAt(groundHit.x, groundHit.z);
@@ -79,7 +108,7 @@ export function createPicker(ctx) {
     return { kind: 'terrain', id: null, entity: null, point: groundHit, distance: maxT };
   }
 
-  return { pick, inBox };
+  return { pick, thing, inBox };
 }
 
 /** Slab test against an axis-aligned box in the record's local (yaw-rotated) frame. */
@@ -111,11 +140,12 @@ function rayBoxT(ray, b, world) {
 export function footprintOf(hit, world) {
   if (!hit || !hit.entity) return null;
   const e = hit.entity;
+  // the overlay layer draws in the XZ plane, where THREE's +Y rotation runs the other way round
   if (hit.kind === 'building' || hit.kind === 'service') {
-    return { x: e.x, z: e.z, w: e.w || 16, d: e.d || 16, yaw: (hit.kind === 'service' ? -e.yaw : e.yaw) || 0, height: e.height || 10, y: e.y != null ? e.y : world.terrain.getHeight(e.x, e.z) };
+    return { x: e.x, z: e.z, w: e.w || 16, d: e.d || 16, yaw: -(e.yaw || 0), height: e.height || 10, y: e.y != null ? e.y : world.terrain.getHeight(e.x, e.z) };
   }
   if (hit.kind === 'lot') {
-    return { x: e.x, z: e.z, w: e.w || 16, d: e.d || 16, yaw: e.yaw || 0, height: 0, y: world.terrain.getHeight(e.x, e.z) };
+    return { x: e.x, z: e.z, w: e.w || 16, d: e.d || 16, yaw: -(e.yaw || 0), height: 0, y: world.terrain.getHeight(e.x, e.z), poly: e.poly };
   }
   return null;
 }

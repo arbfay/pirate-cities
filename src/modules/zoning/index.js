@@ -12,7 +12,10 @@
  * into a 2×2 parcel are never handed out as lots and are drawn desaturated in the overlay.
  *
  * Lot record: { id, cells:[{cx,cz}], x, y, z, w, d, yaw, type, roadSegmentId, side, frontage:{x,z,nx,nz,t,length},
- *   buildingId|null, width, depth (cells), corners:[x,z ×4 — front-left, front-right, back-right, back-left] }.
+ *   buildingId|null, width, depth (cells), front:[{x,z}…], back:[{x,z}…], poly:[{x,z}…], area,
+ *   corners:[x,z ×4 — front-left, front-right, back-right, back-left] }.
+ * `front` / `back` / `poly` are the true outline and follow a bend; `x, z, w, d, yaw` is the rectangle inside
+ * it that a building can stand in.
  * `yaw` is the rotation about +Y that makes local +Z face the road (frontage normal points INTO the lot, away
  * from the road); `w` runs along the road, `d` away from it.
  */
@@ -34,6 +37,7 @@ let stickyBrush = null; // brush preview kept across overlay hide/show (setBrush
 const lastPointer = { x: 0, y: 0 };
 let lastLotSig = '';
 let selectedLotId = null;
+let shownGeometry = -1;   // grid.geometryVersion the overlay was last built from (a query may rebuild the grid first)
 
 function refreshVisible() {
   if (!overlay) return;
@@ -87,9 +91,10 @@ function afterPaint(changed, reason) {
   return changed.length;
 }
 
-/** Roads changed → regenerate cells, geometry and lots; emit only when the lot set actually changed. */
+/** Streets or land claims changed → regenerate cells, geometry and lots; emit only when the lot set actually changed. */
 function rebuildFromRoads(reason) {
-  grid.rebuild();
+  grid.ensure();
+  shownGeometry = grid.geometryVersion;
   overlay.rebuildGeometry();
   if (ground) ground.markDirty();
   ctxRef.world.zones.lots = grid.lots;
@@ -143,6 +148,8 @@ export async function init(ctx) {
     cellAt(x, z) { return publicCell(grid.cellAt(x, z)); },
     cellsInRect(x0, z0, x1, z1) { return grid.cellsInRect(x0, z0, x1, z1).map((c) => ({ cx: c.cx, cz: c.cz })); },
     zoneAt(x, z) { const c = grid.cellAt(x, z); return c && c.type ? ZONE_BY_INDEX[c.type].id : null; },
+    /** Street-front plot of `cols` × `depth` cells nearest to a point, for public buildings (see ZoneGrid.plotAt). */
+    plotAt(x, z, cols, depth, opts) { return grid.plotAt(x, z, cols, depth, opts); },
     lotById(id) { grid.ensure(); return grid.lotById(id); },
     lotAt(x, z) { const c = grid.cellAt(x, z); return c && c.lot >= 0 ? grid.lots[c.lot] : null; },
     /** Sticky hover highlight at a world point (null clears). The real pointer overrides it as soon as it moves. */
@@ -169,6 +176,7 @@ export async function init(ctx) {
   };
 
   offs.push(events.on('roads:changed', () => { grid.dirty = true; }));
+  offs.push(world.land.onChange(() => { grid.dirty = true; if (ground) ground.markDirty(); }));
   offs.push(events.on('terrain:ready', () => { grid.geometryVersion++; if (ground) ground.markDirty(); }));
   // buildings supply the footprints the ground bakes contact occlusion against
   offs.push(events.on('building:added', () => { if (ground) ground.markDirty(); }));
@@ -196,7 +204,7 @@ export function update(dt, elapsed) {
   if (!grid || !overlay) return;
   const { world, camera, input } = ctxRef;
   grid.now = elapsed;
-  if (grid.dirty) rebuildFromRoads('roads');
+  if (grid.dirty || grid.geometryVersion !== shownGeometry) rebuildFromRoads('roads');
   const night = world.env ? world.env.nightFactor : 0;
   overlay.update(elapsed, camera, night);
   // Bake lot surfaces once the demo's roads and building footprints are complete.

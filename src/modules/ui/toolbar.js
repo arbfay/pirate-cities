@@ -3,7 +3,7 @@ import { icon } from './icons.js';
 import { thumb, hasThumb } from './thumbs.js';
 import { CATEGORIES, ZONE_COLORS } from './catalog.js';
 
-const TOOL_TO_CAT = { road: 'roads', zone: 'zoning', service: 'services', bulldoze: 'bulldoze', info: 'info' };
+const TOOL_TO_CAT = { road: 'roads', zone: 'zoning', service: 'services', park: 'parks', decor: 'parks', bulldoze: 'bulldoze', info: 'info' };
 
 /**
  * Bottom dock: colour-coded category buttons, sub-menu tray, RCI demand bars, active-tool pill and hints.
@@ -40,6 +40,18 @@ export function createToolbar(hud) {
     trayIcon.innerHTML = icon(cat.icon);
     setText(trayTitle, cat.label);
     setText(trayDesc, cat.desc);
+    setClass(tray, 'is-grouped', cat.items.some((i) => i.group));
+    const groups = new Map();
+    /** Where a card goes: straight in the tray, or in its named group when the category has them. */
+    const home = (item) => {
+      if (!item.group) return trayItems;
+      if (!groups.has(item.group)) {
+        const row = h('div.fc-tray-row');
+        groups.set(item.group, row);
+        trayItems.appendChild(h('div.fc-tray-group', h('div.fc-tray-group-name', item.group), row));
+      }
+      return groups.get(item.group);
+    };
     for (const item of cat.items) {
       const chip = item.color || null;
       // only priced items carry a price chip; zoning (free) and info views (overlays) show a clean illustration
@@ -49,11 +61,11 @@ export function createToolbar(hud) {
       const pic = hasThumb(tid)
         ? h('div.fc-item-thumb', { html: thumb(tid) }, h('i.fc-item-sheen'), costEl, chip ? h('i.fc-item-chipbar') : null)
         : h('div', { class: 'fc-item-icon' + (chip ? ' has-chip' : '') }, svg(icon(item.icon)), costEl, chip ? h('i.fc-item-chipbar') : null);
-      const b = h('button', { class: 'fc-item', style: chip ? { '--chip': chip } : null, 'aria-label': item.label, onClick: () => pickItem(cat, item, { fromClick: true }) },
+      const b = h('button', { class: 'fc-item' + (item.compact ? ' is-compact' : ''), style: chip ? { '--chip': chip } : null, 'aria-label': item.label, onClick: () => pickItem(cat, item, { fromClick: true }) },
         pic, h('div.fc-item-label', shortLabel(item.label)));
       tooltip.attach(b, () => ({ icon: item.icon, color: item.color, title: item.label, desc: item.desc, cost: item.cost, unit: item.unit, upkeep: item.upkeep, stats: item.stats, rows: item.rows }));
       itemBtns.set(item.id, b);
-      trayItems.appendChild(b);
+      home(item).appendChild(b);
     }
   }
   function shortLabel(label) {

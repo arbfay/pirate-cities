@@ -37,7 +37,7 @@ const pickWeighted = (rng, table) => {
 };
 
 export function portArchitecture(b, lot, recipe, rng) {
-  const mass = [], detail = [], stacks = [];
+  const mass = [], detail = [], stacks = [], prints = [];
   const type = b.type;
   const span = lot.w - (type === 'res-low' ? 2.4 : 1.0);
   const front = lot.d / 2 - (type === 'res-low' ? 3.2 : 1.6);
@@ -132,7 +132,9 @@ export function portArchitecture(b, lot, recipe, rng) {
     const kind = o.roof || pickWeighted(rng, [['shakes', 4], ['terracotta', 5], ['thatch', storeys < 3 ? 3 : 0]]);
     const ridge = roof(kind, x, y, zz, ww, dd, o.pitch || (kind === 'thatch' ? rng.range(0.95, 1.2) : rng.range(0.78, 1.15)), gableOut, top.mat, top.color);
     const face = zz + dd / 2;
-    grow(x, ww + 0.8, zz, dd + 0.8, ridge);
+    if (!o.back) grow(x, ww + 0.8, zz, dd + 0.8, ridge);
+    else height = Math.max(height, ridge);
+    prints.push({ x, z: zz, w: ww, d: dd });
     floors = Math.max(floors, storeys);
 
     // corner posts, barge boards, a hatch in the gable
@@ -208,6 +210,37 @@ export function portArchitecture(b, lot, recipe, rng) {
     let x = -total / 2;
     return cut.map((c) => { const w = (c / sum) * total; x += w; return { x: x - w / 2, w }; });
   };
+  /** A plank shed under a lean-to roof, door towards `face` (+1 street, -1 garden). */
+  const shed = (x, z, w, d, face = 1) => {
+    const h = rng.range(1.9, 2.4), slope = rng.range(0.6, 1.0);
+    put(mass, 'box', 'planks', x, 0, z, w, h, d, { color: rng.pick(PLANK), p1: [3, 0, rng(), 3], p2: [3, 0, 0, TILE.planks] });
+    put(mass, 'wedge', 'shakes', x, h - 0.05, z, w + 0.5, slope, d + 0.5, { ry: face > 0 ? 0 : Math.PI, color: rng.pick(SHAKE) });
+    mid('box', 'timber', x + w * rng.range(-0.2, 0.2), 0, z + face * (d / 2 + 0.03), 0.95, 1.7, 0.07, { color: rng.pick([TAR, OAK, DRIFT]) });
+    prints.push({ x, z, w, d });
+  };
+  /**
+   * What stands behind the street front: plots are deep, and nobody leaves good ground empty. `kinds` is a
+   * weighted table of 'shed' | 'house' | 'store' | null; each unit of width gets its own roll. The ground
+   * between is garden or yard (zoning paints it, props dress it).
+   */
+  const rear = (units, kinds) => {
+    const end = -lot.d / 2 + 0.9;
+    for (const u of units) {
+      const near = Math.min(front, ...prints.filter((p) => Math.abs(p.x - u.x) < (p.w + u.w) / 2 - 0.3).map((p) => p.z - p.d / 2)), room = near - end;
+      if (room < 6.5) continue;
+      const kind = pickWeighted(rng, kinds), side = rng() < 0.5 ? -1 : 1;
+      if ((kind === 'house' || kind === 'store') && room > 11.5 && u.w > 5.4) {
+        const w = Math.min(u.w - 0.8, rng.range(5.2, kind === 'store' ? 9 : 7)), d = Math.min(room - 4.5, rng.range(5.5, kind === 'store' ? 10 : 7.5));
+        house(u.x + side * (u.w - w) / 2 * 0.8, w, d, end + d, kind === 'store' || rng() < 0.7 ? 1 : 2, kind === 'store'
+          ? { back: true, base: 'planks', upper: 'planks', roof: 'shakes', gableOut: true, chimney: 0, lit: 0.15, hoist: 0.7 }
+          : { back: true, base: pickWeighted(rng, [['planks', 6], ['limewash', 3], ['stone', 1]]), chimney: 0.5, lit: 0.5 });
+      } else if (kind) {
+        const w = Math.min(u.w - 1, rng.range(2.4, 4.6)), d = rng.range(2.0, 3.2);
+        shed(u.x + side * Math.max(0, (u.w - w) / 2 - 0.4), end + d / 2 + rng() * Math.max(0, Math.min(2.5, room - d - 4)), w, d);
+        if (rng() < 0.6) barrel(u.x + side * (u.w / 2 - w - 0.9), end + 0.8);
+      }
+    }
+  };
   const tall = (lo, hi) => Math.max(lo, Math.min(hi, Math.round(recipe.floors * 0.42) + rng.int(0, 1)));
 
   // ------------------------------------------------------------------------------ building types
@@ -235,6 +268,7 @@ export function portArchitecture(b, lot, recipe, rng) {
       if (rng() < 0.6) barrel(x - s * (w / 2 + 0.5), h.groundZ - 0.4);
       if (rng() < 0.45) washing(x + s * w / 2, x + s * (w / 2 + 2.6), 2.0, h.groundZ - d * 0.4);
     }
+    rear(plots, [['shed', 6], ['house', 3], [null, 2]]);
   } else if (type === 'res-high') {
     let prev = null;
     for (const plot of row(span, 5.2, 8.4)) {
@@ -251,6 +285,7 @@ export function portArchitecture(b, lot, recipe, rng) {
       if (rng() < 0.3) crate(plot.x - w * 0.36, front + 0.6);
       prev = h;
     }
+    rear(row(span, 6.5, 11), [['house', 6], ['shed', 4], [null, 1]]);
   } else if (type === 'com-low') {
     const units = row(span, 6.4, 10);
     units.forEach((plot, i) => {
@@ -264,6 +299,7 @@ export function portArchitecture(b, lot, recipe, rng) {
       if (rng() < 0.6) crate(plot.x - w * 0.25, front + 0.85);
       if (rng() < 0.35) flag(plot.x + w * 0.3, h.top - 0.6, h.zc, rng() < 0.6);
     });
+    rear(row(span, 7, 12), [['store', 6], ['shed', 4], [null, 1]]);
   } else if (type === 'com-high') {
     const main = Math.min(span, rng.range(12, 16)), rest = span - main;
     const s = rng() < 0.5 ? -1 : 1, x = s * rest / 2, d = Math.min(rng.range(11, 15), reach);
@@ -283,6 +319,7 @@ export function portArchitecture(b, lot, recipe, rng) {
       hangingSign(side.x + plot.w * 0.4, 2.7, side.z, rng.int(0, 7));
     }
     for (let i = 0; i < 4; i++) barrel(x + (i - 2) * 0.8 * s, front + 0.7);
+    rear(row(span, 8, 13), [['store', 6], ['house', 3], [null, 1]]);
   } else if (type === 'office') {
     for (const plot of row(span, 10, 15)) {
       const w = plot.w - 0.5, d = Math.min(rng.range(9, 13), reach);
@@ -298,6 +335,7 @@ export function portArchitecture(b, lot, recipe, rng) {
         height = Math.max(height, my + mh + 4.2);
       }
     }
+    rear(row(span, 7, 12), [['house', 4], ['shed', 4], ['store', 2]]);
   } else {
     // ind: working waterfront — sheds, a smithy, and now and then a hull on the stocks
     const slip = lot.d > 18 && span > 13 && rng() < 0.42;
@@ -335,7 +373,7 @@ export function portArchitecture(b, lot, recipe, rng) {
     }
   }
 
-  return { mass, detail, stacks, vents: [], height, floors,
+  return { mass, detail, stacks, prints, vents: [], height, floors,
     main: { x: (bounds.x0 + bounds.x1) / 2, z: (bounds.z0 + front) / 2, w: Math.max(3, bounds.x1 - bounds.x0), d: Math.max(3, front - bounds.z0), h: Math.max(3, bounds.h) },
     residents: recipe.residents, jobs: recipe.jobs };
 }

@@ -50,6 +50,8 @@ export async function init(ctx) {
     heightAt: (segmentId, s) => { const seg = network.segments.get(segmentId); return seg ? network.heightAt(seg, s) : null; },
     clear: () => network.clear(),
     flush: () => renderer.flush(),
+    /** Cut away ground that something else graded up through the paving. */
+    clearBeds: (segIds) => network.clearBeds(segIds),
     rebuild: () => { network.refreshAll(); renderer.flush(); },
     conformAll: () => network._conformTerrainFor([...network.segments.keys()], [...network.nodes.keys()]),
     setInfoView: (view) => { infoView = view; infoDirty = true; },

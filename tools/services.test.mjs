@@ -3,6 +3,7 @@ import test from 'node:test';
 import { makeRng } from '../src/shared/random.js';
 import { ServicesModel, SERVICE_IDS, LOCAL_IDS, SERVICE_TYPES } from '../src/modules/simulation/services.js';
 import { Economy, departureRate, portAccounts } from '../src/modules/simulation/economy.js';
+import { LandRegister } from '../src/core/LandRegister.js';
 import { RECIPES, makeBuilder } from '../src/modules/simulation/recipes.js';
 import { SERVICES, INFO_VIEWS } from '../src/modules/ui/catalog.js';
 import { thumb, viewThumb } from '../src/modules/ui/thumbs.js';
@@ -17,6 +18,7 @@ function port() {
     services: {}, time: { totalDays: 0, day: 1, month: 1, year: 1680 },
     roads: { segments: new Map() }, buildings: { version: 0, list: [] }, economy: e,
   };
+  world.land = new LandRegister(world);
   const events = { emit() {} };
   const services = new ServicesModel(world, events, e);
   const economy = new Economy(world, events, services, makeRng(1680));

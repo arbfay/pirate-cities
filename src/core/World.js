@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeRng } from '../shared/random.js';
+import { LandRegister } from './LandRegister.js';
 
 /**
  * Shared world state. This is the contract between modules — see ARCHITECTURE.md.
@@ -50,12 +51,16 @@ export class World {
 
     /** Road network — filled by the roads module. */
     this.roads = { version: 0, nodes: new Map(), segments: new Map(), api: null };
+    /** Who holds which ground: streets, public buildings, parks, landmarks (see LandRegister). */
+    this.land = new LandRegister(this);
     /** Zoning — filled by the zoning module. */
     this.zones = { version: 0, lots: [], api: null };
     /** Buildings — filled by the buildings module. */
     this.buildings = { version: 0, list: [], api: null };
     /** Street furniture — props module. */
     this.props = { api: null };
+    /** Parks, squares and hand-placed decorations — parks module. */
+    this.parks = { version: 0, list: [], decor: [], api: null };
     /** Vehicles and pedestrians — traffic module. */
     this.traffic = { api: null, vehicles: 0, pedestrians: 0 };
     /** Port services (wells, granaries, pubs, etc.) — simulation module. */

@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRng, hash2 } from '../../shared/random.js';
 import { clamp, smoothstep, lerp } from '../../shared/math.js';
+import { rectPoly, inPoly, edgeDistance, polyBounds } from '../../shared/plots.js';
 import { SimplexNoise } from '../../shared/noise.js';
 import { buildPalm, makeFrondTexture, makePalmBarkTexture } from '../../shared/palm.js';
 import { makeBroadleafCardTexture, makeConiferCardTexture, makeUndergrowthAtlas } from './textures.js';
@@ -899,17 +900,15 @@ export class Vegetation {
   }
   /** Clear a yaw-rotated rectangle (building / service footprint) with a margin. */
   clearOriented(x, z, w, d, yaw = 0, margin = 0) {
-    const hw = w / 2 + margin, hd = d / 2 + margin;
-    const c = Math.cos(yaw), s = Math.sin(yaw);
-    const R = Math.hypot(hw, hd);
-    const inside = (px, pz) => {
-      const dx = px - x, dz = pz - z;
-      const lx = dx * c + dz * s, lz = -dx * s + dz * c;
-      return Math.abs(lx) <= hw && Math.abs(lz) <= hd;
-    };
+    return this.clearPolygon(rectPoly(x, z, w + margin * 2, d + margin * 2, yaw));
+  }
+  /** Clear everything inside an outline of any shape, plus `margin` metres round it. */
+  clearPolygon(poly, margin = 0) {
+    const b = polyBounds(poly, margin);
+    const inside = (px, pz) => inPoly(poly, px, pz) || (margin > 0 && edgeDistance(poly, px, pz) <= margin);
     let n = 0;
-    this._forEachTreeIn(x - R, z - R, x + R, z + R, (t) => { if (t.alive && inside(t.x, t.z)) { t.alive = 0; n++; } });
-    this._markMask(x - R, z - R, x + R, z + R, inside);
+    this._forEachTreeIn(b.x0, b.z0, b.x1, b.z1, (t) => { if (t.alive && inside(t.x, t.z)) { t.alive = 0; n++; } });
+    this._markMask(b.x0, b.z0, b.x1, b.z1, inside);
     if (n) this._forceUpdate = true;
     return n;
   }

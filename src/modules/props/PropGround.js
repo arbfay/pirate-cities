@@ -108,7 +108,7 @@ export class GroundCover {
           const p = sc.inset(e, -d);
           const f = this.field(p.x, p.z);
           if (rng() > (0.34 + 0.72 * f) * D) continue;
-          if (onRoad(p.x, p.z) || sc.isPaved(p.x, p.z)) continue;
+          if (onRoad(p.x, p.z) || sc.isPaved(p.x, p.z) || sc.world.land.at(p.x, p.z)) continue;
           const gy = sc.groundY(p.x, p.z);
           if (Math.abs(gy - e.y) > 1.6) continue;                 // embankment, not a verge
           // the clump radius is clamped by how far the sample sits off the kerb: the p4 critic

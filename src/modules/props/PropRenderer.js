@@ -30,6 +30,7 @@ export class PropRenderer {
     this.ctx = ctx;
     this.engine = ctx.engine;
     this.assets = assets;
+    for (const kind of assets.kinds.values()) { kind.meshes = []; kind.lodMeshes = []; }
     this.group = new THREE.Group();
     this.group.name = 'props';
     this.group.matrixAutoUpdate = false;
@@ -68,52 +69,68 @@ export class PropRenderer {
   /** (Re)build the instanced meshes for every kind that has placements. */
   build() {
     this.clearMeshes();
-    let meshes = 0, placed = 0;
+    for (const kind of this.assets.kinds.values()) this.buildKind(kind);
+    this.count();
+  }
+
+  /** Make room after single props were added or taken away, touching only the kinds that ran out of it. */
+  fit() {
     for (const kind of this.assets.kinds.values()) {
-      kind.meshes = [];
-      kind.lodMeshes = [];
-      const n = kind.items.length;
-      placed += n;
-      if (!n) continue;
-      const cap = Math.min(kind.cap, n);
-      const makeSet = (parts, lod) => parts.map((part) => {
-        const mesh = new THREE.InstancedMesh(part.geometry, part.material, cap);
-        mesh.name = `props/${kind.id}${lod ? '_lod' : ''}`;
-        mesh.frustumCulled = false;              // culled per instance in pass()
-        mesh.castShadow = !!part.cast && !lod;
-        mesh.receiveShadow = part.receive !== false;
-        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        mesh.count = 0;
-        if (kind.tint && part.tint) {
-          mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
-          mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-        }
-        if (part.attr) {
-          const a = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
-          a.setUsage(THREE.DynamicDrawUsage);
-          mesh.geometry.setAttribute(part.attr, a);
-          mesh.userData.attr = a;
-        }
-        // billboards, ground decals and alpha-card undergrowth are skipped by the GTAO pre-pass:
-        // it renders with scene.overrideMaterial and cannot alpha-test, so they would stamp solid
-        // occlusion blocks into the AO buffer
-        if (kind.id === 'halo' || kind.noAo) mesh.layers.set(this.engine.LAYER_NO_AO);
-        // only the shelters are big enough to be worth a second pass in the water reflection;
-        // street trees are not — 800 of them cost ~0.5 M triangles there for a rarely-seen gain
-        else if (kind.reflected && !lod) mesh.layers.enable(this.engine.LAYER_REFLECTED);
-        // transparent-pass order is contractual: the warm light pools set the lit level of the
-        // pavement first, then the contact decals multiply it down, so a car standing inside a pool
-        // keeps its grounding instead of having it erased. Halos ride on top of both.
-        mesh.renderOrder = ORDER[kind.id] || 0;
-        this.group.add(mesh);
-        meshes++;
-        return mesh;
-      });
-      kind.meshes = makeSet(kind.parts, 0);
-      if (kind.lodParts) kind.lodMeshes = makeSet(kind.lodParts, 1);
+      const n = Math.min(kind.cap, kind.items.length), have = kind.meshes.length ? kind.meshes[0].instanceMatrix.count : 0;
+      if (n > have) this.buildKind(kind);
+      else if (!n) for (const m of [...kind.meshes, ...kind.lodMeshes]) this._finish(m, 0);
     }
+    this.count();
+  }
+
+  buildKind(kind) {
+    for (const m of [...kind.meshes, ...kind.lodMeshes]) { this.group.remove(m); m.dispose(); }
+    kind.meshes = [];
+    kind.lodMeshes = [];
+    const n = kind.items.length;
+    if (!n) return;
+    const cap = Math.min(kind.cap, Math.ceil(n * 1.2) + 6);      // a little slack, so planting one palm rebuilds nothing
+    const makeSet = (parts, lod) => parts.map((part) => {
+      const mesh = new THREE.InstancedMesh(part.geometry, part.material, cap);
+      mesh.name = `props/${kind.id}${lod ? '_lod' : ''}`;
+      mesh.frustumCulled = false;              // culled per instance in pass()
+      mesh.castShadow = !!part.cast && !lod;
+      mesh.receiveShadow = part.receive !== false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.count = 0;
+      if (kind.tint && part.tint) {
+        mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
+        mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      }
+      if (part.attr) {
+        const a = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
+        a.setUsage(THREE.DynamicDrawUsage);
+        mesh.geometry.setAttribute(part.attr, a);
+        mesh.userData.attr = a;
+      }
+      // billboards, ground decals and alpha-card undergrowth are skipped by the GTAO pre-pass:
+      // it renders with scene.overrideMaterial and cannot alpha-test, so they would stamp solid
+      // occlusion blocks into the AO buffer
+      if (kind.id === 'halo' || kind.noAo) mesh.layers.set(this.engine.LAYER_NO_AO);
+      // only the shelters are big enough to be worth a second pass in the water reflection;
+      // street trees are not — 800 of them cost ~0.5 M triangles there for a rarely-seen gain
+      else if (kind.reflected && !lod) mesh.layers.enable(this.engine.LAYER_REFLECTED);
+      // transparent-pass order is contractual: the warm light pools set the lit level of the
+      // pavement first, then the contact decals multiply it down, so a car standing inside a pool
+      // keeps its grounding instead of having it erased. Halos ride on top of both.
+      mesh.renderOrder = ORDER[kind.id] || 0;
+      this.group.add(mesh);
+      return mesh;
+    });
+    kind.meshes = makeSet(kind.parts, 0);
+    if (kind.lodParts) kind.lodMeshes = makeSet(kind.lodParts, 1);
+  }
+
+  count() {
+    let placed = 0;
+    for (const kind of this.assets.kinds.values()) placed += kind.items.length;
     this.stats.kinds = this.assets.kinds.size;
-    this.stats.meshes = meshes;
+    this.stats.meshes = this.group.children.length;
     this.stats.placed = placed;
     this.dirty = true;
   }

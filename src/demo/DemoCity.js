@@ -94,7 +94,7 @@ export async function buildDemoCity(ctx) {
 
   // ------------------------------------------------------------------ 1b. district plan
   // Blocks are addressed by (i, j) = (column gap, row gap) of the main grid. Some are held back from
-  // zoning: civic blocks take a service building, park blocks keep the terrain's trees, landmark
+  // zoning: civic blocks take a public building on one street front, park blocks are laid out whole, landmark
   // blocks are built by the demo itself, and one is zoned last so there is a live building site.
   // Place pubs near the wells that supply their kitchens.
   const CIVIC = new Map([
@@ -105,17 +105,17 @@ export async function buildDemoCity(ctx) {
   ]);
   // Reserve plots near the workshops and scattered outlying settlements.
   const UTIL = [
-    { t: 'granary', u: IND_U1 - 40, v: IND_V0 + 34, r: 30 },
-    { t: 'granary', u: -310, v: COAST_V + GRID_V0 - 96, r: 30 },
-    { t: 'customs', u: IND_U0 - 130, v: IND_V0 + 18, r: 30 },
-    { t: 'customs', u: -300, v: HW_V + 150, r: 30 },
-    { t: 'hide', u: 470, v: HW_V + 58, r: 30 },
-    { t: 'watch', u: IND_U0 + 200, v: IND_V1 - 34, r: 30 },
-    { t: 'church', u: GRID_U0 - 300, v: COAST_V + ROWS[4] + 30, r: 30 },
-    { t: 'well', u: GRID_U0 - 316, v: COAST_V + ROWS[6] - 30, r: 30 },
-    { t: 'well', u: GRID_U1 + 246, v: COAST_V + ROWS[2] - 20, r: 30 },
+    { t: 'granary', u: IND_U1 - 40, v: IND_V0 + 34 },
+    { t: 'granary', u: -310, v: COAST_V + GRID_V0 - 96 },
+    { t: 'customs', u: IND_U0 - 130, v: IND_V0 + 18 },
+    { t: 'customs', u: -300, v: HW_V + 150 },
+    { t: 'hide', u: 470, v: HW_V + 58 },
+    { t: 'watch', u: IND_U0 + 200, v: IND_V1 - 34 },
+    { t: 'church', u: GRID_U0 - 300, v: COAST_V + ROWS[4] + 30 },
+    { t: 'well', u: GRID_U0 - 170, v: COAST_V + ROWS[4] + 158 },
+    { t: 'well', u: GRID_U1 + 190, v: COAST_V + ROWS[3] - 120 },
   ];
-  const PARKS = new Set(['8,2', '2,3', '9,5']);
+  const PARKS = new Map([['8,2', 'market'], ['2,3', 'grove'], ['9,5', 'garden']]);
   const SITE_BLOCK = '2,2';   // zoned last -> visible construction
   // Signature silhouettes the buildings module cannot grow out of a 32 m lot.
   const LANDMARK = new Map([
@@ -131,6 +131,7 @@ export async function buildDemoCity(ctx) {
     if (t === undefined) {
       const u = (COLS[i] + COLS[i + 1]) / 2, v = COAST_V + (ROWS[j] + ROWS[j + 1]) / 2;
       t = zoneFor(u, v - CORE_V, world.rng.fork(0x51de + i * 977 + j * 31));
+      if (CIVIC.has(key) && t.startsWith('res')) t = j < 4 ? 'com-high' : 'com-low';   // shops gather round a public building
       blockTypes.set(key, t);
     }
     return t;
@@ -371,8 +372,8 @@ export async function buildDemoCity(ctx) {
   // is rotated against the world axes — a "cell centre inside my quad" test drops the kerb cell of
   // every other column, and a column whose kerb cell is unzoned is discarded whole.
   // Blocks are addressed by (i, j) = (column gap, row gap) of the main grid. A few are held back:
-  // civic blocks take a service building, park blocks stay unzoned so the terrain keeps its trees and
-  // they read as green squares, and one block is zoned last so there is a live construction site.
+  // landmark and park blocks, and one that is zoned last so there is a live construction site. Public
+  // buildings share their block: they take a plot on the street and the houses fill the rest.
   const zones = world.zones && world.zones.api;
   const buckets = new Map();  // zoneType -> [{cx,cz}]
   const push = (type, cell) => {
@@ -385,10 +386,9 @@ export async function buildDemoCity(ctx) {
     const i = colOf(u), j = rowOf(v);
     if (i >= 0 && j >= 0) {
       const key = `${i},${j}`;
-      if (PARKS.has(key) || CIVIC.has(key) || LANDMARK.has(key) || key === SITE_BLOCK) return null;
+      if (PARKS.has(key) || LANDMARK.has(key) || key === SITE_BLOCK) return null;
       return blockType(i, j);
     }
-    for (const q of UTIL) { const du = u - q.u, dv2 = v - q.v; if (du * du + dv2 * dv2 < q.r * q.r) return null; }
     for (const q of landmarks.reserved) { const du = u - q.u, dv2 = v - q.v; if (du * du + dv2 * dv2 < q.r * q.r) return null; }
     if (v < HW_V + 44) return null;                                  // country verges stay green
     if (u > IND_U0 - 150 && u < IND_U1 + 90 && v > IND_V0 - 70 && v < IND_V1 + 70) return 'ind';
@@ -436,10 +436,10 @@ export async function buildDemoCity(ctx) {
   // ------------------------------------------------------------------ 4. city services
   const svc = world.services && world.services.api;
   let placed = 0, refused = 0;
-  /** Try a spot, then a small deterministic spiral around it, so a service always finds a free site. */
+  /** Give a public building a plot on the street front nearest (u, v), or the next best one round about. */
   const tryPlace = (type, u, v, spread = 0) => {
     if (!svc || typeof svc.place !== 'function') return false;
-    const N = spread ? 22 : 0;
+    const N = spread ? 30 : 0;
     for (let k = 0; k <= N; k++) {
       const a = k * 2.399963, r = spread * 1.5 * Math.sqrt(k / Math.max(1, N));
       const c = L(u + Math.cos(a) * r, v + Math.sin(a) * r);
@@ -454,15 +454,42 @@ export async function buildDemoCity(ctx) {
     if (svc) {
       for (const [key, type] of CIVIC) {
         const [i, j] = key.split(',').map(Number);
-        tryPlace(type, (COLS[i] + COLS[i + 1]) / 2, COAST_V + (ROWS[j] + ROWS[j + 1]) / 2, 24);
+        tryPlace(type, (COLS[i] + COLS[i + 1]) / 2, COAST_V + ROWS[j] - 26, 40);   // mid-block, facing the seaward street
       }
-      for (const q of UTIL) tryPlace(q.t, q.u, q.v, q.r * 0.5);
+      for (const q of UTIL) tryPlace(q.t, q.u, q.v, 90);
       await frames(ctx, 2);
     }
   } catch (err) {
     console.error('[demo] services failed', err);
   }
+  roads.clearBeds?.();          // the landmarks' pads blend out over the streets round them
   mark('services');
+
+  // ------------------------------------------------------------------ 4b. parks
+  // Laid out through the same calls the player's tool makes, before the houses grow round them.
+  const parks = world.parks && world.parks.api;
+  let green = 0;
+  try {
+    if (parks) {
+      const free = { free: true, silent: true };
+      const lay = (shape, style) => { const p = parks.create(shape, style, free); if (p) green++; else if (config.debug) console.warn(`[demo] ${style} refused: ${parks.lastError}`); return !!p; };
+      for (const [key, style] of PARKS) {
+        const [i, j] = key.split(',').map(Number), c = L((COLS[i] + COLS[i + 1]) / 2, COAST_V + (ROWS[j] + ROWS[j + 1]) / 2);
+        // the block if streets close it on every side, else its own half of a double one
+        lay({ x: c.x, z: c.z }, style) || lay({ a: L(COLS[i], COAST_V + ROWS[j]), b: L(COLS[i + 1], COAST_V + ROWS[j + 1]) }, style);
+      }
+      // guns on the point where the boulevard leaves the grid, and a common among the crescents
+      let armed = false;
+      for (const [u, v, w, d, style] of [[GRID_U1 + 30, COAST_V + 46, 64, 44, 'battery'], [GRID_U0 - 40, COAST_V + 46, 56, 44, 'battery'], [GRID_U0 - 170, COAST_V + ROWS[4] + 26, 70, 60, 'grove'], [GRID_U1 + 190, COAST_V + ROWS[3] + 30, 80, 60, 'grove']]) {
+        if (style === 'battery' && armed) continue;                          // one is enough
+        if (lay({ a: L(u - w / 2, v - d / 2), b: L(u + w / 2, v + d / 2) }, style) && style === 'battery') armed = true;
+      }
+      await frames(ctx, 1);
+    }
+  } catch (err) {
+    console.error('[demo] parks failed', err);
+  }
+  mark('parks');
 
   // ------------------------------------------------------------------ 5. grow the city
   const buildings = world.buildings && world.buildings.api;
@@ -623,7 +650,7 @@ export async function buildDemoCity(ctx) {
   const bstats = buildings?.stats?.() || {};
   console.info(`[demo] coastal city @(${cx.toFixed(0)}, ${cz.toFixed(0)}) shore ${Math.round(site.shoreDist)} m — ` +
     `${world.roads.segments.size} segments, ${lots} lots, ${world.buildings.list.length} buildings ` +
-    `(${bstats.construction || 0} building), ${placed} services${refused ? ` (${refused} refused)` : ''}, ` +
+    `(${bstats.construction || 0} building), ${placed} services${refused ? ` (${refused} refused)` : ''}, ${green} parks, ` +
     `pop ${world.economy.population}, ${gradedBlocks} graded, ${landmarks.spots.length} landmarks, ${port?.ships.length || 0} ships, ` +
     `ground ${ground ? ground.cells + " cells/" + ground.meshes + " meshes" : "-"} in ${Math.round(performance.now() - t0)} ms ` + JSON.stringify(phase));
 }

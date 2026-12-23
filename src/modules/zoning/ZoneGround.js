@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { makeRng, hashString, hash2 } from '../../shared/random.js';
 import { planLot, backfillFor, softFillFor, SURF_COUNT, PAVED_TYPES, KIND, SURF } from './GroundPlan.js';
 import { createGroundMaterials } from './GroundMaterials.js';
+import { inPoly, plotPoint, polyBounds } from '../../shared/plots.js';
 
 const STEP = 4.0;        // target tessellation step in metres (terrain conformance)
 const LIFT = 0.035;      // metres above terrain — below the buildings' own aprons (0.04)
@@ -48,7 +49,6 @@ export class ZoneGround {
   }
 
   async init() {
-    const { engine } = this.ctx;
     const { materials, uniforms } = await createGroundMaterials(this.ctx);
     this.materials = materials;
     this.uniforms = uniforms;
@@ -59,7 +59,6 @@ export class ZoneGround {
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       mesh.frustumCulled = true;
-      mesh.layers.enable(engine.LAYER_REFLECTED);
       mesh.visible = false;
       this.meshes.push(mesh);
       this.group.add(mesh);
@@ -94,22 +93,13 @@ export class ZoneGround {
     const steep = terrain && terrain.getNormal
       ? (x, z) => { terrain.getNormal(x, z, _sn); return _sn.y < 0.86; }
       : () => false;
-    const svc = (world.services && world.services.list) || [];
-    const inService = (x, z) => {
-      for (const s2 of svc) {
-        const r = Math.max(s2.w || 0, s2.d || 0) * 0.5 + 5;
-        if ((x - s2.x) ** 2 + (z - s2.z) ** 2 < r * r) return true;
-      }
-      return false;
-    };
-
     // building footprints per lot, for contact occlusion and so lawn is not planted under a house
     const byLot = new Map();
     const blist = world.buildings && world.buildings.list ? world.buildings.list : [];
     for (const b of blist) if (b && b.lotId) byLot.set(b.lotId, b);
 
     const buf = [];
-    for (let i = 0; i < SURF_COUNT; i++) buf.push({ pos: [], nor: [], uv: [], loc: [], info: [], bay: [], idx: [], n: 0 });
+    for (let i = 0; i < SURF_COUNT; i++) buf.push({ pos: [], nor: [], uv: [], loc: [], info: [], bay: [], rect: [], idx: [], n: 0 });
 
     // ---- pass 1: claim raster of every lot footprint (so backfills can never overlap a lot or each other).
     // Claim by cell *containment*, not by sampling the lot and rounding: rounding bleeds the claim half a
@@ -117,25 +107,20 @@ export class ZoneGround {
     const claim = new Set();
     const ckey = (x, z) => Math.round(x / BACK_TILE) * CLAIM_MUL + Math.round(z / BACK_TILE);
     for (const lot of lots) {
-      const q = lot.corners;
-      if (!q) continue;
-      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-      for (let i = 0; i < 8; i += 2) {
-        if (q[i] < minX) minX = q[i]; if (q[i] > maxX) maxX = q[i];
-        if (q[i + 1] < minZ) minZ = q[i + 1]; if (q[i + 1] > maxZ) maxZ = q[i + 1];
-      }
-      const i0 = Math.round(minX / BACK_TILE), i1 = Math.round(maxX / BACK_TILE);
-      const j0 = Math.round(minZ / BACK_TILE), j1 = Math.round(maxZ / BACK_TILE);
-      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-        if (pointInQuad(q, i * BACK_TILE, j * BACK_TILE)) claim.add(i * CLAIM_MUL + j);
+      if (!lot.poly) continue;
+      const b = polyBounds(lot.poly);
+      for (let i = Math.round(b.x0 / BACK_TILE); i <= Math.round(b.x1 / BACK_TILE); i++) for (let j = Math.round(b.z0 / BACK_TILE); j <= Math.round(b.z1 / BACK_TILE); j++) {
+        if (inPoly(lot.poly, i * BACK_TILE, j * BACK_TILE)) claim.add(i * CLAIM_MUL + j);
       }
     }
 
     // ---- pass 2: lot surfaces + mid-block backfill
     let backTiles = 0;
-    const vegRects = [];
-    for (const lot of lots) {
-      if (!lot.corners || !(lot.w > 2) || !(lot.d > 2)) continue;
+    const paved = [];
+    for (const zoned of lots) {
+      if (!zoned.poly) continue;
+      // the surface covers the plot out to its true outline, not just the building's rectangle
+      const lot = { id: zoned.id, key: zoned.key, type: zoned.type, front: zoned.front, back: zoned.back, w: zoned.frontage.length, d: zoned.depth * zoned.cellSize };
       const rng = makeRng(hash2(world.seed | 0, hashString(lot.key || lot.id)));
       const lotRnd = rng();
       const rects = planLot(lot, rng);
@@ -143,12 +128,7 @@ export class ZoneGround {
       const env = { H, N, _n, built };
 
       for (const r of rects) emitRect(buf, lot, r, lotRnd, env);
-      if (PAVED_TYPES.has(lot.type)) {
-        vegRects.push([Math.min(lot.corners[0], lot.corners[2], lot.corners[4], lot.corners[6]),
-          Math.min(lot.corners[1], lot.corners[3], lot.corners[5], lot.corners[7]),
-          Math.max(lot.corners[0], lot.corners[2], lot.corners[4], lot.corners[6]),
-          Math.max(lot.corners[1], lot.corners[3], lot.corners[5], lot.corners[7])]);
-      }
+      if (PAVED_TYPES.has(lot.type)) paved.push(zoned.poly);
 
       // --- mid-block backfill
       const fill = backfillFor(lot.type, lotRnd);
@@ -166,7 +146,8 @@ export class ZoneGround {
           if (claim.has(k)) break;
           if (isWater(mid.x, mid.z)) break;
           if (steep(mid.x, mid.z)) break;                       // no hard standing up a cliff face
-          if (inService(mid.x, mid.z)) break;                   // civic plots are the simulation's ground
+          if (world.land.at(mid.x, mid.z)) break;               // public buildings and parks look after their own ground
+          if (narrowing(lot, u0, u1, v1) < 0.45) break;         // the rows of a tight bend run into each other
           if (roads) {
             const hit = roads.nearest(mid.x, mid.z, ROAD_KEEP);
             if (hit && hit.distance < hit.segment.width * 0.5 + 3.0) break;
@@ -195,6 +176,7 @@ export class ZoneGround {
       g.setAttribute('aLocal', new THREE.Float32BufferAttribute(b.loc, 2));
       g.setAttribute('aInfo', new THREE.Float32BufferAttribute(b.info, 4));
       g.setAttribute('aBay', new THREE.Float32BufferAttribute(b.bay, 2));
+      g.setAttribute('aRect', new THREE.Float32BufferAttribute(b.rect, 4));
       g.setIndex(b.n > 65535 ? new THREE.Uint32BufferAttribute(b.idx, 1) : new THREE.Uint16BufferAttribute(b.idx, 1));
       g.computeBoundingSphere();
       mesh.geometry = g;
@@ -204,10 +186,10 @@ export class ZoneGround {
     }
 
     // paved parcels must not sprout meadow grass through the tarmac
-    const veg = this.ctx.world.terrain && this.ctx.world.terrain.api ? this.ctx.world.terrain.api.clearVegetationRect : null;
-    if (veg && vegRects.length && this._vegDone !== lots.length) {
+    const clear = terrain && terrain.api && terrain.api.clearVegetationPolygon;
+    if (clear && paved.length && this._vegDone !== lots.length) {
       this._vegDone = lots.length;
-      for (const r of vegRects) { try { veg(r[0], r[1], r[2], r[3]); } catch (_) { /* terrain may not be ready */ } }
+      for (const poly of paved) clear(poly);
     }
 
     this._built++;
@@ -226,27 +208,13 @@ export class ZoneGround {
 
 // ------------------------------------------------------------------ helpers
 
-/** Winding test against the lot's convex corner quad [x0,z0, x1,z1, x2,z2, x3,z3]. */
-function pointInQuad(q, x, z) {
-  let sign = 0;
-  for (let i = 0; i < 8; i += 2) {
-    const ax = q[i], az = q[i + 1], bx = q[(i + 2) % 8], bz = q[(i + 3) % 8];
-    const c = (bx - ax) * (z - az) - (bz - az) * (x - ax);
-    if (c !== 0) { const s2 = c > 0 ? 1 : -1; if (sign === 0) sign = s2; else if (s2 !== sign) return false; }
-  }
-  return true;
-}
+/** Local (u along the kerb, v into the plot) → world XZ, following the plot's true outline. */
+const lotPoint = (lot, u, v) => plotPoint(lot.front, lot.back, lot.w > 0 ? u / lot.w : 0, lot.d > 0 ? v / lot.d : 0);
 
-/** Local (u along the road, v into the lot) → world XZ, bilinear over the lot's corner quad. */
-function lotPoint(lot, u, v, out) {
-  const q = lot.corners;
-  const s = lot.w > 0 ? u / lot.w : 0;
-  const t = lot.d > 0 ? v / lot.d : 0;
-  const fx = q[0] + (q[2] - q[0]) * s, fz = q[1] + (q[3] - q[1]) * s;
-  const bx = q[6] + (q[4] - q[6]) * s, bz = q[7] + (q[5] - q[7]) * s;
-  const o = out || { x: 0, z: 0 };
-  o.x = fx + (bx - fx) * t; o.z = fz + (bz - fz) * t;
-  return o;
+/** Width of a strip of the plot at depth v, as a share of its width at the kerb. */
+function narrowing(lot, u0, u1, v) {
+  const a = lotPoint(lot, u0, 0), b = lotPoint(lot, u1, 0), c = lotPoint(lot, u0, v), d = lotPoint(lot, u1, v);
+  return ((d.x - c.x) * (b.x - a.x) + (d.z - c.z) * (b.z - a.z)) / ((b.x - a.x) ** 2 + (b.z - a.z) ** 2 || 1);
 }
 
 /**
@@ -281,12 +249,11 @@ function emitRect(buf, lot, r, lotRnd, ctx) {
   const nv = Math.max(1, Math.round(rd / STEP));
   const base = b.n;
   const H = ctx.H, N = ctx.N, _n = ctx._n;
-  const p = { x: 0, z: 0 };
   for (let j = 0; j <= nv; j++) {
     const v = r.v0 + (rd * j) / nv;
     for (let i = 0; i <= nu; i++) {
       const u = r.u0 + (rw * i) / nu;
-      lotPoint(lot, u, v, p);
+      const p = lotPoint(lot, u, v);
       let y = H(p.x, p.z);
       y = Math.max(y, H(p.x + ENV_R, p.z), H(p.x - ENV_R, p.z), H(p.x, p.z + ENV_R), H(p.x, p.z - ENV_R));
       b.pos.push(p.x, y + LIFT, p.z);
@@ -295,6 +262,8 @@ function emitRect(buf, lot, r, lotRnd, ctx) {
       b.loc.push(u, v);
       b.info.push(r.kind, lotRnd, occAt(lot, u, v, ctx.built), 0);
       b.bay.push(v - (r.bv0 != null ? r.bv0 : r.v0), r.bd != null ? r.bd : rd);
+      // metres to the four sides of a patch whose edges fray; 9 everywhere for the ones that tile
+      if (r.soft) b.rect.push(u - r.u0, r.u1 - u, v - r.v0, r.v1 - v); else b.rect.push(9, 9, 9, 9);
       b.n++;
     }
   }

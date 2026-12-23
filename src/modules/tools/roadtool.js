@@ -69,15 +69,26 @@ export function createRoadTool(env) {
     return Math.hypot(pts[1].x - pts[0].x, pts[1].z - pts[0].z);
   }
 
+  /** A public building or landmark whose plot the street would cut into. Parks and houses give way instead. */
+  function holder(a, b, type) {
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, half = Math.max(0, widthOf(type) / 2 - 1), nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
+    for (const k of half ? [-half, 0, half] : [0]) {
+      const c = world.land.at(b.x + nx * k, b.z + nz * k);
+      if (c && c.kind !== 'park') return c.entity && c.entity.name ? `the ${c.entity.name.toLowerCase()} stands in the way` : 'this ground is taken';
+    }
+    return null;
+  }
+
   /** Ghost validity + measurements for the current pending path. */
   function evaluate(pts, evalType = S.type) {
     const samples = samplePath(pts);
-    let length = 0, water = false, out = false;
+    let length = 0, water = false, out = false, held = null;
     let prev = null;
     for (const p of samples) {
       p.y = world.terrain.getHeight(p.x, p.z);
       if (!world.inBounds(p.x, p.z)) out = true;
       if (world.terrain.isWater(p.x, p.z)) water = true;
+      if (prev && !held) held = holder(prev, p, evalType);
       if (prev) length += Math.hypot(p.x - prev.x, p.z - prev.z);
       prev = p;
     }
@@ -99,6 +110,7 @@ export function createRoadTool(env) {
     else if (length < 6) reason = 'too short';
     else if (water) reason = 'crosses water';
     else if (maxSlope > MAX_SLOPE) reason = 'too steep';
+    else if (held) reason = held;
     else if (cost > money) reason = 'not enough funds';
     return { samples, length, cost, slope: maxSlope, ok: !reason, reason };
   }

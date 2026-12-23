@@ -2,10 +2,10 @@ import { SERVICE_TYPES } from '../../shared/portServices.js';
 /**
  * tools — the player's hands on the canvas.
  *
- * Owns `world.tool` ('select' | 'road' | 'zone' | 'bulldoze' | 'service' | 'info' | …) and every
+ * Owns `world.tool` ('select' | 'road' | 'zone' | 'bulldoze' | 'service' | 'park' | 'decor' | 'info' | …) and every
  * on-canvas preview: CS2-style selection outlines, the road ghost with snapping guides, the zoning
- * brush with a live per-cell preview, the bulldoze danger highlight and the service placement ghost
- * with its coverage radius. Everything is built through the public module APIs (roads / zones /
+ * brush with a live per-cell preview, the bulldoze danger highlight, the service placement ghost with its
+ * coverage radius, and the park and decoration tools. Everything is built through the public module APIs (roads / zones /
  * buildings / services), so the tools work with whatever modules are actually loaded.
  *
  * Events in : tool:select (tool, options), tool:changed (from __game.setTool)
@@ -26,12 +26,14 @@ import { roadBuildCost } from '../../shared/roadPrices.js';
 import { createRoadTool } from './roadtool.js';
 import { createZoneTool } from './zonetool.js';
 import { createServiceTool } from './servicetool.js';
+import { createParkTool, createDecorTool } from './parktool.js';
+import { PARK_STYLES } from '../../shared/parkCatalog.js';
 import { createSelectTool, createBulldozeTool } from './entitytool.js';
 
 export const name = 'tools';
 
 const LIFT = 0.16;
-const KEY_TOOLS = { 1: { tool: 'road', options: { type: 'local', cost: roadBuildCost('local') } }, 2: { tool: 'zone', options: { type: 'res-low' } }, 3: { tool: 'service', options: { type: 'well', cost: SERVICE_TYPES.well.cost } }, 4: { tool: 'bulldoze', options: { refund: 0.5 } } };
+const KEY_TOOLS = { 1: { tool: 'road', options: { type: 'local', cost: roadBuildCost('local') } }, 2: { tool: 'zone', options: { type: 'res-low' } }, 3: { tool: 'service', options: { type: 'well', cost: SERVICE_TYPES.well.cost } }, 4: { tool: 'park', options: { type: 'grove', cost: PARK_STYLES.grove.cost } }, 5: { tool: 'bulldoze', options: { refund: 0.5 } } };
 
 let ctxRef = null;
 let group = null;
@@ -108,6 +110,8 @@ export async function init(ctx) {
     zone: createZoneTool(env),
     bulldoze: createBulldozeTool(env),
     service: createServiceTool(env),
+    park: createParkTool(env),
+    decor: createDecorTool(env),
   };
 
   uiPresent = () => !!(ctxRef && ctxRef.modules && ctxRef.modules.ui);
@@ -137,12 +141,12 @@ export async function init(ctx) {
 
   keyHandler = (e) => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
-    // The HUD owns 1-5 and Esc whenever it is loaded (it initialises after this module, so the
+    // The HUD owns 1-6 and Esc whenever it is loaded (it initialises after this module, so the
     // check has to happen per keystroke, not at init).
     if (uiPresent()) return;
     const code = e.code || e.key;
     if (code === 'Escape') { applyTool('select', {}); e.preventDefault(); return; }
-    const m = /^Digit([1-4])$/.exec(code);
+    const m = /^Digit([1-5])$/.exec(code);
     if (m && !e.shiftKey) {
       const spec = KEY_TOOLS[m[1]];
       if (spec) { applyTool(spec.tool, spec.options); e.preventDefault(); }
@@ -341,6 +345,7 @@ function lookup(world, kind, id) {
   if (kind === 'road') return world.roads.segments.get(id) || null;
   if (kind === 'lot') return (world.zones.api && world.zones.api.lotById && world.zones.api.lotById(id)) || null;
   if (kind === 'service') return (world.services.api && world.services.api.get && world.services.api.get(id)) || null;
+  if (kind === 'park') return (world.parks.api && world.parks.api.get(id)) || null;
   return null;
 }
 

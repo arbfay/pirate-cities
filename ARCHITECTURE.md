@@ -16,7 +16,7 @@ tools/**                                       verification tooling (shot.mjs, c
 docs/requests/<module>.md                      if you need a change in core, write it here (what + why). Do not edit core.
 ```
 
-Modules (init order): `terrain → environment → roads → zoning → buildings → props → traffic → effects → simulation → tools → ui → audio`, then `demo`.
+Modules (init order): `terrain → environment → roads → zoning → buildings → props → parks → traffic → effects → simulation → tools → ui → audio`, then `demo`.
 
 ## 2. Module interface
 
@@ -64,15 +64,17 @@ A module that throws at import/init is isolated (recorded in `window.__game.modu
 | `time` | simulation | `hour, minute, day, weekday (0=Mon), month, year, totalDays, speed (step 0-3 → multipliers [0,1,4,8] in simulation.api.speedMultipliers), paused, secondsPerHour` — simulation advances the clock every frame and emits `time:tick`, `sim:tick` once per game minute |
 | `terrain` | terrain | `ready, size, waterLevel, getHeight(x,z), getNormal(x,z,out), isWater(x,z), raycast(ray,outVec3)→bool, api:{ heightmap, biome(x,z), flatten(cx,cz,w,d,y)? }` — emit `terrain:ready` |
 | `roads` | roads | `version, nodes:Map, segments:Map, api` (see §5) — emit `roads:changed` after every mutation |
+| `land` | core | the register of who holds which ground (`src/core/LandRegister.js`, see §5a) |
 | `zones` | zoning | `version, lots:[], api` (see §5) — emit `zones:changed` |
 | `buildings` | buildings | `version, list:[], api` (see §5) — emit `building:added / building:removed / building:levelup` |
-| `props` | props | `api:{ refresh(), place(kind, items) }` — `place` pins set dressing that another module owns (`items`: `{x, z, yaw?, y?, s?}`); it survives `refresh()` |
+| `parks` | parks | `version, list, decor, api` (see §5a) — emit `parks:changed { type, entity, version }` |
+| `props` | props | `api:{ refresh(), place(kind, items), placeSet(owner, items), removeSet(owner) }` — `placeSet` replaces everything one owner has standing about, at once and without a re-scatter (parks, yards, decorations); `place` pins set dressing that another module owns (`items`: `{x, z, yaw?, y?, s?}`); it survives `refresh()` |
 | `traffic` | traffic | `api:{ setDensity(f) }, vehicles, pedestrians` |
-| `services` | simulation | `{ api, list, types, version }` (World seeds `list: []`, `version: 0` so readers never see `undefined`) — `api.place(type,x,z)`, `coverageAt(x,z)`, `setInfoView(view)`; records `{ id, type, name, x, y, z, yaw, w, d, height, radius, capacity, upkeep, workers, state, siteFactor, efficiency }`; events `service:added`, `service:removed`, `services:changed`. Service buildings are rendered by simulation (visuals.js) |
+| `services` | simulation | `{ api, list, types, version }` (World seeds `list: []`, `version: 0` so readers never see `undefined`) — `api.place(type,x,z)`, `coverageAt(x,z)`, `setInfoView(view)`; records `{ id, type, name, x, y, z, yaw, w, d, height, radius, capacity, upkeep, workers, state, siteFactor, efficiency, plot:{ poly, front, back, cols, depth, w, d } }`; `api.canPlace(type,x,z,opts)` → `{ ok, reason, site, clears }`; events `service:added`, `service:removed`, `services:changed`. Service buildings are rendered by simulation (visuals.js) |
 | `audio` | audio | `api: { unlock, setVolume, setMuted, toggle }`; events in: `audio:volume` (number or `{master, ambience, sfx, ui, muted}`), `audio:mute`, `audio:play(name)` (hover, click, toggle, select, place, road, zone, bulldoze, notify, error), `audio:sfx {kind,x,z}` (cannon, pipe, conch, thunder, bell, carpass); events out: `audio:ready`, `audio:state` |
-| `economy` | simulation | `money, population, households, jobs, workers, employed, unemployment, income, expenses, net` (all flows are **per game week**, `economy.period === 'week'`), `taxRate, happiness, demand{residential,commercial,industrial,office}, education, pollution, congestion, landValue, coverage{local service→0..1}, disorder, port{protectedGold,storage,exposed,theft,excise,duties}, budget, milestone, alerts[]`. `World` pre-seeds `minute/weekday/totalDays` and `employed/unemployment/net/period` so the HUD can bind before the simulation initialises. |
+| `economy` | simulation | `money, population, households, jobs, workers, employed, unemployment, income, expenses, net` (all flows are **per game week**, `economy.period === 'week'`), `taxRate, happiness, demand{residential,commercial,industrial,office}, education, pollution, congestion, landValue, coverage{local service→0..1}, disorder, amenity (what parks give the average resident, 0..1), parkUpkeep, port{protectedGold,storage,exposed,theft,excise,duties}, budget, milestone, alerts[]`. `World` pre-seeds `minute/weekday/totalDays` and `employed/unemployment/net/period` so the HUD can bind before the simulation initialises. |
 | `env` | environment | sun/sky/fog/weather/wind/nightFactor (also calls `engine.setSun/setHemisphere/setFog/setEnvironment/setExposure`) |
-| `tool` | ui / tools | `active` ('select','road','zone','bulldoze','service',…), `options` |
+| `tool` | ui / tools | `active` ('select','road','zone','service','park','decor','bulldoze',…), `options` |
 | `selection` | tools | selected entity `{ kind:'building'|'road'|'lot', id }` |
 
 ## 5. Public module APIs
@@ -86,6 +88,7 @@ snap(x, z, radius)                 // → { x, z, nodeId?, segmentId?, t? } for 
 nearest(x, z, maxDist)             // → { segment, t, point:{x,y,z}, tangent:{x,z}, distance } | null
 sampleEdge(segmentId, t, side /* -1 left | +1 right */) → { x, y, z, nx, nz }   // road edge (sidewalk outer edge), normal pointing away from road
 segmentsInRadius(x, z, r)          // → [segment]
+clearBeds(segIds?)                 // cut ground back out of the paving, after grading anything beside a street
 laneGraph()                        // → { lanes:[{ id, segmentId, dir:+1|-1, points:[{x,y,z}], speed, width }], connections:Map<laneId, laneId[]> } for traffic
 ```
 Segment record: `{ id, a:nodeId, b:nodeId, type, width, length, curve:THREE.Curve, points:[Vector3] (dense samples, y = terrain), lanes:[…] }`. Node: `{ id, x, y, z, segments:[id] }`.
@@ -94,26 +97,52 @@ Segment record: `{ id, a:nodeId, b:nodeId, type, width, length, curve:THREE.Curv
 ```js
 paint(cells /* [{cx,cz}] */, zoneType /* 'res-low'|'res-high'|'com-low'|'com-high'|'ind'|'office' | null (erase) */)
 paintRect(x0, z0, x1, z1, zoneType)
-lotsFor(zoneType?)                 // lots: { id, cells:[{cx,cz}], x, z (centre), w, d (metres), yaw, type, roadSegmentId, frontage:{x,z,nx,nz}, buildingId|null }
+lotsFor(zoneType?)                 // lots: { id, cells:[{cx,cz}], front:[…], back:[…], poly:[…], area, x, z, w, d, yaw, type, roadSegmentId, frontage:{x,z,nx,nz}, buildingId|null }
+plotAt(x, z, cols, depth)          // whole cells on the street front nearest a point, for public buildings → { x, z, w, d, yaw, front, back, poly, y, segmentId } | { reason }
 setOverlayVisible(bool)            // coloured zone tiles (tools turn this on while zoning)
 ```
-Zoning creates cells only within 4 cells (32 m) of a road, oriented to the road, and merges them into lots of 2×2 … 4×4 cells.
+Zoning creates cells only within 4 cells (32 m) of a road, oriented to the road, and merges them into lots of 2×2 … 4×4 cells. Cells are strung along strips that run on across joins between segments, so a bend or a street drawn in short pieces is one continuous front. `poly` is a lot's true outline (`front` along the kerb, `back` along the rear, matching point for point); `x, z, w, d, yaw` is the largest rectangle inside it, which is what a building may cover. Lots keep their id across a rebuild as long as their kerb posts stay put, and cells under a building win over new ones, so a new street only costs the houses it runs into.
 
 **buildings.api**
 ```js
 spawn(lot, { level, seed }) → building     // called by growth logic; demo uses it directly
 remove(id)
 fastForward(gameSeconds)                   // instantly grow according to demand (demo start)
-building = { id, lotId, type, level(1-5), x, y, z, yaw, w, d, height, floors, residents, jobs, state:'construction'|'built', progress }
+building = { id, lotId, prints:[{ x, z, w, d, yaw }] (each house and shed, for collisions), type, level(1-5), x, y, z, yaw, w, d, height, floors, residents, jobs, state:'construction'|'built', progress }
 ```
 
-**terrain.api** — `getHeight/getNormal/isWater/raycast` (on `world.terrain`), `api.flattenRect(x0,z0,x1,z1,y,falloff)`, `api.conformPath(points /*[{x,y,z}]*/, width, falloff=6)` (roads call this once per segment — heights interpolated along the polyline, vegetation cleared in the corridor), `api.conformDisc(x,z,r,y,falloff)` (junctions), `api.clearVegetationRect/Circle`, `api.biome(x,z)`. Terrain must also clear vegetation under `world.services.list` footprints (`services:changed`) and under lots with buildings.
+**terrain.api** — `getHeight/getNormal/isWater/raycast` (on `world.terrain`), `api.flattenRect(x0,z0,x1,z1,y,falloff)`, `api.conformPath(points /*[{x,y,z}]*/, width, falloff=6)` (roads call this once per segment — heights interpolated along the polyline, vegetation cleared in the corridor), `api.capPath(points,width)` (only cuts: clears a street's bed where a neighbour's grading rose through it), `api.conformDisc(x,z,r,y,falloff)` (junctions), `api.levelPlot(poly,y,falloff)` (a plot of any shape and angle; spares the street and clears its trees), `api.clearVegetationPolygon(poly)`, `api.clearVegetationRect/Circle`, `api.biome(x,z)`. Terrain must also clear vegetation under `world.services.list` footprints (`services:changed`) and under lots with buildings.
 **props.api** — `refresh()` re-scatters street furniture after roads change (props also listen to `roads:changed`).
 **traffic.api** — `setDensity(0..2)`, `spawnBurst(n)`.
 **simulation.api** — `setSpeed(0-3)`, `setTax(type, rate)`, `tick()`, `stats()`, `landValueAt(x, z)` → 0..1 (the city land-value formula with the police/health/education coverage and industry found at that point). The simulation also writes `building.landValue` (same scale) every game hour; growth and level-ups use it.
 **tools** — activate via `events.emit('tool:select', 'road', { type:'avenue' })`; tools set `world.tool`, draw ghost previews, call the APIs above and emit `tool:changed`, `entity:selected`.
 **ui** — renders HUD into `ctx.uiRoot` (its own CSS file), listens to `sim:tick`, `economy:changed`, `time:tick`, `tool:changed`, `entity:selected`, `notification`.
 
+
+## 5a. Land, plots and parks
+
+Everything that stands on the ground agrees on whose ground it is through `world.land`, a 1 m raster of the map.
+
+```js
+land.claim(id, { kind:'service'|'park'|'landmark', poly | cells, entity })   land.release(id)
+land.at(x, z) → claim | null       land.isRoad(x, z)     land.nearRoad(x, z, pad)
+land.survey(poly) → { road, water, outside, claims, lo, hi }                 land.onChange(fn)
+```
+
+Streets are read from the network and never claimed. Zoning drops cells on a claim; zoned lots are not claims, so they give way to a public building or a drawn park, but a park flows round a lot somebody has built on. Public buildings are refused on any claim, streets are refused through public buildings and landmarks, and a street through a park trims it or cuts it in two.
+
+Plane geometry goes through `src/shared/plots.js` (`fromLocal`, `rectPoly`, `inRect`, `holds`, `sharedArea`, `buildable`). `yaw` is always THREE's rotation about +Y, so a building's front points along `(sin yaw, cos yaw)`. The tools overlay draws in the XZ plane, where that rotation runs the other way: pass it `-yaw`.
+
+**parks.api** (`src/modules/parks`: `shape.js` finds the ground, `layout.js` lays it out, `model.js` holds the rules, `ground.js` draws paths and beds, `yards.js` dresses public buildings' plots)
+
+```js
+survey(shape, style) → { ok, reason, region, area, cost, joins }    // shape: { a, b } rectangle | { points, r } brush | { x, z } fill the block
+create(shape, style, { free, silent, name, seed }) → park | null    restyle(id, style?)   remove(id, { refund })   get(id)   at(x, z)
+canDecorate(type, x, z)   decorate(type, x, z, { yaw })   removeDecor(id, { refund })   thingAt(x, z)   clearItem(park, item)
+amenityAt(x, z) → 0..1    // adds up to 0.16 to land value and 0.07 to happiness
+```
+
+Styles, decorations and prices are in `src/shared/parkCatalog.js`. Layouts are seeded and pure, so a park always comes out the same. `node --test tools/placement.test.mjs` covers all of this without a browser.
 
 ## 5b. Start screen and world modes
 
@@ -144,7 +173,7 @@ for `game:start`; it must not assume a demo city exists.
 
 ## 6. Events
 
-`terrain:ready`, `roads:changed`, `zones:changed`, `building:added`, `building:removed`, `sim:tick` (once per game minute), `economy:changed`, `time:tick` (every frame with `{hour, day}`), `time:set`, `time:speed`, `weather:set`, `tool:select (tool, options)`, `tool:changed`, `entity:selected` — payload `{ kind:'building'|'road'|'lot'|'service', id, entity }` or `null` on deselect (tools MUST include `entity`), `infoview:changed { view:'traffic'|'landvalue'|'pollution'|'happiness'|'power'|'water'|'zoning'|null, buildings, terrain }` (emitted by ui; roads/buildings/terrain tint accordingly), `notification` `{ kind, title, text }`, `service:added`, `services:changed`, `audio:*` (see §4), `assets:progress`, `engine:resize`, `modules:ready`, `game:ready`.
+`terrain:ready`, `roads:changed`, `zones:changed`, `building:added`, `building:removed`, `sim:tick` (once per game minute), `economy:changed`, `time:tick` (every frame with `{hour, day}`), `time:set`, `time:speed`, `weather:set`, `tool:select (tool, options)`, `tool:changed`, `entity:selected` — payload `{ kind:'building'|'road'|'lot'|'service'|'park', id, entity }` or `null` on deselect (tools MUST include `entity`), `infoview:changed { view:'traffic'|'landvalue'|'pollution'|'happiness'|'power'|'water'|'zoning'|null, buildings, terrain }` (emitted by ui; roads/buildings/terrain tint accordingly), `notification` `{ kind, title, text }`, `service:added`, `services:changed`, `parks:changed`, `audio:*` (see §4), `assets:progress`, `engine:resize`, `modules:ready`, `game:ready`.
 `events.listenerCount(name)` tells you whether anyone handles an event. `events.mute(name|names)` drops an event until the returned fn is called — for scripted world-building only (the demo city fabricates nine weeks of history and must not emit nine weeks of `notification` toasts); never in steady state.
 
 ## 6b. Showcase (mandatory)
@@ -169,7 +198,7 @@ node tools/check.mjs --url 'http://127.0.0.1:5180/?demo=1&quality=low' --frames 
 For performance comparisons, use `measuredFps` and `p95FrameMs` from the check script. They measure elapsed time between game frames. The older `fpsEstimate` uses CPU time alone and can miss GPU stalls. Keep the camera, seed, viewport and hardware constant, and record `stats.size` for the internal render resolution. Low caps the 3D scene at 1280 × 720 pixels by area and Medium at 1920 × 1080. The interface uses the full viewport. Omit `--cpu 4` for normal speed. The flag slows the browser CPU during gameplay and leaves the GPU unchanged.
 
 Then **Read the PNG(s)** and inspect the `.log.json` (GPU string, errors, draw calls, fps). URL params: `?seed=…&time=…&cam=…&quality=…&weather=…&demo=0&focus=terrain,environment`. `--eval "__game.setTool('zone')"` runs JS before the shot; `--view '{"target":{"x":..,"z":..},"distance":..,"yaw":..,"pitch":..}'` sets a raw camera. `window.__game` exposes `world, scene, camera, setCamera, setTime, setWeather, setTool, stats(), sceneSummary(), presets`. A preset may carry `time` (`{ target, distance, yaw, pitch, time: 16.2 }`) and `setCamera` applies it; an explicit `--time` still wins. Demo/other code can add presets (`__game.presets.downtown = {...}`).
-The demo city (`src/demo/DemoCity.js`, `?demo=1`) places the eight port services through the same API used by the build menu. Its civic blocks serve the central district and smaller sites serve workshops and outlying settlements.
+The demo city (`src/demo/DemoCity.js`, `?demo=1`) places the eight port services through the same API used by the build menu. They take plots on the street and the houses fill the rest of the block. Its parks go through the parks API as well.
 
 The catalogue in `src/shared/portServices.js` supplies prices, footprints, capacities and units to the simulation and HUD. Seven services have local coverage. Water wells and granaries support settlement, churches reduce departures, and pubs earn excise. A pub's trade ranges from 40% to 100% according to well coverage at its site. Adding or removing a well refreshes the affected trade and pub coverage before the next hourly update. Watch patrols reduce disorder and theft. Customs coverage is weighted by commercial and industrial jobs. The guild trains apprentices over time and raises duties through the economy's skill variable (`education`).
 

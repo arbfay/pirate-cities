@@ -31,6 +31,12 @@ export function buildLandmarks(ctx, gfx, g) {
     if (keepOut) reserved.push({ u, v, r: keepOut });
   };
 
+  /** Enter the ground in the land register, so nobody builds a pub in the courtyard. */
+  const claim = (name, u, v, r) => {
+    const poly = Array.from({ length: 24 }, (_, k) => g.L(u + Math.cos((k / 24) * Math.PI * 2) * r, v + Math.sin((k / 24) * Math.PI * 2) * r));
+    world.land.claim('landmark-' + name, { kind: 'landmark', poly, entity: { id: name, name: name[0].toUpperCase() + name.slice(1) } });
+  };
+
   const kit = (u, v, y, turn = 0) => { const p = g.L(u, v); return new Kit(gfx, b, p.x, y, p.z, yaw + turn); };
 
   // ---------------------------------------------------------------- blocks held back from zoning
@@ -43,6 +49,7 @@ export function buildLandmarks(ctx, gfx, g) {
     const y = pad(u, v, 34);
     BUILD[kind](kit(u, v, y));
     place(kind, u, v, y);
+    claim(kind, u, v, 33);
   }
 
   // ---------------------------------------------------------------- outlying pieces, wherever the land allows
@@ -55,6 +62,7 @@ export function buildLandmarks(ctx, gfx, g) {
     const y = pad(spot.u, spot.v, padR);
     build(kit(spot.u, spot.v, y));
     place(name, spot.u, spot.v, y, keepOut);
+    claim(name, spot.u, spot.v, padR * 0.9);
   }
 
   b.emit(gfx, { cast: true, receive: true, tag: 'landmark' });

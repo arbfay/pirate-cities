@@ -13,6 +13,8 @@
  *
  * `world.props.api.place(kind, items)` pins set dressing that other modules own (landmarks, the
  * waterfront). It stays put when `refresh()` re-scatters after the network changes.
+ * `placeSet(owner, items)` / `removeSet(owner)` do the same for things that come and go: parks, yards
+ * and the player's own decorations.
  */
 import { PropAssets } from './PropAssets.js';
 import { PropRenderer } from './PropRenderer.js';
@@ -63,6 +65,13 @@ export async function init(ctx) {
       }
       schedule(0.2);
     },
+    /**
+     * Everything one owner has standing about (a park, a public building's yard, the player's own
+     * decorations). Replaces what that owner had before, straight away and without scattering the town
+     * again. Items are { kind, x, z, yaw, s? }; lanterns and torches bring their own light.
+     */
+    placeSet: (id, items) => { scatter.placeSet(id, items); renderer.fit(); },
+    removeSet: (id) => { if (scatter.removeSet(id)) renderer.fit(); },
     /** Debug: every placement of one kind (used by the showcase to aim the cameras). */
     itemsOf: (kindId) => {
       const k = assets.kinds.get(kindId);
