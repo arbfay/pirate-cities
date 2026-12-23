@@ -18,6 +18,7 @@ export const MODULES = [
   { name: 'zoning', order: 40, load: () => import('./zoning/index.js') },
   { name: 'buildings', order: 50, load: () => import('./buildings/index.js') },
   { name: 'props', order: 60, load: () => import('./props/index.js') },
+  { name: 'parks', order: 65, load: () => import('./parks/index.js') },
   { name: 'traffic', order: 70, load: () => import('./traffic/index.js') },
   { name: 'effects', order: 80, load: () => import('./effects/index.js') },
   { name: 'simulation', order: 90, load: () => import('./simulation/index.js') },

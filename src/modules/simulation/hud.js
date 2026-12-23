@@ -157,7 +157,8 @@ export function createSimHud(ctx, api, opts = {}) {
       row('Industrial tax', 'ƒ' + fmt(tx.industrial || 0)) + row('Office tax', 'ƒ' + fmt(tx.office || 0)) +
       row('Excise & duties', 'ƒ' + fmt((b || e.port).excise + (b || e.port).duties)) +
       row('Theft', '−ƒ' + fmt((b || e.port).theft)) +
-      row('Services', '−ƒ' + fmt(b ? b.services : upkeep)) + row('Roads & admin', '−ƒ' + fmt(b ? b.roads + b.admin : exp - upkeep - e.port.theft)) +
+      row('Services', '−ƒ' + fmt(b ? b.services : upkeep)) + row('Parks', '−ƒ' + fmt(b ? b.parks : e.parkUpkeep || 0)) +
+      row('Roads & admin', '−ƒ' + fmt(b ? b.roads + b.admin : exp - upkeep - (e.parkUpkeep || 0) - e.port.theft)) +
       row('Net', (inc - exp >= 0 ? '+' : '−') + 'ƒ' + fmt(Math.abs(inc - exp)), 'tot ' + (inc - exp >= 0 ? 'pos' : 'neg'));
   };
   render();

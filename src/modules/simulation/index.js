@@ -131,6 +131,7 @@ export async function init(c) {
   });
   // keep the projected income/expenses fresh when the road network changes
   events.on('roads:changed', () => economy.recomputeRates());
+  events.on('parks:changed', () => economy.recomputeRates());
   services.api.onChange(() => economy.recomputeRates());
 
   if (config.get('services_visuals', '1') !== '0') {

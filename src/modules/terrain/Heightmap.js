@@ -13,6 +13,7 @@
  */
 import { SimplexNoise } from '../../shared/noise.js';
 import { clamp, smoothstep, lerp } from '../../shared/math.js';
+import { inPoly, edgeDistance, polyBounds } from '../../shared/plots.js';
 
 export const WATER_LEVEL = 0;
 
@@ -418,6 +419,29 @@ export class Heightmap {
         if (data[k] > this.maxH) this.maxH = data[k];
         if (data[k] < this.minH) this.minH = data[k];
       }
+    }
+    this.version++;
+    return { i0, i1, j0, j1 };
+  }
+
+  /**
+   * Level a polygon of any shape to height y, blending out over `falloff` metres. `spare(x, z)` keeps a
+   * sample as it is: a plot must never lift or undercut the street it fronts.
+   */
+  levelPolygon(poly, y, falloff = 4, spare = null) {
+    const { N, spacing, half, data } = this;
+    const b = polyBounds(poly, falloff);
+    const i0 = clamp(Math.floor((b.x0 + half) / spacing), 0, N - 1), i1 = clamp(Math.ceil((b.x1 + half) / spacing), 0, N - 1);
+    const j0 = clamp(Math.floor((b.z0 + half) / spacing), 0, N - 1), j1 = clamp(Math.ceil((b.z1 + half) / spacing), 0, N - 1);
+    if (i1 < i0 || j1 < j0) return null;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = -half + i * spacing, z = -half + j * spacing;
+      const w = inPoly(poly, x, z) ? 1 : 1 - smoothstep(0, falloff, edgeDistance(poly, x, z));
+      if (w <= 0 || (spare && spare(x, z))) continue;
+      const k = j * N + i;
+      data[k] = lerp(data[k], y, w);
+      if (data[k] > this.maxH) this.maxH = data[k];
+      if (data[k] < this.minH) this.minH = data[k];
     }
     this.version++;
     return { i0, i1, j0, j1 };

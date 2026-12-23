@@ -9,7 +9,7 @@ import { LOCAL_IDS, SERVICE_TYPES } from '../../shared/portServices.js';
  * shared gradients live in one hidden <defs> block that `ensureThumbDefs(root)` injects once.
  */
 const W = 88, H = 50, HZ = 23; // horizon
-const wrap = (inner, cls = '') => `<svg viewBox="0 0 ${W} ${H}" class="fc-thumb-svg ${cls}" aria-hidden="true">${inner}</svg>`;
+const wrap = (inner, cls = '') => `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" class="fc-thumb-svg ${cls}" aria-hidden="true">${inner}</svg>`;
 
 // ---------- colour helpers ----------
 const hex = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
@@ -146,6 +146,35 @@ export const THUMBS = {
   'view:happiness': () => mapBase() + blocks([['#8fd95a', 0.85], ['#2ea86f', 0.85], ['#ffc247', 0.85], ['#8fd95a', 0.85], ['#2ea86f', 0.85], ['#8fd95a', 0.85], ['#ff5252', 0.85], ['#ffc247', 0.85], ['#8fd95a', 0.85], ['#2ea86f', 0.85], ['#8fd95a', 0.85], ['#2ea86f', 0.85]]) + mapRoads('#0f1620') + face(14, 12, '#2ea86f', 1) + face(64, 30, '#ff5252', -1) + face(44, 42, '#ffc247', 0),
   'view:zoning': () => mapBase('#26313d') + blocks([['#8fd95a', 1], ['#8fd95a', 1], ['#62c6ff', 1], ['#2b6fdc', 1], ['#2ea86f', 1], ['#8fd95a', 1], ['#62c6ff', 1], ['#b57cf0', 1], ['#f1b634', 1], ['#f1b634', 1], ['#2ea86f', 1], ['#b57cf0', 1]], true) + mapRoads('#3a4653'),
 };
+
+// ---------- parks and the things that stand in them ----------
+const bench = (x, y, k = 1) => line(`M${x} ${y}h${11 * k}`, '#8a6a45', 2 * k) + line(`M${x + 1.6 * k} ${y}v${3.4 * k}M${x + 9.4 * k} ${y}v${3.4 * k}`, '#5a4029', 1.2 * k);
+const booth = (x, y, k, c) => rect(x, y - 9 * k, 0.9 * k, 9 * k, '#5a4029') + rect(x + 13 * k, y - 9 * k, 0.9 * k, 9 * k, '#5a4029') + rect(x + 0.6 * k, y - 4.4 * k, 12.6 * k, 2.4 * k, '#7b5936') + circle(x + 4 * k, y - 5 * k, 1.1 * k, '#d8752f') + circle(x + 7 * k, y - 5 * k, 1.1 * k, '#a8bf3f') + circle(x + 10 * k, y - 5 * k, 1.1 * k, '#c23c2c') + path(`M${x - 1.4 * k} ${y - 8 * k}l${2 * k} ${-3.6 * k}h${12.8 * k}l${1.8 * k} ${3.6 * k}z`, c);
+const crown = (x, y, r, c) => circle(x - r * 0.6, y, r * 0.8, dk(c, 0.18)) + circle(x + r * 0.6, y + 0.4, r * 0.8, dk(c, 0.1)) + circle(x, y - r * 0.45, r, c) + circle(x - r * 0.3, y - r * 0.7, r * 0.42, lt(c, 0.22), 0.7);
+const bigGun = (x, y, k = 1) => shadow(x + 9 * k, y, 11 * k, 2 * k) + path(`M${x} ${y - 10 * k}l${20 * k} ${-4 * k}l${1.2 * k} ${4.4 * k}l${-20 * k} ${5 * k}q${-3 * k} ${-1.6 * k} ${-1.2 * k} ${-5.4 * k}z`, '#2b2d30') + line(`M${x + 1} ${y - 9.4 * k}l${18.6 * k} ${-3.8 * k}`, '#7f868e', 0.8 * k, 0.8) + path(`M${x - 2 * k} ${y - 3 * k}h${14 * k}l${-2 * k} ${-4 * k}h${-10 * k}z`, '#6b4a2e') + circle(x + 1 * k, y - 2 * k, 2.2 * k, '#4a3321') + circle(x + 9 * k, y - 2 * k, 2.2 * k, '#4a3321');
+const on = (inner, ground = GROUND) => SKY + ground + inner;
+const SAND = rect(0, HZ, W, H - HZ, '#c8ae7c') + rect(0, HZ, W, 2, '#fff', 0.15), STONES = rect(0, HZ, W, H - HZ, '#a79a82') + Array.from({ length: 26 }, (_, i) => line(`M${(i * 17) % 88} ${26 + (i * 7) % 23}h3.4`, '#7a6e59', 0.7, 0.6)).join('');
+Object.assign(THUMBS, {
+  'park:grove': () => backdrop() + cloud(70, 9, 0.8) + line('M30 50Q38 40 48 37T64 25', '#c4a672', 5) + palm(14, 38, 1.9) + palm(27, 32, 1.2) + palm(72, 41, 2.1) + palm(60, 31, 1.1) + crown(43, 28, 3.6, '#4f8a3c') + bench(40, 44, 0.9) + circle(20, 46, 0.8, '#fff') + circle(24, 45, 0.8, '#ffd66b') + circle(80, 47, 0.8, '#fff'),
+  'park:market': () => on(cloud(18, 8, 0.8) + booth(6, 38, 1.25, '#b3402e') + booth(33, 34, 1.05, '#d9c79b') + booth(58, 39, 1.3, '#3f7f9c') + barrel(29, 43, 1.1) + barrel(33, 44, 1.1) + palm(52, 33, 1.3), STONES),
+  'park:garden': () => backdrop() + cloud(66, 9, 0.8) + [[8, 30, 20, 5], [36, 30, 18, 5], [62, 30, 20, 5], [2, 40, 24, 7], [33, 40, 22, 7], [62, 40, 24, 7]].map(([x, y, w, h], i) => rect(x, y, w, h, '#5e4029', 1, 1) + Array.from({ length: 6 }, (_, j) => circle(x + 2.4 + j * (w - 4) / 5, y + 0.6, 1.5, ['#e58fb0', '#7cc05a', '#ffd66b'][i % 3]) + circle(x + 2.4 + j * (w - 4) / 5, y + h - 1.6, 1.4, '#5aa045')).join('')).join('') + palm(30, 30, 1.2),
+  'park:battery': () => on(rect(0, HZ, W, 8, '#2f8ea6') + rect(0, HZ + 8, W, H - HZ - 8, '#a98a60') + bigGun(6, 46, 1.05) + bigGun(38, 44, 1.05) + roger(76, 46, 26, 1.5) + barrel(68, 47, 1.1)),
+  'decor:palm': () => on(palm(42, 44, 3.3)),
+  'decor:tree': () => on(shadow(44, 45, 13, 2.6) + line('M44 45V28', '#6b4a2e', 3) + crown(44, 21, 9.5, '#4f8a3c')),
+  'decor:shrub': () => on([28, 44, 60].map((x, i) => shadow(x, 42, 8, 1.8) + crown(x, 37, 5.4, i % 2 ? '#5d9a45' : '#477d36')).join('')),
+  'decor:flowers': () => on([[26, 38], [36, 43], [45, 36], [54, 43], [63, 38], [40, 32], [58, 31]].map(([x, y], i) => line(`M${x} ${y + 5}v-5`, '#3f7a30', 1) + circle(x, y, 2.6, ['#fff3f6', '#e58fb0', '#ffd66b'][i % 3]) + circle(x, y, 0.9, '#d79a2b')).join('')),
+  'decor:bench': () => on(shadow(44, 45, 19, 2.6) + bench(27, 37, 3.1)),
+  'decor:lantern': () => on(shadow(42, 46, 6, 1.4) + rect(40.6, 12, 2.8, 34, '#5a4029') + line('M42 14h11', '#5a4029', 2) + circle(53, 21, 9, '#ffc25a', 0.3) + rect(49.800, 16, 6.400, 8.600, '#ffd27a', 1, 1) + line('M49.800 16h6.400M49.800 24.600h6.400', '#2b211a', 1.200)),
+  'decor:torch': () => on(shadow(44, 46, 6, 1.4) + line('M44 46V22', '#5a4029', 3) + circle(44, 16, 10, '#ff8a2a', 0.25) + path('M38.500 21q-2 -8 5.500 -15q1 5 4 7q3 4 1.500 8z', '#ff8a2a') + path('M41.500 21q-.500 -5 2.800 -8q2.800 4 2.600 8z', '#ffd66b')),
+  'decor:stall': () => on(shadow(44, 46, 20, 2.6) + booth(24, 46, 2.7, '#b3402e')),
+  'decor:casks': () => on(shadow(44, 45, 20, 3) + barrel(33, 45, 3.2) + rect(43, 34, 12, 11, '#9a7146') + line('M43 34l12 11M43 45l12 -11', '#6b4a2e', 1) + barrel(61, 45, 2.7) + rect(37, 24, 10, 8, '#a87d4f')),
+  'decor:fence': () => on(line('M16 34L72 32M16 40L72 39', '#7b5936', 2) + Array.from({ length: 10 }, (_, i) => rect(17 + i * 5.700, 26 + ((i * 7) % 4), 3.600, 19 - ((i * 7) % 4), i % 2 ? '#a58c6a' : '#8f7552', 1, 0.8)).join('')),
+  'decor:cannon': () => on(bigGun(28, 45, 1.7)),
+  'decor:anchor': () => on(shadow(44, 46, 13, 2.2) + circle(44, 14, 3, '#4a4f55') + circle(44, 14, 1.4, '#8ec6ee') + line('M44 17V43M37 21h14M31 33q1 10 13 11q12 -1 13 -11', '#3a3f45', 3)),
+  'decor:boat': () => on(shadow(44, 45, 25, 3) + path('M18 32q26 7 52 0q-6 13 -26 13t-26 -13z', '#7f5a3a') + path('M18 32q26 7 52 0q-26 4 -52 0z', '#3a281b') + line('M30 30L62 40M58 29L28 41', '#c9a877', 1.6), SAND),
+  'decor:flag': () => on(shadow(34, 46, 6, 1.4) + roger(34, 46, 38, 3.2)),
+  'decor:fire': () => on(shadow(44, 45, 13, 2.4) + line('M32 45L44 16L56 45', '#5a4029', 2) + circle(44, 31, 5.6, '#2b2d30') + rect(38.400, 26.500, 11.200, 2, '#44484d') + path('M37 45q0 -8 7 -10q7 3 7 10z', '#ff8a2a') + path('M41 45q0 -5 3 -6q3.500 2 3 6z', '#ffd66b')),
+});
 
 // ---------- info-view map helpers ----------
 function mapBase(c = '#17212d') { return rect(0, 0, W, H, c) + rect(0, 0, W, H, 'url(#fct-vignette)'); }

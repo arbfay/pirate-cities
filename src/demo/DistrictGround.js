@@ -47,10 +47,11 @@ export function buildDistrictGround(ctx, gfx, g) {
   };
 
   /** …and of every plot with a building on it, for things that stand on the ground. */
-  const plots = (world.buildings.list || []).map((b) => ({ x: b.x, z: b.z, r: Math.hypot(b.w, b.d) * 0.5, w: b.w * 0.5, d: b.d * 0.5, c: Math.cos(b.yaw || 0), s: Math.sin(b.yaw || 0) }));
+  const plots = (world.buildings.list || []).flatMap((b) => (b.prints && b.prints.length ? b.prints : [b])).map((b) => ({ x: b.x, z: b.z, r: Math.hypot(b.w, b.d) * 0.5, w: b.w * 0.5, d: b.d * 0.5, c: Math.cos(b.yaw || 0), s: Math.sin(b.yaw || 0) }));
   const open = (u, v, r) => {
     if (!clear(u, v, r)) return false;
     const p = g.L(u, v);
+    if (world.land.at(p.x, p.z)) return false;               // yards and parks are furnished by their owners
     return !plots.some((b) => {
       const dx = p.x - b.x, dz = p.z - b.z;
       if (dx * dx + dz * dz > (b.r + r) ** 2) return false;
@@ -59,6 +60,8 @@ export function buildDistrictGround(ctx, gfx, g) {
   };
 
   const kitAt = (u, v) => { const p = g.L(u, v); return new Kit(gfx, props, p.x, ground(p.x, p.z) + KERB, p.z, g.yaw); };
+  /** A kit that leaves out whatever would land on a house, a shed or somebody else's ground. */
+  const sparing = (k, u0, v0) => ({ put(kind, u, v, ...rest) { if (open(u0 + u, v0 + v, 0.7)) k.put(kind, u, v, ...rest); return this; } });
   const buckets = new Map();
   const props = new Bucket();
   let cells = 0, lots = 0;
@@ -67,12 +70,8 @@ export function buildDistrictGround(ctx, gfx, g) {
   for (let i = 0; i < g.COLS.length - 1; i++) {
     for (let j = 0; j < g.ROWS.length - 1; j++) {
       const key = `${i},${j}`;
-      if (g.PARKS.has(key)) {
-        common(kitAt, rng, (g.COLS[i] + g.COLS[i + 1]) / 2, g.COAST_V + (g.ROWS[j] + g.ROWS[j + 1]) / 2, open);
-        continue;
-      }
-      const civic = g.CIVIC.has(key), taken = civic || g.LANDMARK.has(key);
-      const type = civic ? 'civic' : g.blockType(i, j);
+      if (g.PARKS.has(key)) continue;                         // laid out by the parks module
+      const taken = g.LANDMARK.has(key), type = taken ? 'civic' : g.blockType(i, j);
       if (type === 'res-low') continue;
       const u0 = g.COLS[i], u1 = g.COLS[i + 1];
       const v1 = g.COAST_V + g.ROWS[j], v0 = g.COAST_V + g.ROWS[j + 1];
@@ -90,6 +89,8 @@ export function buildDistrictGround(ctx, gfx, g) {
         toWorld: g.L, heightAt: ground,
         cell: (u, v) => {
           if (!clear(u, v)) return null;
+          const own = world.land.at(g.L(u, v).x, g.L(u, v).z);
+          if (own && own.kind !== 'landmark') return null;
           const du = Math.abs(u - uc), dv = Math.abs(v - vc);
           const w = g.L(u, v);
           const n = wear(w.x, w.z) * 0.86 + h01(Math.round(u * 4), Math.round(v * 4)) * 0.14;
@@ -107,7 +108,7 @@ export function buildDistrictGround(ctx, gfx, g) {
       if (hasPark) {
         lots++;
         // civic and landmark blocks already have a building in the middle; the market sets up in the corners instead
-        if (!taken) square(kitAt(uc, vc), rng, parkHalfU, parkHalfV, (i * 5 + j * 3) % 4);
+        if (!taken) square(sparing(kitAt(uc, vc), uc, vc), rng, parkHalfU, parkHalfV, (i * 5 + j * 3) % 4);
         else for (const [su, sv] of [[-1, 1], [1, 1]]) square(kitAt(uc + su * 28, vc + sv * 30), rng, 10, 8, 9);
       }
       if (!taken) courtyard(kitAt, rng, uc, vc, halfU, halfV, open);
@@ -175,22 +176,6 @@ function square(k, rng, halfU, halfW, theme) {
   else if (theme === 2) { k.put('cookfire', 0, 0); for (const a of [0.4, 2.2, 4.1]) k.put('plank_bench', Math.sin(a) * 2.6, Math.cos(a) * 2.6, a + Math.PI); }
   else if (theme === 3) { k.put('palm_b', 0.4, 0); k.put('plank_bench', 0, 1.6, 0); k.put('anchor', -2.4, -0.6, 0.8); }
   for (const s of [-1, 1]) if (theme < 9) k.put('torch', s * U * 0.5, s * 2.4);
-}
-
-/** Common ground: palms, scrub, and the sails of whoever could not pay for a room. */
-function common(kitAt, rng, uc, vc, open) {
-  const spot = (r) => { const u = uc + (rng() - 0.5) * 66, v = vc + (rng() - 0.5) * 66; return open(u, v, r) ? kitAt(u, v) : null; };
-  for (let n = 0; n < 16; n++) { const k = spot(2), r = rng(); if (k) k.put(r < 0.35 ? 'palm_a' : r < 0.62 ? 'palm_b' : r < 0.74 ? 'palm_c' : r < 0.88 ? 'tree_broad' : 'tree_small', 0, 0, rng() * 6.28, { v: -0.1, s: 0.9 + rng() * 0.3 }); }
-  for (let n = 0; n < 16; n++) { const k = spot(1); if (k) k.put(rng() < 0.5 ? 'bush_a' : 'bush_b', 0, 0, rng() * 6.28, { v: -0.1, s: 0.8 + rng() * 0.5 }); }
-  for (let n = 0; n < 4; n++) {
-    const k = spot(5), yaw = rng() * 6.28, L = 4 + rng() * 1.6;
-    if (!k) continue;
-    k.gable('cloth', 0, 0.1, 0, L, 2.2, 3.4, { ry: yaw, rgb: rng.pick([[0.34, 0.28, 0.19], [0.27, 0.23, 0.17], [0.24, 0.07, 0.045]]) });
-    for (const s of [-1, 1]) k.beam([Math.cos(yaw) * s * L / 2, 0, -Math.sin(yaw) * s * L / 2], [Math.cos(yaw) * s * L / 2, 2.6, -Math.sin(yaw) * s * L / 2], 0.12, { round: true });
-    k.put('barrel', Math.sin(yaw) * 2.6, Math.cos(yaw) * 2.6).put('cookfire', Math.sin(yaw) * 4.4 + 1, Math.cos(yaw) * 4.4);
-  }
-  const k = spot(4);
-  if (k) k.put('plank_bench', 0, 0, rng() * 6.28).put('rowboat', 4, 1, rng() * 6.28);
 }
 
 /** Behind the houses: whatever was too heavy or too stolen to leave out front. */

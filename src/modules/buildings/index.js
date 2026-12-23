@@ -27,6 +27,7 @@ import { portArchitecture } from './port.js';
 import { recipeFor, levelUpRecipe } from './levelRecipe.js';
 import { generateLots, defaultTypeFor } from './lots.js';
 import { FACADE_UNIFORMS } from './facadeShader.js';
+import { fromLocal, holds, inRect, rectPoly } from '../../shared/plots.js';
 
 export const name = 'buildings';
 
@@ -121,16 +122,6 @@ function terrainHeight(x, z) {
   return t && typeof t.getHeight === 'function' ? t.getHeight(x, z) : 0;
 }
 
-function lotCorners(lot) {
-  const c = Math.cos(lot.yaw), s = Math.sin(lot.yaw);
-  const hw = lot.w / 2, hd = lot.d / 2;
-  const out = [];
-  for (const [lx, lz] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) {
-    out.push({ x: lot.x + lx * c + lz * s, z: lot.z - lx * s + lz * c });
-  }
-  return out;
-}
-
 /** Deterministic per-building noise in [0,1). */
 function jitter(b, salt) { return makeRng(hash2(b.seed | 0, salt))(); }
 
@@ -160,8 +151,8 @@ function currentLots() {
 // mounting (static tier) + record bookkeeping
 
 function toWorld(b, p) {
-  const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
-  return { x: b.x + p.x * c + p.z * s, y: b.y + p.y, z: b.z - p.x * s + p.z * c, r: p.r };
+  const q = fromLocal(b.x, b.z, b.yaw, p.x, p.z);
+  return { x: q.x, y: b.y + p.y, z: q.z, r: p.r };
 }
 
 function staticParts(e) {
@@ -185,21 +176,30 @@ function remount(e) { unmount(e); mount(e); e.detail = null; detailDirty = true;
 /**
  * (Re)build a building's recipe. `e.variant` picks which roll of the current level it uses (chosen at
  * level-up, see levelRecipe.js) and `e.minCap` is the capacity it has already reached, so a building
- * never reports fewer homes or jobs than before it levelled up.
+ * never reports fewer homes or jobs than before it levelled up. It is always sized by the ground it was
+ * first built on (`e.site`): the plot round it may gain or lose a side yard later.
  */
 function applyRecipe(e, recipe = null) {
   const b = e.b;
-  const roll = recipe || recipeFor(b, e.lot, e.variant || 0, { capacityOnly: true });
-  const r = portArchitecture(b, e.lot, roll, makeRng(hash2(b.seed, b.level)));
+  const roll = recipe || recipeFor(b, e.site, e.variant || 0, { capacityOnly: true });
+  const r = portArchitecture(b, e.site, roll, makeRng(hash2(b.seed, b.level)));
   e.capacityFloors = roll.floors;
   e.recipe = r;
   b.height = Math.round(r.height * 100) / 100;
   b.floors = r.floors;
   b.residents = Math.max(r.residents, e.minCap ? e.minCap.residents : 0);
   b.jobs = Math.max(r.jobs, e.minCap ? e.minCap.jobs : 0);
+  standOn(e);
+}
+
+/** Everything the building reports in world coordinates, once its ground level is known. */
+function standOn(e) {
+  const b = e.b, r = e.recipe;
   b.stacks = r.stacks.map((s) => toWorld(b, s));
   b.vents = r.vents.map((v) => toWorld(b, v));
   b.chimneys = b.stacks; // alias consumed by effects
+  // the walls themselves, as opposed to the plot: what props and people have to walk round
+  b.prints = r.prints.map((p) => ({ ...fromLocal(b.x, b.z, b.yaw, p.x, p.z), w: p.w, d: p.d, yaw: b.yaw }));
 }
 
 function detailParts(e) {
@@ -213,48 +213,38 @@ function detailParts(e) {
   return e.detail;
 }
 
-function flattenLot(lot, y) {
-  const t = ctxRef.world.terrain;
-  if (!t || !t.api || typeof t.api.flattenRect !== 'function') return false;
-  // only near-axis lots: the flatten rect is axis aligned and must not reach into the road bed
-  const s2 = Math.abs(Math.sin(2 * lot.yaw));
-  if (s2 > 0.25) return false;
-  const c = lotCorners(lot);
-  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-  for (const p of c) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
-  // pull the frontage edge back so the blend stays on the lot
-  const fx = Math.sin(lot.yaw), fz = Math.cos(lot.yaw); // local +z (towards the road) in world
-  const inset = 3.2;
-  if (Math.abs(fx) > Math.abs(fz)) { if (fx > 0) x1 -= inset; else x0 += inset; } else { if (fz > 0) z1 -= inset; else z0 += inset; }
-  x0 += 0.6; x1 -= 0.6; z0 += 0.6; z1 -= 0.6;
-  if (x1 - x0 < 4 || z1 - z0 < 4) return false;
-  try { t.api.flattenRect(x0, z0, x1, z1, y, 3); return true; } catch (err) { return false; }
-}
-
-/** Ground level for a lot: road-edge height, footprint spread and (if needed) a rubble terrace part. */
-function siteLevel(lot) {
-  const corners = lotCorners(lot);
-  let minY = Infinity, maxY = -Infinity;
-  for (const p of corners) { const h = terrainHeight(p.x, p.z); minY = Math.min(minY, h); maxY = Math.max(maxY, h); }
-  const hc = terrainHeight(lot.x, lot.z);
-  minY = Math.min(minY, hc); maxY = Math.max(maxY, hc);
-  let fy = lot.frontage && lot.frontage.y != null ? lot.frontage.y : lot.frontage ? terrainHeight(lot.frontage.x, lot.frontage.z) : hc;
-  const roads = ctxRef.world.roads && ctxRef.world.roads.api;
-  if (roads && lot.frontage && typeof roads.surfaceHeight === 'function') {
-    // sidewalk level right in front of the lot
-    const sx = lot.frontage.x - lot.frontage.nx * 1.0, sz = lot.frontage.z - lot.frontage.nz * 1.0;
-    const sh = roads.surfaceHeight(sx, sz);
-    if (sh != null && Number.isFinite(sh)) fy = sh;
+/**
+ * Ground level for a building: the walk in front of its door, or higher if the plot is. The plot is
+ * levelled to it at whatever angle it stands (the street keeps its own height); on a hillside only the
+ * ground under the front houses is, and the garden runs on up or down the slope. A rubble footing shows
+ * where the ground still falls away underneath.
+ */
+function siteLevel(lot, main) {
+  const { terrain, roads } = ctxRef.world;
+  const plot = rectPoly(lot.x, lot.z, lot.w, lot.d, lot.yaw);
+  const heights = (poly) => {
+    const c = poly.reduce((o, p) => ({ x: o.x + p.x / poly.length, z: o.z + p.z / poly.length }), { x: 0, z: 0 });
+    const h = [...poly, c].map((p) => terrainHeight(p.x, p.z));
+    return { lo: Math.min(...h), hi: Math.max(...h) };
+  };
+  const at = fromLocal(lot.x, lot.z, lot.yaw, main.x, main.z);
+  const under = rectPoly(at.x, at.z, main.w + 1.6, main.d + 1.6, lot.yaw);
+  const whole = heights(plot), foot = heights(under);
+  const f = lot.frontage;
+  let fy = f ? (f.y != null ? f.y : terrainHeight(f.x, f.z)) : terrainHeight(lot.x, lot.z);
+  if (f && roads && roads.api && typeof roads.api.surfaceHeight === 'function') {
+    const sh = roads.api.surfaceHeight(f.x - f.nx, f.z - f.nz);         // walk level right in front of the lot
+    if (Number.isFinite(sh)) fy = sh;
   }
-  const wl = ctxRef.world.terrain && ctxRef.world.terrain.waterLevel != null ? ctxRef.world.terrain.waterLevel : -Infinity;
-  let y = Math.max(fy, (minY + maxY) * 0.5 - 0.2, wl + 0.7);
-  y = Math.round(y * 100) / 100;
+  const water = terrain && terrain.waterLevel != null ? terrain.waterLevel : -Infinity;
+  const y = Math.round(Math.max(fy, (foot.lo + foot.hi) * 0.5 - 0.2, water + 0.7) * 100) / 100;
   let plinth = null;
-  if (maxY - minY > 0.14 || y - minY > 0.14) {
-    const flattened = flattenLot(lot, y);
-    const depth = Math.max(0.5, y - minY + 0.6);
-    if (!flattened || y - minY > 0.9) {
-      plinth = { geo: 'box', mat: 'stone', x: 0, y: -depth, z: 0, w: lot.w - 0.5, h: depth + 0.02, d: lot.d - 0.5, p1: [3, 0, 0, 3], p2: [3, 0, 0, 2.6], color: [1.05, 1.0, 0.92] };
+  if (whole.hi - whole.lo > 0.14 || y - whole.lo > 0.14) {
+    const gentle = whole.hi - whole.lo < 2.2 && y - whole.lo < 1.6, level = terrain && terrain.api && terrain.api.levelPlot;
+    if (level) level(gentle ? plot : under, y - 0.04, gentle ? 3 : 5);
+    if (!level || y - foot.lo > 0.9) {
+      const depth = Math.max(0.5, y - foot.lo + 0.6);
+      plinth = { geo: 'box', mat: 'stone', x: main.x, y: -depth, z: main.z, w: main.w + 0.5, h: depth + 0.02, d: main.d + 0.5, p1: [3, 0, 0, 3], p2: [3, 0, 0, 2.6], color: [1.05, 1.0, 0.92] };
     }
   }
   return { y, plinth };
@@ -275,16 +265,19 @@ function spawn(lot, opts = {}) {
   const id = nextId++;
   const seed = Number.isFinite(opts.seed) ? opts.seed | 0 : hash2(baseSeed, id);
   const level = Math.max(1, Math.min(5, Math.round(opts.level || 1)));
-  const site = siteLevel(lot);
   const state = opts.state === 'construction' || (opts.state == null && opts.built !== true) ? 'construction' : 'built';
   const progress = state === 'built' ? 1 : Math.max(0, Math.min(0.999, opts.progress || 0));
   const b = {
-    id, lotId: lot.id, type, level, x: lot.x, y: site.y, z: lot.z, yaw: lot.yaw || 0, w: lot.w, d: lot.d,
+    id, lotId: lot.id, type, level, x: lot.x, y: 0, z: lot.z, yaw: lot.yaw || 0, w: lot.w, d: lot.d,
     height: 0, floors: 0, residents: 0, jobs: 0, state, progress, seed, age: 0, builtAt: null,
     roadSegmentId: lot.roadSegmentId != null ? lot.roadSegmentId : null, stacks: [], vents: [],
   };
-  const e = { b, lot, recipe: null, refs: [], detail: null, detailStep: -1, plinth: site.plinth, duration: buildSeconds(type, level) };
+  const e = { b, lot, site: { ...lot }, recipe: null, refs: [], detail: null, detailStep: -1, plinth: null, duration: buildSeconds(type, level) };
   applyRecipe(e);
+  const ground = siteLevel(lot, e.recipe.main);
+  b.y = ground.y;
+  e.plinth = ground.plinth;
+  standOn(e);
   entries.set(id, e);
   byLot.set(lot.id, e);
   lot.buildingId = id;
@@ -329,7 +322,7 @@ function setLevel(id, level) {
     // never shrink on a level-up: pick a roll of the new level that keeps every home and job
     const prev = { residents: b.residents || 0, jobs: b.jobs || 0, floors: e.capacityFloors || 0 };
     b.level = level;
-    const pick = levelUpRecipe(b, e.lot, prev, { capacityOnly: true });
+    const pick = levelUpRecipe(b, e.site, prev, { capacityOnly: true });
     e.variant = pick.variant;
     e.minCap = { residents: prev.residents, jobs: prev.jobs };
     applyRecipe(e, pick.recipe);
@@ -358,7 +351,20 @@ function complete(e) {
   emit('building:completed', b);
 }
 
-/** Drop buildings whose lot vanished / changed type or size; re-link lot objects after a zoning rebuild. */
+/** Rebuild a house on what is left of its plot, sheds and all. Nobody has to move out. */
+function resite(e, lot) {
+  const b = e.b;
+  e.site = { ...lot };
+  e.minCap = { residents: b.residents, jobs: b.jobs };
+  gridRemove(e);
+  Object.assign(b, { x: lot.x, z: lot.z, w: lot.w, d: lot.d, yaw: lot.yaw });
+  gridAdd(e);
+  applyRecipe(e);
+  remount(e);
+  bump();
+}
+
+/** Drop buildings whose lot vanished, changed type or no longer holds them; re-link lot objects after a zoning rebuild. */
 function reconcile(lots) {
   if (!entries.size) return;
   const map = new Map();
@@ -367,8 +373,16 @@ function reconcile(lots) {
   for (const e of entries.values()) {
     const lot = map.get(e.b.lotId);
     if (!lot) { dead.push(e.b.id); continue; }
-    if (lot.type !== e.b.type || Math.abs(lot.w - e.b.w) > 0.6 || Math.abs(lot.d - e.b.d) > 0.6 || Math.hypot(lot.x - e.b.x, lot.z - e.b.z) > 0.8) { dead.push(e.b.id); continue; }
+    const b = e.b;
+    if (lot.type !== b.type) { dead.push(b.id); continue; }
+    if (e.lot === lot && e.heldBy === lot.poly && e.held === b.prints) { lot.buildingId = b.id; continue; }   // nothing moved since the last look
+    // the plot may have changed shape round the house; the house stays as long as it still fits on it
+    const fits = lot.poly ? b.prints.every((p) => holds(lot.poly, rectPoly(p.x, p.z, p.w, p.d, p.yaw), 0.8))
+      : Math.abs(lot.w - b.w) <= 0.6 && Math.abs(lot.d - b.d) <= 0.6 && Math.hypot(lot.x - b.x, lot.z - b.z) <= 0.8;
+    if (lot.poly && lot.d < e.site.d - 1 && Math.abs(lot.w - e.site.w) < 2) resite(e, lot);   // lost the bottom of the garden
+    else if (!fits) { dead.push(b.id); continue; }
     if (e.lot !== lot) { e.lot = lot; byLot.set(lot.id, e); }
+    e.heldBy = lot.poly; e.held = b.prints;
     lot.buildingId = e.b.id;
   }
   for (const id of dead) remove(id);
@@ -593,11 +607,7 @@ function buildingAt(x, z) {
     const arr = grid.get(cx + ':' + cz);
     if (!arr) continue;
     for (const e of arr) {
-      const b = e.b;
-      const dx = x - b.x, dz = z - b.z;
-      const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
-      const lx = dx * c - dz * s, lz = dx * s + dz * c;
-      if (Math.abs(lx) <= b.w / 2 && Math.abs(lz) <= b.d / 2) return b;
+      if (inRect(e.b, x, z)) return e.b;
     }
   }
   return null;
@@ -674,7 +684,7 @@ export async function init(ctx) {
   offs.push(events.on('terrain:ready', () => {
     // terrain (re)built after us: re-seat every building on the new ground
     for (const e of entries.values()) {
-      const site = siteLevel(e.lot);
+      const site = siteLevel(e.site, e.recipe.main);
       if (Math.abs(site.y - e.b.y) > 0.05 || !!site.plinth !== !!e.plinth) { e.b.y = site.y; e.plinth = site.plinth; applyRecipe(e); remount(e); }
     }
   }));

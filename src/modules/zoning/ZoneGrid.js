@@ -1,26 +1,37 @@
 /**
- * ZoneGrid — the Cities: Skylines style zoning grid derived from the road network.
+ * ZoneGrid — the zoning grid, derived from the street network.
  *
- * Every zonable road segment owns two *frames* (left / right side). A frame is a strip of oriented
- * cells: `count` columns of `cellSize` metres measured along the sidewalk outer edge, each up to
- * DEPTH (4) cells deep, stepping outwards along the edge normal. Cells are therefore rotated with
- * the road and follow curves as trapezoids (exactly like CS2's grid). Cells that overlap a road
- * footprint (rasterised from `segment.points`), water or a steeper cell of another frame are removed.
+ * Every street owns two *frames*, one per side: columns of `cellSize` metres measured along the outer
+ * edge of the walk, each up to DEPTH (4) cells deep, stepping outwards along the edge normal. Cells turn
+ * with the street and follow a bend as trapezoids.
  *
- * Painting is stored per *world* cell (`world.toCell` of the oriented cell centre) so the public
- * API works in `{cx, cz}` world cells as the contract demands, and zoning survives road splits.
- * Painted cells of one type are merged into lots of 2×2 … 4×4 cells that always touch the road with
- * their front row; lot ids (and attached buildings) survive repaints while their footprint is unchanged.
+ * Frames that carry on round a bend or past a side street on the far side are strung into one *strip*, so
+ * a plot can span the join and the odd metres each street has left over at its end are put to use: 6 m or
+ * more becomes a column of its own, less goes to the neighbouring plot as side yard.
+ *
+ * Cells that a street, water, a cliff or a land claim (public buildings, parks: see core/LandRegister)
+ * covers are dropped, and so is anything behind them.
+ *
+ * Painting is stored per *world* cell (`world.toCell` of the cell centre) so the public API works in
+ * `{cx, cz}` and zoning survives road splits. Painted cells of one type are merged into lots 2 … 4 columns
+ * wide and 2 … 4 cells deep that touch the street with their front row. A lot knows its true outline
+ * (`front`, `back`, `poly`) and the rectangle a building can stand in (`x, z, w, d, yaw`); the two only
+ * differ on a bend. Lots keep their id, and so their building, while their columns are unchanged.
  */
 import * as THREE from 'three';
 import { hash2, hashString, makeRng } from '../../shared/random.js';
 import { ZONE_BY_INDEX, zoneIndexOf } from './ZoneTypes.js';
+import { buildable, polyArea, sharedArea } from '../../shared/plots.js';
 
 export const DEPTH = 4;
 const _bp = new THREE.Vector3(), _bt = new THREE.Vector3();
 const EDGE_STEP = 2; // metres between road-edge samples
 const MIN_AREA_FRAC = 0.42; // drop cells squashed below this fraction of a full cell (inner side of tight curves)
-const CONFLICT_DIST = 6.4; // centre distance below which two cells of different frames are considered overlapping
+const OVERLAP = 2.5; // m² two cells of different strips may share before one of them has to go
+const JOIN_TURN = 0.7; // radians a street may turn at a node and still count as carrying on
+const JOIN_GAP = 4.5; // metres between two kerb ends that may still be joined
+const MIN_COL = 6; // narrowest leftover worth a column of its own
+const SAME = 0.75; // metres a column may shift between rebuilds and still be the same column
 const MAX_SLOPE = 10.5; // metres of height spread across one cell before it counts as a cliff (unzonable)
 const NOT_ZONABLE = new Set(['path']);
 
@@ -33,6 +44,20 @@ function pointInQuad(c, x, z) {
     if (cr > 0) pos++; else if (cr < 0) neg++;
   }
   return pos === 0 || neg === 0;
+}
+
+/** Interpolate a kerb line [{x, y, z, nx, nz, t, s}…] at distance s. */
+function edgeAt(line, s) {
+  let i = 1;
+  while (i < line.length - 1 && line[i].s < s) i++;
+  const a = line[i - 1], b = line[i] || a, span = b.s - a.s, f = span > 1e-9 ? Math.max(0, Math.min(1, (s - a.s) / span)) : 0;
+  const nx = a.nx + (b.nx - a.nx) * f, nz = a.nz + (b.nz - a.nz) * f, l = Math.hypot(nx, nz) || 1;
+  return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, nx: nx / l, nz: nz / l, t: a.t + (b.t - a.t) * f, s };
+}
+/** Across a join, swing the normal evenly from one frame's to the other's so columns fan out instead of splitting. */
+function smoothNormal(p, a, b, f) {
+  const nx = a.nx + (b.nx - a.nx) * f, nz = a.nz + (b.nz - a.nz) * f, l = Math.hypot(nx, nz) || 1;
+  p.nx = nx / l; p.nz = nz / l;
 }
 
 export class ZoneGrid {
@@ -51,8 +76,7 @@ export class ZoneGrid {
     this.now = 0;
     this.geometryVersion = 0; // bumps when the cell set changes
     this.lotVersion = 0; // bumps when types / lots change
-    this.stats = { cells: 0, blocked: 0, blockedRoad: 0, blockedWater: 0, blockedSlope: 0, conflicts: 0, lots: 0, lotCells: 0, zonedCells: 0, coverage: 1, buildMs: 0, lotMs: 0 };
-    this._occ = null;
+    this.stats = { cells: 0, blocked: 0, blockedRoad: 0, blockedWater: 0, blockedSlope: 0, blockedClaim: 0, conflicts: 0, lots: 0, lotCells: 0, zonedCells: 0, coverage: 1, buildMs: 0, lotMs: 0 };
   }
 
   key(cx, cz) { return cz * 65536 + cx; }
@@ -70,31 +94,31 @@ export class ZoneGrid {
     this.cells = [];
     this.frames = [];
     this.buckets = new Map();
-    this.stats.blocked = 0; this.stats.blockedRoad = 0; this.stats.blockedWater = 0; this.stats.blockedSlope = 0;
+    this.stats.blocked = 0; this.stats.blockedRoad = 0; this.stats.blockedWater = 0; this.stats.blockedSlope = 0; this.stats.blockedClaim = 0;
     this.stats.conflicts = 0;
     if (api && roads.segments && roads.segments.size && typeof api.sampleEdge === 'function') {
-      this._rasterise(roads);
-      const candidates = [];
+      const frames = new Map();                                  // 'segment:side' → frame
       for (const seg of roads.segments.values()) {
         if (NOT_ZONABLE.has(seg.type)) continue;
         for (const side of [-1, 1]) {
           const fr = this._buildFrame(seg, side, api);
-          if (!fr) continue;
-          this.frames.push(fr);
-          for (const c of fr.cells) if (c) candidates.push(c);
+          if (fr) frames.set(seg.id + ':' + side, fr);
         }
       }
+      this.frames = this._joinFrames(frames, roads);
+      this._stripsFor = roads.version;
+      const candidates = [];
+      for (const st of this.frames) for (const c of st.cells) if (c) candidates.push(c);
       for (const c of candidates) if (this._blocked(c)) { c.blocked = true; this.stats.blocked++; }
       this._resolveConflicts(candidates);
       // A cell only counts as zonable when the whole strip in front of it survived: a cell that
       // cannot reach its own road through its own frame would be zoned land no building could ever
       // face, and it is what turns a blocked junction corner into a hole instead of a clean notch.
-      for (const fr of this.frames) {
-        for (let i = 0; i < fr.count; i++) {
-          // how far the column survives, counted from the kerb outwards
-          let run = 0;
+      for (const st of this.frames) {
+        for (let i = 0; i < st.count; i++) {
+          let run = 0;                                           // how far the column survives, from the kerb out
           while (run < DEPTH) {
-            const c = fr.cells[i * DEPTH + run];
+            const c = st.cells[i * DEPTH + run];
             if (!c || c.blocked || c.dropped) break;
             run++;
           }
@@ -103,9 +127,9 @@ export class ZoneGrid {
           if (run < 2) run = 0;
           for (let k = 0; k < DEPTH; k++) {
             const j = i * DEPTH + k;
-            const c = fr.cells[j];
+            const c = st.cells[j];
             if (!c) continue;
-            if (k >= run) { fr.cells[j] = null; continue; }
+            if (k >= run) { st.cells[j] = null; continue; }
             c.id = this.cells.length;
             this.cells.push(c);
             let b = this.buckets.get(c.key);
@@ -114,7 +138,6 @@ export class ZoneGrid {
           }
         }
       }
-      this._occ = null;
       // restore paint: exact world cell first, else inherit from a previous painted cell nearby (road splits shift cells)
       const paint = this.paint;
       for (const c of this.cells) {
@@ -146,68 +169,126 @@ export class ZoneGrid {
     this.rebuildLots();
   }
 
+  /**
+   * One side of one street as columns, in the order that keeps the land on the right hand: along the
+   * street for side +1, against it for side -1. Every strip therefore winds the same way.
+   */
   _buildFrame(seg, side, api) {
-    const world = this.world;
-    const CELL = this.cell;
-    const L = seg.length;
+    const CELL = this.cell, L = seg.length;
     if (!(L > 4)) return null;
     const n = Math.max(2, Math.ceil(L / EDGE_STEP) + 1);
-    const ex = new Float64Array(n), ez = new Float64Array(n), ey = new Float64Array(n), enx = new Float64Array(n), enz = new Float64Array(n), es = new Float64Array(n);
+    const edge = [];
     for (let j = 0; j < n; j++) {
-      const e = api.sampleEdge(seg.id, j / (n - 1), side);
+      const t = side > 0 ? j / (n - 1) : 1 - j / (n - 1);
+      const e = api.sampleEdge(seg.id, t, side);
       if (!e) return null;
-      ex[j] = e.x; ez[j] = e.z; ey[j] = e.y || 0; enx[j] = e.nx; enz[j] = e.nz;
-      es[j] = j ? es[j - 1] + Math.hypot(e.x - ex[j - 1], e.z - ez[j - 1]) : 0;
+      const p = edge[j - 1];
+      edge.push({ x: e.x, y: e.y || 0, z: e.z, nx: e.nx, nz: e.nz, t, s: p ? p.s + Math.hypot(e.x - p.x, e.z - p.z) : 0 });
     }
-    const Le = es[n - 1];
+    const length = edge[n - 1].s;
     // Cells continue the grid of the road this segment was cut from: a side street or crossing splits
     // a road into pieces of one shared base curve, and restarting the 8 m grid at the cut would shift
-    // every cell (and every lot and building) beyond it by up to 8 m.
-    const s0 = this._gridPhase(seg, side);
-    const count = Math.floor((Le - s0) / CELL + 1e-6);
-    if (count < 1) return null;
-    const frame = { seg: seg.id, side, count, cells: new Array(count * DEPTH).fill(null), s: new Float64Array(count + 1), edgeY: new Float64Array(count + 1), length: Le, width: seg.width, type: seg.type, sign: 1, phase: s0 };
-    let cursor = 1;
-    const edgeAt = (s, out) => {
-      while (cursor < n - 1 && es[cursor] < s) cursor++;
-      while (cursor > 1 && es[cursor - 1] > s) cursor--;
-      const a = cursor - 1, b = cursor;
-      const span = es[b] - es[a];
-      const f = span > 1e-9 ? Math.min(1, Math.max(0, (s - es[a]) / span)) : 0;
-      out.x = ex[a] + (ex[b] - ex[a]) * f;
-      out.z = ez[a] + (ez[b] - ez[a]) * f;
-      out.y = ey[a] + (ey[b] - ey[a]) * f;
-      let nx = enx[a] + (enx[b] - enx[a]) * f, nz = enz[a] + (enz[b] - enz[a]) * f;
-      const l = Math.hypot(nx, nz) || 1;
-      out.nx = nx / l; out.nz = nz / l;
+    // every cell (and every lot and building) beyond it by up to 8 m. The phase is measured from the
+    // segment's own start, so for side -1 it becomes the leftover at the far end.
+    const phase = this._gridPhase(seg, side), count = Math.max(0, Math.floor((length - phase) / CELL + 1e-6));
+    const s0 = side > 0 ? phase : length - phase - count * CELL;
+    const at = (s) => edgeAt(edge, s);
+    const cols = [];
+    for (let i = 0; i < count; i++) cols.push({ seg, side, a: at(s0 + i * CELL), b: at(s0 + (i + 1) * CELL), y: 0 });
+    return { seg, side, length, at, cols, head: count ? Math.max(0, s0) : length, tail: count ? Math.max(0, length - s0 - count * CELL) : 0 };
+  }
+
+  /**
+   * String frames together where the kerb simply carries on, and cut the strips into cells. Two frames
+   * join at a node when, walking with the land on the right, the next street to the right is also the
+   * way ahead: a bend, a change of street type, or a junction whose side street leaves to the left.
+   */
+  _joinFrames(frames, roads) {
+    const next = new Map(), prev = new Map();
+    const out = (seg, node) => {                                  // unit heading of a street leaving a node
+      const p = seg.points, a = seg.a === node.id ? p[0] : p[p.length - 1], b = seg.a === node.id ? p[Math.min(2, p.length - 1)] : p[Math.max(0, p.length - 3)];
+      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      return { x: (b.x - a.x) / l, z: (b.z - a.z) / l };
     };
-    const E0 = { x: 0, y: 0, z: 0, nx: 0, nz: 0 }, E1 = { x: 0, y: 0, z: 0, nx: 0, nz: 0 };
-    for (let i = 0; i < count; i++) {
-      const s0c = s0 + i * CELL, s1 = s0c + CELL;
-      frame.s[i] = s0c; frame.s[i + 1] = s1;
-      edgeAt(s0c, E0); edgeAt(s1, E1);
-      frame.edgeY[i] = E0.y; frame.edgeY[i + 1] = E1.y;
-      for (let k = 0; k < DEPTH; k++) {
-        const d0 = k * CELL, d1 = d0 + CELL;
-        const x0 = E0.x + E0.nx * d0, z0 = E0.z + E0.nz * d0; // (s0, k)
-        const x1 = E1.x + E1.nx * d0, z1 = E1.z + E1.nz * d0; // (s1, k)
-        const x2 = E1.x + E1.nx * d1, z2 = E1.z + E1.nz * d1; // (s1, k+1)
-        const x3 = E0.x + E0.nx * d1, z3 = E0.z + E0.nz * d1; // (s0, k+1)
-        const area = 0.5 * ((x0 * z1 - x1 * z0) + (x1 * z2 - x2 * z1) + (x2 * z3 - x3 * z2) + (x3 * z0 - x0 * z3));
-        if (k === 0) frame.sign = area < 0 ? -1 : 1;
-        if (area * frame.sign < MIN_AREA_FRAC * CELL * CELL) break; // squashed / flipped on the inner side of a curve
-        const cx = (x0 + x1 + x2 + x3) * 0.25, cz = (z0 + z1 + z2 + z3) * 0.25;
-        if (!world.inBounds(cx, cz)) break;
-        const wc = world.toCell(cx, cz);
-        const yaw = Math.atan2(-(E0.nx + E1.nx), -(E0.nz + E1.nz)); // local +Z faces the road
-        frame.cells[i * DEPTH + k] = {
-          id: -1, seg: seg.id, side, i, k, x: cx, z: cz, cx: wc.cx, cz: wc.cz, key: this.key(wc.cx, wc.cz), yaw,
-          corners: [x0, z0, x1, z1, x2, z2, x3, z3], type: 0, lot: -1, edges: 0, zbr: 15, nbr: 0, nb: null, stamp: 0,
-          blocked: false, dropped: false, width: seg.width, frame,
-        };
+    for (const fr of frames.values()) {
+      const node = roads.nodes && roads.nodes.get(fr.side > 0 ? fr.seg.b : fr.seg.a);
+      if (!node || !node.segments || node.segments.length < 2) continue;
+      const h = out(fr.seg, node), dx = -h.x, dz = -h.z;          // direction of arrival; right hand = (-dz, dx)
+      let best = null, bestTurn = -Infinity;
+      for (const id of node.segments) {
+        const s = roads.segments.get(id);
+        if (!s || s === fr.seg || !(s.points && s.points.length > 1)) continue;
+        const o = out(s, node), turn = Math.atan2(o.x * -dz + o.z * dx, o.x * dx + o.z * dz);
+        if (turn > bestTurn) { bestTurn = turn; best = s; }
       }
+      if (!best || Math.abs(bestTurn) > JOIN_TURN) continue;
+      const to = frames.get(best.id + ':' + (best.a === node.id ? 1 : -1));
+      if (!to || to === fr || prev.has(to)) continue;
+      const e = fr.at(fr.length), f = to.at(0), gap = Math.hypot(f.x - e.x, f.z - e.z);
+      if (gap > JOIN_GAP || (gap > 0.5 && (f.x - e.x) * dx + (f.z - e.z) * dz < 0)) continue;   // kerbs cross on the inside of a kink
+      next.set(fr, to); prev.set(to, fr);
     }
-    return frame;
+    const strips = [], done = new Set();
+    const walk = (first) => {
+      const chain = [];
+      for (let fr = first; fr && !done.has(fr); fr = next.get(fr)) { done.add(fr); chain.push(fr); }
+      strips.push(this._buildStrip(chain, next.get(chain[chain.length - 1]) === first));
+    };
+    for (const fr of frames.values()) if (!prev.has(fr)) walk(fr);
+    for (const fr of frames.values()) if (!done.has(fr)) walk(fr);         // closed loops
+    return strips.filter((st) => st.count > 0);
+  }
+
+  _buildStrip(chain, loop) {
+    const cols = [];
+    // the ground between the last column of one frame and the first of the next
+    const fill = (from, to) => {
+      const pts = [];
+      if (from) for (let s = from.length - from.tail; s < from.length; s += EDGE_STEP) pts.push(from.at(s));
+      if (from) pts.push(from.at(from.length));
+      if (to) for (let s = 0; s < to.head; s += EDGE_STEP) pts.push(to.at(s));
+      if (to) pts.push(to.at(to.head));
+      const line = pts.filter((p, i) => !i || Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z) > 1e-3);
+      line.forEach((p, i) => { p.s = i ? line[i - 1].s + Math.hypot(p.x - line[i - 1].x, p.z - line[i - 1].z) : 0; });
+      const len = line.length ? line[line.length - 1].s : 0, src = from || to;
+      if (len < 0.3) return;
+      const own = (s) => { const p = edgeAt(line, s); if (from && to) smoothNormal(p, from.at(from.length - from.tail), to.at(to.head), s / len); return p; };
+      if (len < MIN_COL) { const last = cols[cols.length - 1]; if (last) last.spare = own(len); return; }
+      const m = Math.max(1, Math.round(len / this.cell));
+      for (let q = 0; q < m; q++) cols.push({ seg: src.seg, side: src.side, a: own((len * q) / m), b: own((len * (q + 1)) / m) });
+    };
+    if (!loop) fill(null, chain[0]);
+    chain.forEach((fr, i) => {
+      for (const c of fr.cols) cols.push(c);
+      const to = chain[i + 1] || (loop ? chain[0] : null);
+      fill(fr, to);
+    });
+    const strip = { cols, count: cols.length, cells: new Array(cols.length * DEPTH).fill(null), segs: new Set(chain.map((f) => f.seg.id)) };
+    for (let i = 0; i < cols.length; i++) this._cutColumn(strip, i);
+    return strip;
+  }
+
+  _cutColumn(strip, i) {
+    const { a, b, seg, side } = strip.cols[i], CELL = this.cell, world = this.world;
+    strip.cols[i].depth = 0;                                     // cells deep before squashing, whatever stands there
+    const width = Math.hypot(b.x - a.x, b.z - a.z);
+    for (let k = 0; k < DEPTH; k++) {
+      const d0 = k * CELL, d1 = d0 + CELL;
+      const x0 = a.x + a.nx * d0, z0 = a.z + a.nz * d0, x1 = b.x + b.nx * d0, z1 = b.z + b.nz * d0;
+      const x2 = b.x + b.nx * d1, z2 = b.z + b.nz * d1, x3 = a.x + a.nx * d1, z3 = a.z + a.nz * d1;
+      const area = 0.5 * ((x0 * z1 - x1 * z0) + (x1 * z2 - x2 * z1) + (x2 * z3 - x3 * z2) + (x3 * z0 - x0 * z3));
+      if (area < MIN_AREA_FRAC * CELL * Math.max(MIN_COL, Math.min(CELL, width))) break;   // squashed or flipped inside a tight bend
+      const cx = (x0 + x1 + x2 + x3) * 0.25, cz = (z0 + z1 + z2 + z3) * 0.25;
+      if (!world.inBounds(cx, cz)) break;
+      const wc = world.toCell(cx, cz);
+      strip.cols[i].depth = k + 1;
+      strip.cells[i * DEPTH + k] = {
+        id: -1, seg: seg.id, side, i, k, x: cx, z: cz, cx: wc.cx, cz: wc.cz, key: this.key(wc.cx, wc.cz),
+        yaw: Math.atan2(-(a.nx + b.nx), -(a.nz + b.nz)),          // local +Z faces the road
+        corners: [x0, z0, x1, z1, x2, z2, x3, z3], type: 0, lot: -1, edges: 0, zbr: 15, nbr: 0, nb: null, stamp: 0,
+        blocked: false, dropped: false, width: seg.width, frame: strip,
+      };
+    }
   }
 
   /**
@@ -237,71 +318,14 @@ export class ZoneGrid {
     return s0 > this.cell - 1e-6 ? 0 : s0;
   }
 
-  /** Rasterise every road footprint (incl. junction fillets) into a 1 m occupancy grid. */
-  _rasterise(roads) {
-    const half = this.world.half;
-    const N = Math.ceil(half * 2) + 2;
-    const occ = new Uint8Array(N * N);
-    const stamp = (x, z, r) => {
-      const r2 = r * r;
-      const gx0 = Math.max(0, Math.floor(x - r + half)), gx1 = Math.min(N - 1, Math.ceil(x + r + half));
-      const gz0 = Math.max(0, Math.floor(z - r + half)), gz1 = Math.min(N - 1, Math.ceil(z + r + half));
-      for (let gz = gz0; gz <= gz1; gz++) {
-        const dz = gz - half - z;
-        const row = gz * N;
-        for (let gx = gx0; gx <= gx1; gx++) {
-          const dx = gx - half - x;
-          if (dx * dx + dz * dz <= r2) occ[row + gx] = 1;
-        }
-      }
-    };
-    for (const seg of roads.segments.values()) {
-      const pts = seg.points;
-      if (!pts || pts.length < 2) continue;
-      const r = seg.width * 0.5 + 0.6;
-      const step = Math.max(0.5, r * 0.5);
-      for (let j = 1; j < pts.length; j++) {
-        const a = pts[j - 1], b = pts[j];
-        const d = Math.hypot(b.x - a.x, b.z - a.z);
-        const m = Math.max(1, Math.ceil(d / step));
-        for (let q = 0; q < m; q++) { const t = q / m; stamp(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, r); }
-      }
-      const last = pts[pts.length - 1];
-      stamp(last.x, last.z, r);
-    }
-    if (roads.nodes) {
-      for (const node of roads.nodes.values()) {
-        if (!node.segments || node.segments.length < 3) continue;
-        let w = 0;
-        for (const id of node.segments) { const s = roads.segments.get(id); if (s) w = Math.max(w, s.width); }
-        stamp(node.x, node.z, w * 0.5 + 3.0);
-      }
-    }
-    this._occ = occ; this._occN = N; this._occHalf = half;
-  }
-
-  /**
-   * A point counts as occupied only when all four surrounding raster samples are inside a footprint,
-   * i.e. it lies ≥ ~0.1 m inside a road (the stamp radius carries a +0.6 m margin for the 1 m raster).
-   * Because the stamps reach up to 0.6 m past the true footprint, a point less than 0.6 m outside a
-   * road that isn't axis-aligned CAN be flagged. Callers keep their test points more than 0.6 m
-   * clear of the edge they test (see `_blocked`).
-   */
-  _occupied(x, z) {
-    const fx = x + this._occHalf, fz = z + this._occHalf;
-    const gx = Math.floor(fx), gz = Math.floor(fz), N = this._occN;
-    if (gx < 0 || gz < 0 || gx + 1 >= N || gz + 1 >= N) return true;
-    const o = this._occ, i = gz * N + gx;
-    return o[i] === 1 && o[i + 1] === 1 && o[i + N] === 1 && o[i + N + 1] === 1;
-  }
-
   _blocked(c) {
     const terrain = this.world.terrain;
     const st = this.stats;
     if (terrain && terrain.isWater && terrain.isWater(c.x, c.z)) { st.blockedWater++; return true; }
-    const q = c.corners;
-    if (this._occ) {
-      if (this._occupied(c.x, c.z)) { st.blockedRoad++; return true; }
+    const q = c.corners, land = this.world.land;
+    {
+      if (land.at(c.x, c.z)) { st.blockedClaim++; return true; }
+      if (land.isRoad(c.x, c.z)) { st.blockedRoad++; return true; }
       // Probe points pulled ~0.8 m in from each edge of a full 8 m cell. At 0.93 they sat only 0.28 m outside the
       // kerb, inside the raster's 0.6 m stamp margin, so on any road that isn't axis-aligned (or on
       // a curve) kerb cells were falsely flagged as road and their whole column was dropped.
@@ -309,9 +333,10 @@ export class ZoneGrid {
       for (let e = 0; e < 4; e++) {
         const ax = q[e * 2], az = q[e * 2 + 1];
         const bx = q[((e + 1) % 4) * 2], bz = q[((e + 1) % 4) * 2 + 1];
-        if (this._occupied(c.x + (ax - c.x) * S, c.z + (az - c.z) * S)) { st.blockedRoad++; return true; }
+        if (land.isRoad(c.x + (ax - c.x) * S, c.z + (az - c.z) * S)) { st.blockedRoad++; return true; }
+        if (land.at(c.x + (ax - c.x) * S, c.z + (az - c.z) * S)) { st.blockedClaim++; return true; }
         const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
-        if (this._occupied(c.x + (mx - c.x) * S, c.z + (mz - c.z) * S)) { st.blockedRoad++; return true; }
+        if (land.isRoad(c.x + (mx - c.x) * S, c.z + (mz - c.z) * S)) { st.blockedRoad++; return true; }
       }
     }
     if (terrain && terrain.getHeight) {
@@ -328,11 +353,25 @@ export class ZoneGrid {
   }
 
   _better(a, b) { // does cell a win over cell b?
+    if (a.held !== b.held) return a.held;                         // a house already stands on it
     if (a.k !== b.k) return a.k < b.k;
     if (a.width !== b.width) return a.width > b.width;
     if (a.seg !== b.seg) return a.seg < b.seg;
     if (a.side !== b.side) return a.side < b.side;
     return a.i < b.i;
+  }
+
+  /** Flag the cells that belong to a plot somebody has built on, so a new street cannot take the ground from under a house. */
+  _markHeld(cells) {
+    const held = new Map(), spot = (x, z) => Math.round(x) * 100003 + Math.round(z);
+    for (const l of this.lots) if (l.buildingId != null) for (const c of l._cells) { const k = spot(c.x, c.z), a = held.get(k); if (a) a.push(c); else held.set(k, [c]); }
+    for (const c of cells) {
+      c.held = false;
+      if (!held.size) continue;
+      for (let i = -1; i <= 1 && !c.held; i++) for (let j = -1; j <= 1 && !c.held; j++) {
+        c.held = (held.get(spot(c.x + i, c.z + j)) || []).some((o) => o.k === c.k && Math.abs(o.x - c.x) < SAME && Math.abs(o.z - c.z) < SAME && Math.cos(o.yaw - c.yaw) > 0.97);
+      }
+    }
   }
 
   /**
@@ -342,17 +381,19 @@ export class ZoneGrid {
    */
   _resolveConflicts(cands) {
     const alive = cands.filter((c) => !c.blocked);
+    this._markHeld(alive);
     alive.sort((a, b) => (this._better(a, b) ? -1 : 1));
     const buckets = new Map();
-    const R2 = CONFLICT_DIST * CONFLICT_DIST;
+    const quad = (c) => c.quad || (c.quad = [0, 2, 4, 6].map((i) => ({ x: c.corners[i], z: c.corners[i + 1] })));
     const fits = (c) => {
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
         const list = buckets.get(this.key(c.cx + dx, c.cz + dz));
         if (!list) continue;
         for (const o of list) {
-          if (o.frame === c.frame && Math.abs(o.i - c.i) <= 1 && o.k === c.k) continue; // frame neighbours never conflict
+          if (o.frame === c.frame && Math.abs(o.i - c.i) <= 1) continue; // neighbours along the strip never conflict
           const d2 = (o.x - c.x) ** 2 + (o.z - c.z) ** 2;
-          if (d2 < R2 || pointInQuad(o.corners, c.x, c.z) || pointInQuad(c.corners, o.x, o.z)) return false;
+          if (d2 > 170) continue;
+          if (d2 < 25 || sharedArea(quad(c), quad(o)) > OVERLAP) return false;
         }
       }
       return true;
@@ -511,9 +552,15 @@ export class ZoneGrid {
   // ------------------------------------------------------------------ lots
   rebuildLots() {
     const t0 = performance.now();
-    const prev = this.lotByKey;
-    const prevByCol = new Map(); // first kerb column → previous lot
-    for (const l of this.lots) if (l.colKeys && l.colKeys.length) prevByCol.set(l.colKeys[0], l);
+    // previous lots by where their first column stood (1 m buckets, matched to within SAME metres)
+    const prevAt = new Map(), spot = (x, z) => Math.round(x) * 100003 + Math.round(z);
+    for (const l of this.lots) if (l.posts) { const k = spot(l.posts[0].x, l.posts[0].z), a = prevAt.get(k); if (a) a.push(l); else prevAt.set(k, [l]); }
+    const same = (p, q) => Math.abs(p.x - q.x) < SAME && Math.abs(p.z - q.z) < SAME;
+    const prevFrom = (p) => {
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const l of prevAt.get(spot(p.x + i, p.z + j)) || []) if (same(l.posts[0], p)) return l;
+      return null;
+    };
+    this._wings = [];
     const lots = [], byKey = new Map();
     for (const c of this.cells) { c.lot = -1; c.edges = 0; }
     for (const fr of this.frames) {
@@ -528,9 +575,9 @@ export class ZoneGrid {
         while (d < DEPTH) { const c = fr.cells[i * DEPTH + d]; if (!c || c.type !== T) break; d++; }
         colDepth[i] = d; colType[i] = T;
       }
-      // Kerb-cell positions identify columns across rebuilds (the cell grid is anchored to the road,
-      // see _gridPhase), so a lot that still fits where it was can be kept as it is.
-      const colKey = (col) => { const c = fr.cells[col * DEPTH].corners; return `${Math.round(c[0] * 4)}:${Math.round(c[1] * 4)}`; };
+      // Where a column starts on the kerb identifies it across rebuilds (the cell grid is anchored to the
+      // road, see _gridPhase), so a lot that still fits where it was can be kept as it is. One that is built on may even
+      // lose the bottom of its garden: whether the house still fits is for buildings to decide.
       let i = 0;
       while (i < n) {
         if (colDepth[i] < 2) { i++; continue; }
@@ -539,17 +586,17 @@ export class ZoneGrid {
         while (end < n && colType[end] === T && colDepth[end] >= 2) end++;
         const rec = ZONE_BY_INDEX[T];
         const L = end - i;
-        const keys = [];
-        for (let p = 0; p < L; p++) keys.push(colKey(i + p));
+        const posts = [];
+        for (let p = 0; p < L; p++) posts.push(fr.cols[i + p].a);
         // 1. keep previous lots whose columns are all still here, same type, deep enough. Re-packing
         //    the whole run instead would move lots far from any change (packing runs end to end) and
         //    every moved lot loses its building.
         const keep = [];
         for (let p = 0; p < L;) {
-          const old = prevByCol.get(keys[p]);
-          let ok = old && old.type === rec.id && old.colKeys && p + old.colKeys.length <= L;
-          if (ok) for (let q = 0; q < old.colKeys.length; q++) if (keys[p + q] !== old.colKeys[q] || colDepth[i + p + q] < old.depth) { ok = false; break; }
-          if (ok) { keep.push({ p, w: old.colKeys.length, d: old.depth }); p += old.colKeys.length; } else p++;
+          const old = prevFrom(posts[p]);
+          let ok = old && old.type === rec.id && p + old.posts.length <= L;
+          if (ok) for (let q = 0; q < old.posts.length; q++) if (!same(posts[p + q], old.posts[q]) || (colDepth[i + p + q] < old.depth && old.buildingId == null)) { ok = false; break; }
+          if (ok) { keep.push({ p, w: old.posts.length, d: Math.min(old.depth, ...old.posts.map((_, q) => colDepth[i + p + q])), old }); p += old.posts.length; } else p++;
         }
         // 2. pack the columns between kept lots
         const placed = [];
@@ -560,8 +607,8 @@ export class ZoneGrid {
           from = k.p + k.w;
         }
         for (const q of placed) {
-          const lot = this._makeLot(fr, i + q.p, q.w, q.d, T, prev, byKey);
-          lot.colKeys = keys.slice(q.p, q.p + q.w);
+          const lot = this._makeLot(fr, i + q.p, q.w, q.d, T, byKey, q.old);
+          lot.posts = posts.slice(q.p, q.p + q.w).map((e) => ({ x: e.x, z: e.z }));
           lot.index = lots.length;
           lots.push(lot);
           byKey.set(lot.key, lot);
@@ -636,49 +683,113 @@ export class ZoneGrid {
     return out;
   }
 
-  _makeLot(fr, i0, w, d, T, prev, byKey) {
-    const CELL = this.cell;
-    const cellsOut = [], oriented = [];
-    const seen = new Set();
+  _makeLot(fr, i0, w, d, T, byKey, old) {
+    const cellsOut = [], oriented = [], seen = new Set();
     for (let i = i0; i < i0 + w; i++) for (let k = 0; k < d; k++) {
       const c = fr.cells[i * DEPTH + k];
       oriented.push(c);
       if (!seen.has(c.key)) { seen.add(c.key); cellsOut.push({ cx: c.cx, cz: c.cz }); }
     }
-    const a = fr.cells[i0 * DEPTH].corners, b = fr.cells[(i0 + w - 1) * DEPTH].corners;
-    const ca = fr.cells[i0 * DEPTH + d - 1].corners, cb = fr.cells[(i0 + w - 1) * DEPTH + d - 1].corners;
-    const fx0 = a[0], fz0 = a[1], fx1 = b[2], fz1 = b[3]; // frontage corners
-    const bx0 = ca[6], bz0 = ca[7], bx1 = cb[4], bz1 = cb[5]; // back corners
-    const x = (fx0 + fx1 + bx0 + bx1) * 0.25, z = (fz0 + fz1 + bz0 + bz1) * 0.25;
-    const fx = (fx0 + fx1) * 0.5, fz = (fz0 + fz1) * 0.5;
-    const bxm = (bx0 + bx1) * 0.5, bzm = (bz0 + bz1) * 0.5;
-    let nx = bxm - fx, nz = bzm - fz;
-    const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
-    const yaw = Math.atan2(-nx, -nz); // rotation.y such that local +Z faces the road
-    const wM = Math.hypot(fx1 - fx0, fz1 - fz0);
-    const dM = nl;
+    // true outline: one point per column boundary along the kerb and along the rear, plus whatever open
+    // ground is left between the end columns and the next obstacle
+    const front = [], back = [], DM = d * this.cell;
+    const push = (e) => { front.push({ x: e.x, z: e.z }); back.push({ x: e.x + e.nx * DM, z: e.z + e.nz * DM }); };
+    const cols = fr.cols.slice(i0, i0 + w);
+    const left = this._wing(fr, i0, -1, DM), right = this._wing(fr, i0 + w - 1, 1, DM);
+    push(cols[0].a);
+    for (const c of cols) push(c.b);
+    // side yards come and go with the neighbours, so a building's size must not depend on them
+    const env = buildable(front, back) || { x: oriented[0].x, z: oriented[0].z, w: 8, d: 8, yaw: oriented[0].yaw };
+    for (const [e, add] of [[left, 'unshift'], [right, 'push']]) if (e) { front[add]({ x: e.x, z: e.z }); back[add]({ x: e.x + e.nx * DM, z: e.z + e.nz * DM }); }
+    const n = front.length - 1;
+    const fx = (front[0].x + front[n].x) * 0.5, fz = (front[0].z + front[n].z) * 0.5;
+    const nx = -Math.sin(env.yaw), nz = -Math.cos(env.yaw);
     let key = `${Math.round(fx * 2)}:${Math.round(fz * 2)}:${Math.round(nx * 4)}:${Math.round(nz * 4)}:${w}:${d}:${T}`;
-    if (byKey.has(key)) key += ':' + fr.seg + ':' + fr.side;
+    const mid = cols[w >> 1];
+    if (byKey.has(key)) key += ':' + mid.seg.id + ':' + mid.side;
     const terrain = this.world.terrain;
-    const y = terrain && terrain.getHeight ? terrain.getHeight(x, z) : 0;
-    const t = fr.length > 0 ? Math.min(1, Math.max(0, (fr.s[i0] + fr.s[i0 + w]) * 0.5 / fr.length)) : 0.5;
-    const old = prev.get(key);
     const lot = old || { id: 'lot' + this._nextLot++, buildingId: null };
     lot.key = key;
     lot.cells = cellsOut;
     lot._cells = oriented;
-    lot.x = x; lot.y = y; lot.z = z;
-    lot.w = Math.round(wM * 100) / 100; lot.d = Math.round(dM * 100) / 100;
+    lot.x = env.x; lot.z = env.z; lot.y = terrain && terrain.getHeight ? terrain.getHeight(env.x, env.z) : 0;
+    lot.w = Math.round(env.w * 100) / 100; lot.d = Math.round(env.d * 100) / 100;
+    lot.yaw = env.yaw;
     lot.width = w; lot.depth = d; lot.i0 = i0;
-    lot.yaw = yaw;
     lot.type = ZONE_BY_INDEX[T].id;
-    lot.roadSegmentId = fr.seg;
-    lot.side = fr.side;
-    const fy = fr.edgeY ? (fr.edgeY[i0] + fr.edgeY[i0 + w]) * 0.5 : y;
-    lot.frontage = { x: fx, y: fy, z: fz, nx, nz, t, length: wM };
-    lot.corners = [fx0, fz0, fx1, fz1, bx1, bz1, bx0, bz0];
-    lot.cellSize = CELL;
+    lot.roadSegmentId = mid.seg.id;
+    lot.side = mid.side;
+    lot.front = front; lot.back = back; lot.poly = front.concat(back.slice().reverse());
+    lot.area = Math.round(polyArea(lot.poly));
+    const length = front.reduce((sum, p, i) => sum + (i ? Math.hypot(p.x - front[i - 1].x, p.z - front[i - 1].z) : 0), 0);
+    lot.frontage = { x: fx, y: (cols[0].a.y + cols[w - 1].b.y) * 0.5, z: fz, nx, nz, t: (cols[0].a.t + cols[w - 1].b.t) * 0.5, length };
+    lot.corners = [front[0].x, front[0].z, front[n].x, front[n].z, back[n].x, back[n].z, back[0].x, back[0].z];
+    lot.cellSize = this.cell;
     return lot;
+  }
+
+  /**
+   * A lot at the end of a run takes the odd metres beside it (up to a column's width) as side yard, as far
+   * as they are open over its whole depth. Returns the new corner post, or null.
+   */
+  _wing(fr, i, dir, depth) {
+    const post = dir > 0 ? fr.cols[i].b : fr.cols[i].a, nextCol = fr.cols[i + dir];
+    if (nextCol && fr.cells[(i + dir) * DEPTH]) return null;      // the neighbouring column is alive and takes care of itself
+    const far = nextCol ? (dir > 0 ? nextCol.b : nextCol.a) : dir > 0 ? fr.cols[i].spare : null;
+    if (!far) return null;
+    const len = Math.hypot(far.x - post.x, far.z - post.z), land = this.world.land, terrain = this.world.terrain;
+    const at = (s) => {
+      const f = s / len, nx = post.nx + (far.nx - post.nx) * f, nz = post.nz + (far.nz - post.nz) * f, l = Math.hypot(nx, nz) || 1;
+      return { x: post.x + (far.x - post.x) * f, y: post.y, z: post.z + (far.z - post.z) * f, nx: nx / l, nz: nz / l };
+    };
+    let reach = 0;
+    for (let s = 0.75; s <= len + 1e-6; s += 0.75) {
+      const e = at(s);
+      let open = true;
+      for (let v = 0.9; open && v < depth; v += 2.4) {
+        const x = e.x + e.nx * v, z = e.z + e.nz * v;
+        open = !(land.isRoad(x, z) || land.at(x, z) || (terrain.isWater && terrain.isWater(x, z)) || this._cellContaining(x, z, null));
+      }
+      if (!open) break;
+      reach = s;
+    }
+    if (reach < 1) return null;
+    const e = at(reach);
+    const quad = [post, e].map((p) => ({ x: p.x, z: p.z })).concat([e, post].map((p) => ({ x: p.x + p.nx * depth, z: p.z + p.nz * depth })));
+    if (this._wings.some((w) => sharedArea(w, quad) > 1)) return null;    // the lot round the corner had it first
+    this._wings.push(quad);
+    return e;
+  }
+
+  // ------------------------------------------------------------------ plots for public buildings
+  /**
+   * The plot of `cols` columns by `depth` cells on the street nearest to (x, z), as close under the point
+   * as the grid allows: { front, back, poly, x, z, w, d, yaw, cols } or { reason }. Works on the uncut
+   * grid, so ground that is zoned, built on or claimed still gets an answer; what is in the way is for
+   * the caller to find out.
+   */
+  plotAt(x, z, cols, depth, { reach = 56 } = {}) {
+    if (this._stripsFor !== this.world.roads.version) this.ensure();       // the strips only follow the streets, not who holds the land
+    let best = null, bestD = Infinity;
+    for (const st of this.frames) for (let i = 0; i < st.count; i++) {
+      const { a, b } = st.cols[i], mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+      const rx = x - mx, rz = z - mz, into = rx * (a.nx + b.nx) / 2 + rz * (a.nz + b.nz) / 2;
+      if (into < -14 || into > reach) continue;                  // the far side of the street is another strip's business
+      const dist = Math.abs(rx * (b.nz + a.nz) / 2 - rz * (b.nx + a.nx) / 2) + Math.max(0, into) * 0.35 + Math.max(0, -into) * 2;
+      if (dist < bestD) { bestD = dist; best = { st, i }; }
+    }
+    if (!best || bestD > 60) return { reason: 'needs a street to face' };
+    const { st, i } = best;
+    if (st.count < cols) return { reason: 'the street is too short here' };
+    const c = st.cols[i], along = ((x - c.a.x) * (c.b.x - c.a.x) + (z - c.a.z) * (c.b.z - c.a.z)) / (Math.hypot(c.b.x - c.a.x, c.b.z - c.a.z) ** 2 || 1);
+    const start = Math.max(0, Math.min(st.count - cols, Math.round(i + Math.max(0, Math.min(1, along)) - cols / 2)));
+    const pick = st.cols.slice(start, start + cols), DM = depth * this.cell, front = [], back = [];
+    const push = (e) => { front.push({ x: e.x, z: e.z }); back.push({ x: e.x + e.nx * DM, z: e.z + e.nz * DM }); };
+    push(pick[0].a);
+    for (const p of pick) push(p.b);
+    const env = pick.every((p) => p.depth >= depth) ? buildable(front, back) : null;
+    if (!env) return { reason: 'the bend is too tight' };
+    return { ...env, front, back, poly: front.concat(back.slice().reverse()), cols, depth, y: (pick[0].a.y + pick[cols - 1].b.y) / 2, segmentId: pick[cols >> 1].seg.id };
   }
 
   lotById(id) { for (const l of this.lots) if (l.id === id) return l; return null; }

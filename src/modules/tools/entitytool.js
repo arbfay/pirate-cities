@@ -8,6 +8,9 @@ import { PAL } from './gfx.js';
 import { drawFootprint, drawCage, drawSelectionRing } from './shapes.js';
 import { footprintOf } from './picking.js';
 import { roadBuildCost } from '../../shared/roadPrices.js';
+import { PARK_STYLES } from '../../shared/parkCatalog.js';
+import { drawRegion, takeAway } from './parktool.js';
+import { arc } from './gfx.js';
 
 const ROAD_LIFT = 0.22;  // road surfaces (kerb + sidewalk) sit above the conformed terrain
 const ROAD_LABEL = { local: 'Muddy lane', avenue: 'Cobbled market street', path: 'Boardwalk' };
@@ -38,6 +41,9 @@ export function describe(hit, world) {
   if (hit.kind === 'road') {
     return { title: ROAD_LABEL[e.type] || 'Road', value: `${Math.round(e.length || 0)} m`, sub: `${(e.lanes && e.lanes.length) || 0} lanes · ${Math.round(e.width || 0)} m wide` };
   }
+  if (hit.kind === 'park') return { title: e.name, value: `${Math.round(e.area).toLocaleString('en-US')} m²`, sub: PARK_STYLES[e.style].name };
+  if (hit.kind === 'decor') return { title: e.name, value: 'Take away', sub: 'Decoration' };
+  if (hit.kind === 'parkitem') return { title: hit.thing.park.name, value: 'Take away', sub: 'Click the ground instead to remove the whole park' };
   if (hit.kind === 'lot') {
     return { title: ZONE_LABEL[e.type] || 'Lot', value: `${Math.round((e.w || 0) * (e.d || 0))} m²`, sub: e.buildingId ? 'Developed' : 'Vacant plot' };
   }
@@ -93,6 +99,14 @@ function drawRoad(env, seg, color, opts = {}) {
   }
 }
 
+/** Parks and the things in them have no box: a wash over the park, a ring round the thing. */
+function drawOpen(env, hit, color, opts = {}) {
+  if (hit.kind === 'park') { drawRegion(env, hit.entity.region, color, { alpha: 0.07, width: 2.6, ...opts }); return true; }
+  if (hit.kind !== 'decor' && hit.kind !== 'parkitem') return false;
+  env.vec.polyline(arc(hit.point.x, hit.point.z, 1.5, 0, Math.PI * 2, env.groundY), { color, width: 3, alpha: 0.95, glow: 1.3 });
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 
 export function createSelectTool(env) {
@@ -135,7 +149,7 @@ export function createSelectTool(env) {
     // hover
     if (hover && hover.kind !== 'terrain' && (!sel || sel.id !== hover.id)) {
       if (hover.kind === 'road') drawRoad(env, hover.entity, PAL.white, { width: 2.0 });
-      else {
+      else if (!drawOpen(env, hover, PAL.white, { alpha: 0.03, width: 1.8, glow: 0.5 })) {
         const box = footprintOf(hover, world);
         if (box) drawFootprint(env, box, PAL.white, { width: 2.0, alpha: 0.8, glow: 0.6, inset: 0.2 });
       }
@@ -143,7 +157,7 @@ export function createSelectTool(env) {
     if (!sel) return;
     if (sel.kind === 'road') {
       drawRoad(env, sel.entity, PAL.accentHi, { width: 3.0, fill: true, fillAlpha: 0.28, pattern: 1 });
-    } else {
+    } else if (!drawOpen(env, sel, PAL.accentHi)) {
       const box = footprintOf(sel, world);
       if (box) {
         drawFootprint(env, box, PAL.accentHi, { width: 3.4, glow: 1.6, brackets: true, inset: 0.2 });
@@ -191,6 +205,7 @@ export function createBulldozeTool(env) {
       const d = types && types[e.type];
       return Math.round(((d && d.cost) || 0) * rate);
     }
+    if (hit.kind === 'park' || hit.kind === 'decor') return world.parks.api.refundFor(e);
     return 0;
   }
 
@@ -200,7 +215,11 @@ export function createBulldozeTool(env) {
     if (S.removedThisDrag.has(key)) return false;
     S.removedThisDrag.add(key);
     let done = false;
+    const refund = refundFor(hit);
     try {
+      if (hit.kind === 'park') done = world.parks.api.remove(hit.id);
+      else if (hit.kind === 'decor') done = world.parks.api.removeDecor(hit.id);
+      else if (hit.kind === 'parkitem') done = takeAway(env, hit.thing);
       if (hit.kind === 'road' && world.roads.api) done = world.roads.api.remove(hit.id) !== false;
       else if (hit.kind === 'building' && world.buildings.api) done = world.buildings.api.remove(hit.id) !== false;
       else if (hit.kind === 'service' && world.services.api) done = world.services.api.remove(hit.id) !== false;
@@ -210,7 +229,6 @@ export function createBulldozeTool(env) {
       done = false;
     }
     if (done) {
-      const refund = refundFor(hit);
       if (refund && world.economy) { world.economy.money += refund; events.emit('economy:changed', world.economy); }
       if (world.selection && world.selection.id === hit.id) { world.selection = null; events.emit('entity:selected', null); }
       env.audio('bulldoze');
@@ -222,10 +240,11 @@ export function createBulldozeTool(env) {
 
   function update() {
     S.flash = Math.max(0, S.flash - env.dt * 3);
-    S.hover = env.overUI ? null : env.picker.pick(env.pickNdc());
+    S.hover = env.overUI ? null : env.picker.pick(env.pickNdc(), { things: true });
     const dragging = env.input.drag && env.input.drag.button === 0 && env.input.drag.active && !env.input.alt;
     if (!env.input.drag) S.removedThisDrag.clear();
-    if (env.click || (dragging && S.hover)) remove(S.hover);
+    // sweeping over a park picks off what stands in it; the park itself goes only on a click
+    if (env.click || (dragging && S.hover && S.hover.kind !== 'park')) remove(S.hover);
   }
 
   function draw() {
@@ -236,7 +255,7 @@ export function createBulldozeTool(env) {
         const g = env.ground();
         if (g) {
           const chip = env.nextChip();
-          chip.set({ title: 'Bulldoze', sub: 'Hover a road, building or zone', tone: 'bad' });
+          chip.set({ title: 'Bulldoze', sub: 'Hover a road, building, park or zone', tone: 'bad' });
           chip.place(g.x, env.groundY(g.x, g.z) + 5, g.z);
         }
       }
@@ -245,7 +264,7 @@ export function createBulldozeTool(env) {
     const pulse = 0.75 + 0.25 * Math.sin(env.time * 6);
     if (hover.kind === 'road') {
       drawRoad(env, hover.entity, PAL.badHi, { width: 3.0, fill: true, fillAlpha: 0.55 * pulse, pattern: 4 });
-    } else {
+    } else if (!drawOpen(env, hover, PAL.badHi, { alpha: 0.5 * pulse, pattern: 4 })) {
       const box = footprintOf(hover, world);
       if (box) {
         drawFootprint(env, box, PAL.badHi, { width: 3.0, glow: 1.4, brackets: true, fill: true, fillAlpha: 0.5 * pulse, pattern: 4 });

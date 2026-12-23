@@ -10,7 +10,7 @@
  *    SETTLE_HOURS to fill. Without that, a street of freshly finished houses reads as 100 % oversupply,
  *    demand collapses to 0, the move-in rate collapses with it and the city never populates.
  *  - Jobs come from commercial / industrial / office buildings plus service-building staff.
- *  - Happiness blends service coverage, tax pressure, unemployment, traffic and pollution — held
+ *  - Happiness blends service coverage, parks, tax pressure, unemployment, traffic and pollution — held
  *    at its seed value until the first residents arrive.
  *  - RCI demand reacts to the balance of jobs vs. workers, customers vs. shops and education.
  *  - Money flows continuously (per game minute); income / expenses are quoted **per game week**
@@ -56,6 +56,8 @@ const TAX_BASE = { residential: 19.1, commercial: 45.5, industrial: 38.1, office
 // more productive businesses — and the one level-up reward that industry gets whatever its job count
 export const LEVEL_TAX_BONUS = 0.05;
 const levelTaxFactor = (level) => 1 + LEVEL_TAX_BONUS * (Math.max(1, Math.min(5, level || 1)) - 1);
+// what a home right beside a fine park gains in land value and in cheer
+const PARK_VALUE = 0.16, PARK_CHEER = 0.07;
 const ADMIN_COST = 550; // city hall & administration per week
 const HOURS_PER_WEEK = 24 * 7;
 const WORKING_SHARE = 0.62; // share of residents in the labour force
@@ -109,6 +111,7 @@ export class Economy {
       pollution: 0,
       congestion: 0,
       landValue: 0.3,
+      amenity: 0,
       residentialCapacity: 0,
       jobsByClass: { commercial: 0, industrial: 0, office: 0, services: 0 },
       coverage: Object.fromEntries(LOCAL_IDS.map((id) => [id, 0])),
@@ -139,7 +142,7 @@ export class Economy {
   }
 
   _emptyPeriod() {
-    return { income: 0, expenses: 0, taxes: { residential: 0, commercial: 0, industrial: 0, office: 0 }, services: 0, roads: 0, admin: 0, excise: 0, duties: 0, theft: 0, hours: 0 };
+    return { income: 0, expenses: 0, taxes: { residential: 0, commercial: 0, industrial: 0, office: 0 }, services: 0, parks: 0, roads: 0, admin: 0, excise: 0, duties: 0, theft: 0, hours: 0 };
   }
   hoursInPeriod() { return HOURS_PER_WEEK; }
 
@@ -369,9 +372,10 @@ export class Economy {
       const veh = traffic ? traffic.vehicles || 0 : 0;
       e.congestion = segs > 0 ? clamp01(veh / (segs * 14)) : 0;
     }
+    e.amenity = this._averageAmenity(pop);
     if (inhabited) {
       e.education = damp(e.education, 0.1 + 0.85 * cov.guild, 0.08, 1);
-      e.landValue = clamp01(0.25 + 0.3 * e.happiness + 0.25 * (cov.watch * 0.5 + cov.church * 0.3 + cov.guild * 0.2) - 0.35 * e.pollution);
+      e.landValue = clamp01(0.25 + 0.3 * e.happiness + 0.25 * (cov.watch * 0.5 + cov.church * 0.3 + cov.guild * 0.2) + PARK_VALUE * e.amenity - 0.35 * e.pollution);
     }
     // Local land value: the city formula above evaluated with the coverage and industry found at one
     // spot. Its resident-weighted average is the city value, so the two never disagree on balance.
@@ -379,7 +383,7 @@ export class Economy {
     for (const b of buildings) {
       if (!b) continue;
       const st = this._occ.get(b.id);
-      b.landValue = this.landValueAt(b.x, b.z, st && st.covVersion === sVersion ? st.cov : null);
+      b.landValue = this.landValueAt(b.x, b.z, st && st.covVersion === sVersion ? st.cov : null, st ? this._amenityOf(st) : null);
     }
 
     // ---------- 5. happiness (held at its seed value until someone lives here) ----------
@@ -392,7 +396,7 @@ export class Economy {
       const care = (cov.watch + cov.church + cov.guild + cov.pub) / 4;
       e.disorder = clamp01(unpatrolled * svc.strain.pub / pop);
       const target = clamp(
-        0.42 + 0.28 * util + 0.18 * care - 0.035 * e.disorder - taxPressure - 0.5 * e.unemployment - 0.15 * e.congestion - 0.22 * e.pollution + 0.08 * (e.landValue - 0.3),
+        0.42 + 0.28 * util + 0.18 * care - 0.035 * e.disorder - taxPressure - 0.5 * e.unemployment - 0.15 * e.congestion - 0.22 * e.pollution + 0.08 * (e.landValue - 0.3) + PARK_CHEER * e.amenity,
         0.05, 0.98,
       );
       this._happinessTarget = target;
@@ -428,7 +432,7 @@ export class Economy {
     p.excise += e.port.excise / hpm;
     p.duties += e.port.duties / hpm;
     p.theft += e.port.theft / hpm;
-    p.services += this._serviceCost / hpm; p.roads += this._roadCost / hpm; p.admin += ADMIN_COST / hpm;
+    p.services += this._serviceCost / hpm; p.parks += this._parkCost / hpm; p.roads += this._roadCost / hpm; p.admin += ADMIN_COST / hpm;
     if (servicesDirty) this._lastServicesVersion = sVersion;
 
     this.events.emit('economy:changed', e);
@@ -440,7 +444,7 @@ export class Economy {
    * the city that value is still its seed, so this returns it unchanged.
    * `rawCov` (optional) is a cached per-service raw coverage array in LOCAL_IDS order.
    */
-  landValueAt(x, z, rawCov = null) {
+  landValueAt(x, z, rawCov = null, amenity = null) {
     const e = this.world.economy;
     const lv = this._lv;
     if (!lv) return e.landValue;
@@ -455,7 +459,30 @@ export class Economy {
       if (dx * dx + dz * dz < 120 * 120) { near = 1; break; }
     }
     const pollution = clamp01(lv.pollutionBase + near * 0.6);
-    return clamp01(0.25 + 0.3 * lv.happiness + 0.25 * (covAt('watch') * 0.5 + covAt('church') * 0.3 + covAt('guild') * 0.2) - 0.35 * pollution);
+    return clamp01(0.25 + 0.3 * lv.happiness + 0.25 * (covAt('watch') * 0.5 + covAt('church') * 0.3 + covAt('guild') * 0.2) + PARK_VALUE * (amenity != null ? amenity : this._amenityAt(x, z)) - 0.35 * pollution);
+  }
+
+  /** How pleasant parks make a spot, 0..1 (parks module). */
+  _amenityAt(x, z) {
+    const parks = this.world.parks;
+    return parks && parks.api && parks.list.length ? parks.api.amenityAt(x, z) : 0;
+  }
+  /** The same for one building's record, measured again only when it is new or a park changed. */
+  _amenityOf(st) {
+    const v = this.world.parks ? this.world.parks.version : 0;
+    if (st.parks !== v) { st.parks = v; st.amenity = this._amenityAt(st.x, st.z); }
+    return st.amenity;
+  }
+  /** The average over everybody's front door. */
+  _averageAmenity(pop) {
+    const parks = this.world.parks;
+    if (!parks || !parks.api || !parks.list.length || !(pop > 0)) return 0;
+    let sum = 0;
+    for (const st of this._occ.values()) {
+      if (st.cls !== 'residential' || st.occ < 1) continue;
+      sum += this._amenityOf(st) * st.occ;
+    }
+    return clamp01(sum / pop);
   }
 
   _provisionFactor(e) {
@@ -487,7 +514,8 @@ export class Economy {
     this._serviceCost = this.services.weeklyUpkeep();
     e.port = portAccounts(e, this.services.capacity.hide);
     const income = e.port.duties + e.port.excise + this._taxes.residential + this._taxes.commercial + this._taxes.industrial + this._taxes.office;
-    const expenses = this._serviceCost + roadCost + ADMIN_COST + e.port.theft;
+    this._parkCost = e.parkUpkeep = this.world.parks && this.world.parks.api ? this.world.parks.api.weeklyUpkeep() : 0;
+    const expenses = this._serviceCost + this._parkCost + roadCost + ADMIN_COST + e.port.theft;
     e.income = Math.round(income);
     e.expenses = Math.round(expenses);
     e.net = e.income - e.expenses;
@@ -508,7 +536,7 @@ export class Economy {
       expenses: Math.round(p.expenses),
       net: Math.round(p.income - p.expenses),
       taxes: Object.fromEntries(ZONE_CLASSES.map((k) => [k, Math.round(p.taxes[k])])),
-      services: Math.round(p.services),
+      services: Math.round(p.services), parks: Math.round(p.parks),
       excise: Math.round(p.excise), duties: Math.round(p.duties), theft: Math.round(p.theft),
       roads: Math.round(p.roads),
       admin: Math.round(p.admin),

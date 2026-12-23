@@ -143,7 +143,7 @@ export class PropAssets {
     /* ---------------------------------------------------------- textures */
     const leafA = makeLeafCardTexture(512, 2201, 104, 0.28, 0);
     const leafB = makeLeafCardTexture(512, 3307, 86, 0.24, 0);
-    const blossom = makeLeafCardTexture(512, 5501, 348, 0.46, 2);
+    const blossom = makeLeafCardTexture(512, 5501, 106, 0.24, 2);
     const shrub = makeLeafCardTexture(512, 4409, 98, 0.31, 1);
     const bark = makeBarkTexture(4111);
     const halo = makeHaloTexture();
@@ -348,7 +348,7 @@ export class PropAssets {
     for (const [id, style, seed, leafMat] of [
       ['tree_broad', 0, 17, 'leaves'], ['tree_broad_b', 0, 91, 'leaves_b'], ['tree_small', 2, 73, 'blossom'],
     ]) {
-      const remap = ({ leaves, ...rest }) => ({ ...rest, [leafMat]: leaves });
+      const remap = ({ leaves, blossom, ...rest }) => ({ ...rest, [leafMat]: leaves || blossom });
       K(id, P(remap(makeTree(seed, style)), { tintMat: leafMat }), {
         lodParts: P(remap(makeTree(seed, style, 1)), { tintMat: leafMat }),
         lodDist: 62, maxDist: 430, cap: 380, tint: true,
@@ -388,9 +388,9 @@ export class PropAssets {
     }
     W('torch', pirate.makeTorch(), { maxDist: 240, cap: 160 });
     W('plank_bench', pirate.makePlankBench(), { maxDist: 140, cap: 240 });
-    W('fence_drift', pirate.makeDriftFence(5), { maxDist: 180, cap: 900 });
-    W('fence_drift_b', pirate.makeDriftFence(23), { maxDist: 180, cap: 900 });
-    W('palisade', pirate.makeDriftFence(41, true), { maxDist: 220, cap: 700 });
+    W('fence_drift', pirate.makeDriftFence(5), { maxDist: 125, cap: 640 });
+    W('fence_drift_b', pirate.makeDriftFence(23), { maxDist: 125, cap: 640 });
+    W('palisade', pirate.makeDriftFence(41, true), { maxDist: 150, cap: 460 });
     W('net_rack', pirate.makeNetRack(), { maxDist: 200, cap: 160 });
     W('fish_rack', pirate.makeFishRack(), { maxDist: 170, cap: 120 });
     W('handcart', pirate.makeHandcart(), { maxDist: 180, cap: 160 });

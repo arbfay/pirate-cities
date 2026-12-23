@@ -1,44 +1,45 @@
 // Shared by the economy, build menu, coverage charts and placement tool.
-// Costs in florins, upkeep per week. Capacity units depend on the service.
+// Costs in florins, upkeep per week. Capacity units depend on the service. `w` × `d` × `height` is the building
+// in metres; `plot` is the land it takes, in 8 m cells along the street × back from it.
 export const SERVICE_TYPES = {
   well: {
     name: 'Water Well', group: 'provisions', radius: 245, capacity: 3400, unit: 'residents',
-    cost: 4500, upkeep: 52, workers: 2, w: 12, d: 12, height: 6, color: 0x62caed, icon: '💧',
+    cost: 4500, upkeep: 52, workers: 2, w: 12, d: 12, height: 6, plot: [2, 2], color: 0x62caed, icon: '💧',
     description: 'Fresh water attracts settlers. A well within reach of a pub keeps its kitchen open.',
   },
   granary: {
     name: 'Granary', group: 'provisions', radius: 420, capacity: 7200, unit: 'residents',
-    cost: 14500, upkeep: 185, workers: 9, w: 24, d: 19, height: 11, color: 0xf4bb57, icon: '🌾',
+    cost: 14500, upkeep: 185, workers: 9, w: 24, d: 19, height: 11, plot: [4, 3], color: 0xf4bb57, icon: '🌾',
     description: 'Stores grain for local families. Households settle faster and stay longer when food and water are both available.',
   },
   pub: {
     name: 'Dockside Pub', group: 'community', radius: 215, capacity: 2200, unit: 'patrons',
-    cost: 8200, upkeep: 85, workers: 8, w: 19, d: 17, height: 10, color: 0xf69656, icon: '🍺',
+    cost: 8200, upkeep: 85, workers: 8, w: 19, d: 17, height: 10, plot: [3, 3], color: 0xf69656, icon: '🍺',
     description: 'Earns excise and lifts spirits. Build in well range for full trade. Unwatched crowds cause trouble.',
   },
   church: {
     name: 'Church', group: 'community', radius: 340, capacity: 5000, unit: 'residents',
-    cost: 22500, upkeep: 170, workers: 7, w: 23, d: 29, height: 23, color: 0xffe4b2, icon: '✝',
+    cost: 22500, upkeep: 170, workers: 7, w: 23, d: 29, height: 23, plot: [4, 4], color: 0xffe4b2, icon: '✝',
     description: 'Parish relief helps struggling households stay. Full coverage halves departures during shortages or unemployment.',
   },
   hide: {
     name: 'Treasure Hide', group: 'treasury', radius: 0, capacity: 200000, unit: 'florins',
-    cost: 12500, upkeep: 55, workers: 2, w: 14, d: 13, height: 5, color: 0xfbd66d, icon: '🗝',
+    cost: 12500, upkeep: 55, workers: 2, w: 14, d: 13, height: 5, plot: [2, 2], color: 0xfbd66d, icon: '🗝',
     description: 'Conceals up to ƒ200,000 anywhere in the port. Hidden gold stays spendable and safe from theft. Additional hides stack.',
   },
   watch: {
     name: 'Town Watch', group: 'treasury', radius: 330, capacity: 5000, unit: 'residents',
-    cost: 17500, upkeep: 245, workers: 18, w: 18, d: 18, height: 19, color: 0x87bbdc, icon: '🛡',
+    cost: 17500, upkeep: 245, workers: 18, w: 18, d: 18, height: 19, plot: [3, 3], color: 0x87bbdc, icon: '🛡',
     description: 'Patrols calm pub crowds, protect exposed gold and make nearby homes more valuable.',
   },
   customs: {
     name: 'Customs House', group: 'trade', radius: 380, capacity: 4500, unit: 'jobs',
-    cost: 27500, upkeep: 310, workers: 15, w: 28, d: 21, height: 13, color: 0x82d2a5, icon: '⚓',
+    cost: 27500, upkeep: 310, workers: 15, w: 28, d: 21, height: 13, plot: [4, 3], color: 0x82d2a5, icon: '⚓',
     description: 'Collects duties on staffed shops and workshops in range. Trained navigators bring in more trade.',
   },
   guild: {
     name: 'Navigators’ Guild', group: 'trade', radius: 350, capacity: 850, unit: 'apprentices',
-    cost: 31000, upkeep: 325, workers: 16, w: 24, d: 22, height: 17, color: 0xc5a7f5, icon: '✧',
+    cost: 31000, upkeep: 325, workers: 16, w: 24, d: 22, height: 17, plot: [4, 3], color: 0xc5a7f5, icon: '✧',
     description: 'Trains local apprentices over time. Skilled crews increase customs duties and demand for merchant offices.',
   },
 };

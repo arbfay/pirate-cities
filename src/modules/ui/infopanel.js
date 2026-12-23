@@ -1,6 +1,7 @@
 import { h, svg, setText, clear, fmtInt, fmtPct, fmtMoney } from './dom.js';
 import { icon } from './icons.js';
 import { ZONE_COLORS, ZONE_LABELS, ZONE_SHORT, ROAD_TYPES, SERVICES } from './catalog.js';
+import { PARK_STYLES, PARK_IDS } from '../../shared/parkCatalog.js';
 import { periodOf } from './tooltip.js';
 import { thumb } from './thumbs.js';
 import { streetName, districtName, buildingName, debugId } from './names.js';
@@ -56,6 +57,7 @@ export function createInfoPanel(hud) {
         else if (kind === 'road') ent = world.roads.segments.get(sel.id) || null;
         else if (kind === 'lot') ent = (world.zones.lots || []).find((l) => l.id === sel.id) || null;
         else if (kind === 'service') ent = ((world.services && world.services.list) || []).find((s) => s.id === sel.id) || null;
+        else if (kind === 'park') ent = world.parks.api ? world.parks.api.get(sel.id) : null;
         if (!ent) return { __view: true, kind, icon: 'target', title: `${kind[0].toUpperCase() + kind.slice(1)} #${sel.id}`, sub: 'Details unavailable', fields: [] };
       } else {
         ent = sel;
@@ -67,6 +69,7 @@ export function createInfoPanel(hud) {
     if (kind === 'service') return describeService(ent);
     if (kind === 'road') return describeRoad(ent);
     if (kind === 'lot') return describeLot(ent);
+    if (kind === 'park') return describePark(ent);
     return { __view: true, kind, icon: 'target', title: ent.name || ent.label || `${kind} #${ent.id ?? ''}`, sub: ent.desc || '', fields: [], entity: ent };
   }
   function isServiceRecord(b) {
@@ -186,6 +189,22 @@ export function createInfoPanel(hud) {
     return l;
   }
 
+  function describePark(p) {
+    const def = PARK_STYLES[p.style], api = world.parks.api, chip = '#' + def.color.toString(16).padStart(6, '0'), charm = api.amenityAt(p.x, p.z);
+    const things = (world.parks.decor || []).filter((d) => d.park === p.id).length, district = districtName(p.x, p.z);
+    return {
+      __view: true, kind: 'park', entity: p, icon: def.icon, thumb: 'park:' + p.style, chip, kindLabel: 'Park', title: p.name,
+      sub: `${def.name}${district ? ` · ${district}` : ''}${debugId(`#${p.id}`)}`,
+      fields: [
+        { k: 'Size', v: fmtInt(p.area), small: 'm²', icon: 'ruler' },
+        { k: 'Charm', v: fmtPct(charm), icon: 'happiness', cls: happyCls(charm), bar: charm, barColor: chip },
+        { k: 'Upkeep', v: fmtMoney(-p.upkeep), icon: 'coin', cls: 'is-bad', small: `/ ${per()}` },
+        { k: 'Your additions', v: fmtInt(things), icon: 'decor' },
+      ],
+      focus: { x: p.x, z: p.z, size: Math.max(30, Math.sqrt(p.area)) },
+    };
+  }
+
   function describeLot(l) {
     const type = l.type || 'res-low';
     const short = (s) => s.replace('Low Density ', 'Low ').replace('High Density ', 'High ');
@@ -257,9 +276,20 @@ export function createInfoPanel(hud) {
       hud.tooltip.attach(b, { icon: 'camera', title: 'Focus camera', desc: 'Fly the camera to this entity.' });
       foot.appendChild(b);
     }
-    if (v.kind === 'building' || v.kind === 'road' || v.kind === 'lot' || v.kind === 'service') {
+    if (v.kind === 'park') {
+      const api = world.parks.api, p = v.entity, act = (label, ic, title, desc, fn, to = foot) => { const b = h('button.fc-btn', { 'aria-label': title, onClick: () => { fn(); refresh(); } }, svg(icon(ic)), label); hud.tooltip.attach(b, { icon: ic, title, desc }); to.appendChild(b); };
+      act('Shuffle', 'refresh', 'Another layout', 'Draw the paths, trees and beds again. Free, and your own additions stay.', () => api.restyle(p.id));
+      act('Decorate', 'decor', 'Decorate', 'Stand palms, benches, stalls or cannon in it.', () => hud.selectTool('decor', { type: 'bench' }));
+      const styles = h('div.fc-park-styles', h('span', 'Change to'));
+      foot.appendChild(styles);
+      for (const id of PARK_IDS) if (id !== p.style) {
+        const d = PARK_STYLES[id], cost = Math.max(0, Math.round(p.area * (d.cost - PARK_STYLES[p.style].cost * 0.5) / 10) * 10);
+        act(d.name.split(' ').pop(), d.icon, `Make it a ${d.name}`, `${d.description} ${cost ? 'Costs ' + fmtMoney(cost) + '.' : 'Free.'}`, () => api.restyle(p.id, id), styles);
+      }
+    }
+    if (v.kind === 'building' || v.kind === 'park' || v.kind === 'road' || v.kind === 'lot' || v.kind === 'service') {
       const b = h('button.fc-btn.danger', { onClick: () => hud.selectTool('bulldoze', { target: { kind: v.kind, id: v.entity && v.entity.id } }) }, svg(icon('bulldoze')), 'Demolish');
-      hud.tooltip.attach(b, { icon: 'bulldoze', title: 'Demolish', key: '4', desc: 'Select this for demolition and recover half the cost.' });
+      hud.tooltip.attach(b, { icon: 'bulldoze', title: 'Demolish', key: '5', desc: 'Select this for demolition and recover half the cost.' });
       foot.appendChild(b);
     }
     foot.style.display = foot.childElementCount ? '' : 'none';

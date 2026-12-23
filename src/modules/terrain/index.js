@@ -13,6 +13,7 @@ import { TerrainChunks } from './TerrainChunks.js';
 import { Water } from './Water.js';
 import { Vegetation } from './Vegetation.js';
 import { clamp, smoothstep, lerp } from '../../shared/math.js';
+import { polyBounds } from '../../shared/plots.js';
 
 export const name = 'terrain';
 
@@ -224,6 +225,19 @@ export async function init(ctx) {
       vegetation.clearRect(Math.min(x0, x1) - 1.5, Math.min(z0, z1) - 1.5, Math.max(x0, x1) + 1.5, Math.max(z0, z1) + 1.5);
       return y;
     },
+    /**
+     * Level a plot of any shape or angle ([{x,z}…]) and clear its trees. Streets keep their height: samples
+     * within 2 m of one are left alone. Returns the level used.
+     */
+    levelPlot: (poly, y, falloff = 4) => {
+      if (y == null) y = poly.reduce((sum, p) => sum + hm.getHeight(p.x, p.z), 0) / poly.length;
+      y = Math.max(y, hm.waterLevel + 0.6);
+      const b = polyBounds(poly, falloff);
+      pushDirty(hm.levelPolygon(poly, y, falloff, (x, z) => world.land.nearRoad(x, z, 2)), b.x0, b.z0, b.x1, b.z1);
+      vegetation.clearPolygon(poly, 1);
+      return y;
+    },
+    clearVegetationPolygon: (poly, margin = 0) => vegetation.clearPolygon(poly, margin),
     /**
      * Conform the terrain to a road corridor: `points` = dense centreline samples {x,y,z} with the
      * final bed height in y, `width` = full corridor width, `falloff` = blend metres outside.

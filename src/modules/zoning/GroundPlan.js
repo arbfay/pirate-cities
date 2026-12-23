@@ -42,7 +42,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 /**
  * Band decomposition. Bands run across the lot in v; each band is split into columns given as
- * **absolute u stops** `[uEnd, surf, kind]` (the last stop always runs out to the lot edge).
+ * **absolute u stops** `[uEnd, surf, kind, soft]` (the last stop always runs out to the lot edge).
  * Guarantees the emitted rects tile the lot exactly once, with no overlap and no gap.
  */
 class Bands {
@@ -56,7 +56,7 @@ class Bands {
     for (let i = 0; i < stops.length; i++) {
       const s = stops[i];
       const u1 = i === stops.length - 1 ? this.w : clamp(s[0], u, this.w);
-      if (u1 - u > 0.35) this.out.push({ u0: u, v0, u1, v1, surf: s[1], kind: s[2] });
+      if (u1 - u > 0.35) this.out.push({ u0: u, v0, u1, v1, surf: s[1], kind: s[2], soft: s[3] === true });
       u = u1;
       if (u >= this.w - 0.05) break;
     }
@@ -84,7 +84,7 @@ export function planLot(lot, rng) {
 
   switch (lot.type) {
     case 'res-low': {
-      // suburban plot: footway apron, driveway, mown lawn, planting bed against the back fence
+      // cottage plot: boards at the gate, a trodden way in, grass, and a garden that feeds the house
       const dw = clamp(w * 0.19, 2.8, 3.6);                                  // driveway width
       const margin = clamp(w * 0.12, 0.9, 2.6);
       const dx = flip ? margin : Math.max(margin, w - dw - margin);          // driveway left edge
@@ -98,8 +98,15 @@ export function planLot(lot, rng) {
       if (px > dx + dw + 0.3 && px + pw < w - 0.3) stops.push([px, G, 0], [px + pw, P, KIND.PLAIN]);
       stops.push([w, G, 0]);
       B.band(vDrive - 1.4, stops);
-      B.band(Math.max(0, d - vDrive - 2.1), [[w, G, 0]]);
-      B.rest([w * 0.18, G, 0], [w * 0.82, L, KIND.BED], [w, G, 0]);
+      // behind the house: a kitchen plot in drills on one side, a scratched-up hen yard on the other
+      const garden = clamp((d - vDrive) * 0.5, 0, 11), split = w * (0.42 + 0.16 * r);
+      B.band(Math.max(0, d - vDrive - garden - 1.6), [[w, G, 0]]);
+      if (garden > 3) {
+        // `true`: the edges fray into the grass
+        const bed = [L, KIND.BED, true], yard = [L, KIND.BACKYARD, true], [left, right] = flip ? [bed, yard] : [yard, bed];
+        B.band(garden, [[1.1, G, 0], [split, ...left], [split + 1.1, G, 0], [w - 1.1, ...right], [w, G, 0]]);
+      }
+      B.rest([w, G, 0]);
       break;
     }
     case 'res-high': {
