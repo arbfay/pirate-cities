@@ -20,6 +20,7 @@ export const MODULES = [
   { name: 'props', order: 60, load: () => import('./props/index.js') },
   { name: 'parks', order: 65, load: () => import('./parks/index.js') },
   { name: 'farms', order: 66, load: () => import('./farms/index.js') },
+  { name: 'works', order: 67, load: () => import('./works/index.js') },
   { name: 'traffic', order: 70, load: () => import('./traffic/index.js') },
   { name: 'effects', order: 80, load: () => import('./effects/index.js') },
   { name: 'simulation', order: 90, load: () => import('./simulation/index.js') },

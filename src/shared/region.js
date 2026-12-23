@@ -8,7 +8,8 @@
  *   regionOf(world, cells, opts), joinRegions(world, a, b, opts)   what is left of one after a street, two made into one
  *
  * opts (all optional): min, max  square metres; noun, for the reasons given; suits(x, z), is this ground any good for
- * it; ignore, the id of the area itself; keepZoned, leave plots alone that are zoned but empty
+ * it; level, how upright the ground has to be (y of its normal); pocket, square metres of ground that is no good for it which it
+ * takes along where it lies right inside; ignore, the id of the area itself; keepZoned, leave plots alone that are zoned but empty
  *
  * Region: { cells (register indices), area, x, z (roomiest spot), room (metres clear round it), window,
  *           inside(x, z), edge(x, z) (metres to the edge, positive inside), outline: [[{x, z}…]…] }
@@ -20,21 +21,22 @@ const FILL_REACH = 96;      // how far from the click a block may stretch
 const BRIDGE = 3;           // metres: what two regions side by side may leave between them and still become one
 const NECK = 2.5;           // metres: gaps narrower than twice this do not let a fill leak through
 
-/** Window of register samples covering `bounds`; `open[i]` is 1 where the area may lie. */
-export function openGround(world, bounds, { keepZoned = false, ignore = null, suits = null } = {}) {
+/** Window of register samples covering `bounds`; `open[i]` is 1 where the area may lie, `free[i]` where nothing but the ground itself is against it. */
+export function openGround(world, bounds, { keepZoned = false, ignore = null, suits = null, level = 0.8 } = {}) {
   const land = world.land, { terrain } = world, h = land.half, N = land.N, road = land.syncRoads();
   const i0 = Math.max(1, Math.floor(bounds.x0 + h)), i1 = Math.min(N - 3, Math.ceil(bounds.x1 + h));
   const j0 = Math.max(1, Math.floor(bounds.z0 + h)), j1 = Math.min(N - 3, Math.ceil(bounds.z1 + h));
-  const W = Math.max(0, i1 - i0 + 1), H = Math.max(0, j1 - j0 + 1), open = new Uint8Array(W * H);
-  const win = { i0, j0, W, H, open, N, h, x: (i) => i0 + i - h, z: (j) => j0 + j - h, at: (x, z) => { const i = Math.round(x + h) - i0, j = Math.round(z + h) - j0; return i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i; } };
-  const steep = terrain.getNormal ? (x, z) => terrain.getNormal(x, z).y < 0.80 : () => false;
+  const W = Math.max(0, i1 - i0 + 1), H = Math.max(0, j1 - j0 + 1), open = new Uint8Array(W * H), free = new Uint8Array(W * H);
+  const win = { i0, j0, W, H, open, free, N, h, x: (i) => i0 + i - h, z: (j) => j0 + j - h, at: (x, z) => { const i = Math.round(x + h) - i0, j = Math.round(z + h) - j0; return i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i; } };
+  const steep = terrain.getNormal ? (x, z) => terrain.getNormal(x, z).y < level : () => false;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const k = (j0 + j) * N + i0 + i, x = win.x(i), z = win.z(j);
     if (road[k]) continue;
     const c = land.at(x, z);
     if (c && c.id !== ignore) continue;
-    if (terrain.isWater(x, z) || steep(x, z) || (suits && !suits(x, z))) continue;
-    open[j * W + i] = 1;
+    if (terrain.isWater(x, z)) continue;
+    free[j * W + i] = 1;
+    if (!steep(x, z) && !(suits && !suits(x, z))) open[j * W + i] = 1;
   }
   // somebody's garden is taken; ground that is only zoned is not, unless asked to keep it
   for (const lot of (world.zones && world.zones.lots) || []) {
@@ -42,7 +44,7 @@ export function openGround(world, bounds, { keepZoned = false, ignore = null, su
     const b = polyBounds(lot.poly);
     if (b.x1 < bounds.x0 || b.x0 > bounds.x1 || b.z1 < bounds.z0 || b.z0 > bounds.z1) continue;
     for (let j = Math.max(0, Math.floor(b.z0 + h) - j0); j <= Math.min(H - 1, Math.ceil(b.z1 + h) - j0); j++) {
-      for (let i = Math.max(0, Math.floor(b.x0 + h) - i0); i <= Math.min(W - 1, Math.ceil(b.x1 + h) - i0); i++) if (open[j * W + i] && inPoly(lot.poly, win.x(i), win.z(j))) open[j * W + i] = 0;
+      for (let i = Math.max(0, Math.floor(b.x0 + h) - i0); i <= Math.min(W - 1, Math.ceil(b.x1 + h) - i0); i++) if (free[j * W + i] && inPoly(lot.poly, win.x(i), win.z(j))) open[j * W + i] = free[j * W + i] = 0;
     }
   }
   return win;
@@ -73,7 +75,7 @@ function flood(start, W, H, ok, limit = Infinity) {
 }
 
 /** Turn a mask into a region: drop slivers, keep the largest piece, measure it. */
-export function toRegion(win, mask, { near = null, min = MIN, max = MAX, noun = 'park' } = {}) {
+export function toRegion(win, mask, { near = null, min = MIN, max = MAX, noun = 'park', pocket = 0 } = {}) {
   const { W, H } = win;
   // open by 1.2 m: strips too thin to walk along are not worth having
   const thick = clearance(mask, W, H), core = new Uint8Array(W * H);
@@ -95,6 +97,13 @@ export function toRegion(win, mask, { near = null, min = MIN, max = MAX, noun = 
     if (a * a + b * b > 5) continue;
     const i = (c % W) + a, j = Math.floor(c / W) + b, n = j * W + i;
     if (i >= 0 && j >= 0 && i < W && j < H && mask[n] && !keep[n]) { keep[n] = 1; area++; }
+  }
+  // a crag in the middle of it that nobody else has comes along
+  if (pocket) for (let k = 0, met = new Uint8Array(W * H); k < keep.length; k++) {
+    if (keep[k] || met[k]) continue;
+    const { cells } = flood(k, W, H, (n) => !keep[n]);
+    for (const c of cells) met[c] = 1;
+    if (cells.length <= pocket && cells.every((c) => { const i = c % W; return win.free[c] && i && i < W - 1 && c >= W && c < W * (H - 1); })) { for (const c of cells) keep[c] = 1; area += cells.length; }
   }
   return measure(win, keep, area, { min, max, noun });
 }

@@ -30,6 +30,8 @@ const CONTACT = {
   net_rack: { r: [2.00, 0.95], rot: true }, fish_rack: { r: [1.60, 0.85], rot: true },
   timber_stack: { r: [1.00, 2.40], rot: true }, rowboat: { r: [1.15, 2.60], rot: true },
   anchor: { r: [0.95, 0.75], rot: true }, rope_coil: { r: [0.52, 0.52] }, shot: { r: [0.42, 0.42] },
+  log_pile: { r: [1.75, 2.70], rot: true }, saw_pit: { r: [1.20, 2.90], rot: true }, dye_pile: { r: [1.25, 0.75], rot: true },
+  block_stack: { r: [2.10, 1.60], rot: true }, ore_heap: { r: [1.60, 1.60] }, mine_head: { r: [2.30, 1.80], rot: true },
   cookfire: { r: [0.95, 0.95] }, pillory: { r: [1.20, 1.05], rot: true }, rock_small: { r: [0.34, 0.34] },
 };
 

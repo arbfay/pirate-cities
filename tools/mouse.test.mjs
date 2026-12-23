@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { town } from './town.mjs';
 import { callOff } from '../src/modules/tools/index.js';
 import { createRoadTool } from '../src/modules/tools/roadtool.js';
-import { createFarmTool } from '../src/modules/tools/farmtool.js';
+import { createFarmTool } from '../src/modules/tools/landtool.js';
 import { createParkTool, createDecorTool } from '../src/modules/tools/parktool.js';
 import { createZoneTool } from '../src/modules/tools/zonetool.js';
 

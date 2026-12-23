@@ -126,6 +126,7 @@ export function createInfoView(hud) {
     if (id === 'land') {
       const t = world.farms && world.farms.api ? world.farms.api.totals() : null;
       if (t) for (const use of Object.keys(t)) push(world.farms.api.uses[use].name, t[use].fields ? `${fmtInt(t[use].area * 1000)} m²` : 'none yet');
+      for (const [w, kind] of [['woods', 'wood'], ['quarries', 'quarry']]) { const api = world[w] && world[w].api, s = api ? api.totals() : {}; for (const use of Object.keys(s)) if (s[use].areas || kind === 'wood') push(api.uses[use].name, s[use].areas ? `${fmtInt(s[use].area * 1000)} m²` : 'none yet'); }
       push('Town fed by its own', fmtPct(eco.needs ? eco.needs.fed : 0));
     }
     return rows;

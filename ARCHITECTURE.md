@@ -16,7 +16,7 @@ tools/**                                       verification tooling (shot.mjs, c
 docs/requests/<module>.md                      if you need a change in core, write it here (what + why). Do not edit core.
 ```
 
-Modules (init order): `terrain → environment → roads → zoning → buildings → props → parks → farms → traffic → effects → simulation → tools → ui → audio`, then `demo`.
+Modules (init order): `terrain → environment → roads → zoning → buildings → props → parks → farms → works → traffic → effects → simulation → tools → ui → audio`, then `demo`.
 
 ## 2. Module interface
 
@@ -71,14 +71,15 @@ A module that throws at import/init is isolated (recorded in `window.__game.modu
 | `buildings` | buildings | `version, list:[], api` (see §5) — emit `building:added / building:removed / building:levelup` |
 | `parks` | parks | `version, list, decor, api` (see §5a) — emit `parks:changed { type, entity, version }` |
 | `farms` | farms | `version, list, api` (see §5a) — emit `farms:changed { type, entity, version }` |
+| `woods`, `quarries` | works | `version, list, api` (see §5a) — emit `woods:changed`, `quarries:changed { type, entity, version }` |
 | `landing` | core | where the settlers came ashore, `{ x, z, name }`; null in the demo town (see §5b) |
 | `props` | props | `api:{ refresh(), place(kind, items), placeSet(owner, items), removeSet(owner) }` — `placeSet` replaces everything one owner has standing about, at once and without a re-scatter (parks, yards, decorations); `place` pins set dressing that another module owns (`items`: `{x, z, yaw?, y?, s?}`); it survives `refresh()` |
 | `traffic` | traffic | `api:{ setDensity(f) }, vehicles, pedestrians` |
 | `services` | simulation | `{ api, list, types, version }` (World seeds `list: []`, `version: 0` so readers never see `undefined`) — `api.place(type,x,z)`, `coverageAt(x,z)`, `setInfoView(view)`; records `{ id, type, name, x, y, z, yaw, w, d, height, radius, capacity, upkeep, workers, state, siteFactor, efficiency, plot:{ poly, front, back, cols, depth, w, d } }`; `api.canPlace(type,x,z,opts)` → `{ ok, reason, site, clears }`; events `service:added`, `service:removed`, `services:changed`. Service buildings are rendered by simulation (visuals.js) |
 | `audio` | audio | `api: { unlock, setVolume, setMuted, toggle }`; events in: `audio:volume` (number or `{master, ambience, sfx, ui, muted}`), `audio:mute`, `audio:play(name)` (hover, click, toggle, select, place, road, zone, bulldoze, notify, error), `audio:sfx {kind,x,z}` (cannon, pipe, conch, thunder, bell, carpass); events out: `audio:ready`, `audio:state` |
-| `economy` | simulation | `money, population, households, jobs, workers, employed, unemployment, income, expenses, net` (all flows are **per game week**, `economy.period === 'week'`), `taxRate, happiness, demand{homes,market,workshops,waterfront}, demandByUse{per use}, uses{per use → built, residents, jobs, taxed, pays}, needs{supplied, fed, fish, crops, builders, cargo}, farms{hands, eaten, leaf, cured, sold}, busy{shop, craft, fishing, wharf}, spirit (see §5d), food, grain, grainPrice, thirst, education, pollution, congestion, landValue, coverage{local service→0..1}, disorder, amenity (what parks give the average resident, 0..1), parkUpkeep, taxes{per zone}, taxMood (what the rates do to happiness), costs{services,parks,farms,roads,admin,grain}, port{protectedGold,storage,exposed,theft,excise,duties}, budget, milestone, alerts[]`. `World` pre-seeds `minute/weekday/totalDays` and `employed/unemployment/net/period` so the HUD can bind before the simulation initialises. |
+| `economy` | simulation | `money, population, households, jobs, workers, employed, unemployment, income, expenses, net` (all flows are **per game week**, `economy.period === 'week'`), `taxRate, happiness, demand{homes,market,workshops,waterfront}, demandByUse{per use}, uses{per use → built, residents, jobs, taxed, pays}, needs{supplied, fed, fish, crops, builders, cargo}, farms{hands, eaten, leaf, cured, sold}, works{hands, dyewood, ore, sold}, stock{timber, stone}, materials{made, logs, sawn, repairs, building, landed, owed, room, due} (see §5e), busy{shop, craft, fishing, wharf}, spirit (see §5d), food, grain, grainPrice, thirst, education, pollution, congestion, landValue, coverage{local service→0..1}, disorder, amenity (what parks give the average resident, 0..1), parkUpkeep, taxes{per zone}, taxMood (what the rates do to happiness), costs{services,parks,farms,works,roads,admin,grain,materials}, port{protectedGold,storage,exposed,theft,excise,duties}, budget, milestone, alerts[]`. `World` pre-seeds `minute/weekday/totalDays` and `employed/unemployment/net/period` so the HUD can bind before the simulation initialises. |
 | `env` | environment | sun/sky/fog/weather/wind/nightFactor (also calls `engine.setSun/setHemisphere/setFog/setEnvironment/setExposure`) |
-| `tool` | ui / tools | `active` ('select','road','zone','farm','service','park','decor','bulldoze',…), `options` |
+| `tool` | ui / tools | `active` ('select','road','zone','farm','wood','quarry','service','park','decor','bulldoze',…), `options` |
 | `selection` | tools | selected entity `{ kind:'building'|'road'|'lot', id }` |
 
 ## 5. Public module APIs
@@ -130,24 +131,29 @@ building = { id, lotId, prints:[{ x, z, w, d, yaw }] (each house and shed, for c
 Everything that stands on the ground agrees on whose ground it is through `world.land`, a 1 m raster of the map.
 
 ```js
-land.claim(id, { kind:'service'|'park'|'farm'|'landmark', poly | cells, entity })   land.release(id)
+land.claim(id, { kind:'service'|'park'|'farm'|'wood'|'quarry'|'landmark', poly | cells, entity })   land.release(id)
 land.at(x, z) → claim | null       land.isRoad(x, z)     land.nearRoad(x, z, pad)
 land.survey(poly) → { road, water, outside, claims, lo, hi }                 land.onChange(fn)
 ```
 
-Streets are read from the network and never claimed. Zoning drops cells on a claim; zoned lots are not claims, so they give way to a public building, a drawn park or a field, but parks and fields flow round a lot somebody has built on. Public buildings are refused on any claim, streets are refused through public buildings and landmarks, and a street through a park or a field trims it or cuts it in two.
+Streets are read from the network and never claimed. Zoning drops cells on a claim; zoned lots are not claims, so they give way to a public building, or any area the player draws, but areas flow round a lot somebody has built on. Public buildings are refused on any claim, streets are refused through public buildings and landmarks, and a street through an area trims it or cuts it in two. What each kind of area is called, and what it says when it is in the way, is in `src/shared/areaKinds.js`: ask `isArea(kind)` rather than listing kinds.
 
 **What the land is good for** is `world.terrain.api.land` (`src/modules/terrain/Land.js`), all pure functions of the seed:
 
 ```js
-land.soil(x, z)  land.woods(x, z)  land.stone(x, z) → 0..1     // as the settlers found it: levelling a plot changes nothing
-land.survey(x, z) → { dry, room, soil, woods, stone, sea, quay }  // shares of the dry ground within 300 m, metres to the water
+land.soil(x, z)  land.woods(x, z)  land.stone(x, z)  land.ore(x, z) → 0..1     // as the settlers found it: levelling a plot changes nothing
+land.veins() → [{ x, z, r }]                                     // copper: none, one or two on a map
+land.survey(x, z) → { dry, room, soil, woods, stone, sea, quay, copper }  // shares of the dry ground within 300 m, metres to the water and to copper
 land.landings() → [{ id, name, says, x, z, survey }]             // up to five places worth landing at
 landOf(seed)                                                     // the same land without a map: the start screen uses this
-terrain.api.setLandChart('land' | 'soil' | null)                 // ink it into the ground
+terrain.api.setLandChart('land' | 'soil' | 'woods' | 'rock' | 'ore' | null, by)   // ink it into the ground, for a tool or for the Charts view
+terrain.api.terrace(bounds, rise, depth, wander)                 // cut benches into a hillside, and keep the mesh fine round them
+terrain.api.resizeTrees(bounds, fn(tree, i) → 0..1 | null)       // fell trees, let them grow
 ```
 
-**Areas.** Parks and fields are both sets of 1 m samples of the register, found by `src/shared/region.js` and kept by `Areas` in `src/shared/areas.js`: taking ground, joining a neighbour of the same type, giving way to streets, refunds and undo. A new kind of area (woods, quarries) extends `Areas`, says what it is in `is` (limits, prices, which ground `suits`) and fills in the hooks.
+**Areas.** Parks, fields, woods and quarries are all sets of 1 m samples of the register, found by `src/shared/region.js` and kept by `Areas` in `src/shared/areas.js`: taking ground, joining a neighbour of the same type, giving way to streets, refunds and undo. A new kind of area extends `Areas`, says what it is in `is` (limits, prices, which ground `suits`) and fills in the hooks.
+
+**Worked ground.** Fields, woods and quarries extend `Worked` (`src/shared/worked.js`), which adds a street that has to reach them, a crew, a second use to change to, and one number that belongs to the ground and not to whoever works it: how worn the soil is, how many trees still stand, how much of a vein is left. `is.ground` names it and `is.fresh` is its value on untouched ground. It is remembered in 4 m squares when an area goes (`src/shared/groundMemory.js`), read back when somebody draws there again, and kept level through growing, trimming, cutting in two and undo, so nothing is gained by giving ground up and taking it again. Model tests have to hold that line: `tools/land.test.mjs`, `tools/works.test.mjs`.
 
 Plane geometry goes through `src/shared/plots.js` (`fromLocal`, `rectPoly`, `inRect`, `holds`, `sharedArea`, `buildable`). `yaw` is always THREE's rotation about +Y, so a building's front points along `(sin yaw, cos yaw)`. The tools overlay draws in the XZ plane, where that rotation runs the other way: pass it `-yaw`.
 
@@ -172,12 +178,23 @@ yieldOf(field) → 0..1   harvest(use, m², soil, worn)   totals() → per use {
 
 `use` is `'crops'` or `'tobacco'`; everything that tells them apart is in `src/shared/farmCatalog.js`. The economy asks for `totals()` once a game hour, and tells the fields with `hour(worked)` what share of the hands turned up, which is what makes crops grow and soil wear. How far each field has grown reaches the shaders through one small texture, so growing rebuilds nothing. Wear belongs to the ground, not to the field: a field that is pulled down leaves it there, it rests while the ground lies empty, and the next field sown over it takes it on. `tools/land.test.mjs` covers the land, the landing places and the fields, and `tools/mouse.test.mjs` the drawing itself: clicks, drags, Escape.
 
+**woods.api and quarries.api** (`src/modules/works`: `woods.js` and `quarries.js` hold the rules, `layout.js` places the camp and the gear, `woodlook.js` fells the terrain's own trees, `quarrylook.js` cuts and paints the benches, `tracks.js` lays the cart track to the street)
+
+```js
+survey / create / sow / remove / get / at / totals / hour     // as for farms; survey adds thick, stand, gives, lasting (woods) or rock, ore, vein, gives (quarries)
+wants(area) → hands it has work for      givesNow(area) → loads or florins a week with a full crew
+woods.api.setSpare(id, bool)             // leave four trees in ten, or fell them all
+quarries.api.canChange(quarry, use)      // copper only where there is some
+```
+
+Uses are `'timber' | 'dyewood'` and `'stone' | 'ore'`, all figures in `src/shared/workCatalog.js`. How thickly a wood is grown is measured again every hour and after every step of undo, because neighbours clear its edges. The trees that fall are the ones nearest the camp first; a tree's `size` (0..1) grows back once a day. `?showcase=works` has two woods and two quarries.
+
 ## 5b. Start screen and world modes
 
 The game boots into one of two worlds, chosen by the player before anything is generated:
 
 - **New city** — an empty map built from the player's seed. No roads, no zones, no buildings. The player chooses where to land on a second page (`menu/landing.js`), finds a camp there (`src/shared/camp.js`) and lays the first road with the road tool.
-- **Demo city** — `src/demo/DemoCity.js` runs and grows a city of roughly 16,000 people.
+- **Demo city** — `src/demo/DemoCity.js` runs and grows a port of six to seven thousand people.
 
 `src/modules/menu/index.js` is imported **directly by `src/main.js` before the module loop**, because the
 player's seed has to reach the terrain generator. Its `init()` is therefore a no-op. Contract:
@@ -203,7 +220,7 @@ for `game:start`; it must not assume a demo city exists.
 `world.history` undoes what the player builds, paints and pulls down, last thing first, 40 steps deep. The town goes on living between an action and its undo, so an entry holds only the difference that one action made: undoing a street takes back the street, its price, its cuttings and the houses along it, while taxes earned and houses built elsewhere in the meantime stay. Undoing is itself recorded, and that entry is the redo.
 
 - **Tools** wrap every change in `env.act(label, fn)`; anything else a player can click uses `world.history.run(label, fn)`. All that happens while one mouse button is down becomes one step. The label is what the player reads ("Undone: Muddy lane").
-- **Modules** that own something the player can change hand in a *keeper* with `world.history.keep(name, { look, diff, put, settle?, after? })`: `look()` notes references before an action, `diff(before)` says what has changed since, `put(diff, entry)` puts it back. `settle()` does at once what the module would leave for the next frame, so that everything an action causes belongs to it. The seven keepers run in the order streets, public buildings, parks, fields, plots, houses, ground.
+- **Modules** that own something the player can change hand in a *keeper* with `world.history.keep(name, { look, diff, put, settle?, after? })`: `look()` notes references before an action, `diff(before)` says what has changed since, `put(diff, entry)` puts it back. `settle()` does at once what the module would leave for the next frame, so that everything an action causes belongs to it. The nine keepers run in the order streets, public buildings, parks, fields, woods, quarries, plots, houses, ground. An entry also remembers the timber and stone it used: undo puts them back in the yard, and redo buys what the yard no longer has.
 - Put back the same objects under the same ids. Plots know their streets, and houses their plots, by id.
 - Houses shape the ground too, whenever they go up. The ground keeper (`terrain/undo.js`) enters that in the step before, so it is levelled back when the house goes, and leaves the ground alone round a newer house that stays.
 - Changes made through the module APIs directly (scripts, the demo city) are not recorded. If streets or public buildings change that way, the history forgets everything rather than undo onto a town it does not know.
@@ -219,7 +236,7 @@ What the uses do for each other is kept in `economy.needs`, all 0..1 and worked 
 | `supplied` | shop workers against population | up to 25 points of happiness |
 | `fed` | fishermen against population, at most 0.6 (`fish`), and food crops for the rest (`crops`) | food in every home, and less grain to buy |
 | `builders` | builders' yards against population | plots are taken up, built and improved up to 60 % faster (`buildings`); 30 % less upkeep |
-| `cargo` | warehouses against trading houses, curing sheds and tobacco fields | the first two earn 50–100 % of their worth |
+| `cargo` | warehouses against trading houses, curing sheds, tobacco fields, dye-wood and copper | the first two and the last two earn 50–100 % of their worth |
 
 Three things keep either use of a zone from being the right answer everywhere:
 
@@ -233,9 +250,20 @@ Paint belongs to a plot's own cells, not to map squares: at an angle to the map 
 
 Painting another use of the **same** zone over a built plot converts it: `ZoneGrid` takes the plot whole if the brush covers half of it or its middle is on it, `buildings` keeps the house and its level and puts it back under scaffolding. Another zone clears the plot as before. `node --test tools/uses.test.mjs` covers the table, the coast, changes of use on the real houses (`tools/houses.mjs`) and the balance: in every zone the town that earns most must have some of both uses. The reasons behind all this, and what comes next, are in [DESIGN.md](DESIGN.md).
 
+## 5e. Timber and stone
+
+`economy.stock` is what lies in the town's yard, in cartloads; `src/modules/simulation/yard.js` moves it once a game hour and `economy.materials` reports the flows per week. Prices, reserves and what everything is made of are in `src/shared/materials.js` (`houseNeeds`, `bill`, `settle`).
+
+- **In**: logs and blocks from woods and quarries, of which builders' yards lose nothing and an axe 40 %; and ships, which fill up the reserve and whatever houses are waiting for, `LANDED` loads a week and more with warehouses. Ships are paid off over the following hours (`costs.materials`).
+- **Out**: houses going up or being improved, repairs, and what the player builds. Public buildings and streets take from the stock and buy the rest on the spot, so `cost` in the catalogues is only the florins, and `bill(stock, need)` → `{ use, buy, cost }` says what comes out of the yard and what buying the rest adds.
+- **Waiting**: `building.owed` is what a house still needs, or null. It stops at the frame until the yard delivers, and no new house starts while six are waiting.
+- `yard.space(m)` is the room left. When it runs out the woodcutters rest and the trees stay.
+
+`node --test tools/works.test.mjs` covers woods, quarries, the yard and what they are worth to a town.
+
 ## 6. Events
 
-`terrain:ready`, `roads:changed`, `zones:changed`, `building:added`, `building:removed`, `sim:tick` (once per game minute), `economy:changed`, `time:tick` (every frame with `{hour, day}`), `time:set`, `time:speed`, `weather:set`, `tool:select (tool, options)`, `tool:changed`, `entity:selected` — payload `{ kind:'building'|'road'|'lot'|'service'|'park'|'farm', id, entity }` or `null` on deselect (tools MUST include `entity`), `infoview:changed { view:'traffic'|'landvalue'|'pollution'|'happiness'|'power'|'water'|'zoning'|'land'|null, buildings, terrain }` (emitted by ui; roads/buildings/terrain tint accordingly), `notification` `{ kind, title, text }`, `service:added`, `services:changed`, `parks:changed`, `farms:changed`, `history:changed { undo, redo, did }` (labels or null; `did` is `'undo'`, `'redo'` or null), `audio:*` (see §4), `assets:progress`, `engine:resize`, `modules:ready`, `game:ready`.
+`terrain:ready`, `roads:changed`, `zones:changed`, `building:added`, `building:removed`, `sim:tick` (once per game minute), `economy:changed`, `time:tick` (every frame with `{hour, day}`), `time:set`, `time:speed`, `weather:set`, `tool:select (tool, options)`, `tool:changed`, `entity:selected` — payload `{ kind:'building'|'road'|'lot'|'service'|'park'|'farm'|'wood'|'quarry', id, entity }` or `null` on deselect (tools MUST include `entity`), `infoview:changed { view:'traffic'|'landvalue'|'pollution'|'happiness'|'power'|'water'|'zoning'|'land'|null, buildings, terrain }` (emitted by ui; roads/buildings/terrain tint accordingly), `notification` `{ kind, title, text }`, `service:added`, `services:changed`, `parks:changed`, `farms:changed`, `history:changed { undo, redo, did }` (labels or null; `did` is `'undo'`, `'redo'` or null), `audio:*` (see §4), `assets:progress`, `engine:resize`, `modules:ready`, `game:ready`.
 `events.listenerCount(name)` tells you whether anyone handles an event. `events.mute(name|names)` drops an event until the returned fn is called — for scripted world-building only (the demo city fabricates nine weeks of history and must not emit nine weeks of `notification` toasts); never in steady state.
 
 ## 6b. Showcase (mandatory)
@@ -260,7 +288,7 @@ node tools/check.mjs --url 'http://127.0.0.1:5180/?demo=1&quality=low' --frames 
 For performance comparisons, use `measuredFps` and `p95FrameMs` from the check script. They measure elapsed time between game frames. The older `fpsEstimate` uses CPU time alone and can miss GPU stalls. Keep the camera, seed, viewport and hardware constant, and record `stats.size` for the internal render resolution. Low caps the 3D scene at 1280 × 720 pixels by area and Medium at 1920 × 1080. The interface uses the full viewport. Omit `--cpu 4` for normal speed. The flag slows the browser CPU during gameplay and leaves the GPU unchanged.
 
 Then **Read the PNG(s)** and inspect the `.log.json` (GPU string, errors, draw calls, fps). URL params: `?seed=…&time=…&cam=…&quality=…&weather=…&demo=0&focus=terrain,environment`. `--eval "__game.setTool('zone')"` runs JS before the shot; `--view '{"target":{"x":..,"z":..},"distance":..,"yaw":..,"pitch":..}'` sets a raw camera. `window.__game` exposes `world, scene, camera, setCamera, setTime, setWeather, setTool, stats(), sceneSummary(), presets`. A preset may carry `time` (`{ target, distance, yaw, pitch, time: 16.2 }`) and `setCamera` applies it; an explicit `--time` still wins. Demo/other code can add presets (`__game.presets.downtown = {...}`).
-The demo city (`src/demo/DemoCity.js`, `?demo=1`) places the eight port services through the same API used by the build menu. They take plots on the street and the houses fill the rest of the block. Its parks go through the parks API as well.
+The demo city (`src/demo/DemoCity.js`, `?demo=1`) places the eight port services through the same API used by the build menu. They take plots on the street and the houses fill the rest of the block. Its parks, fields, woods and quarries go through their own APIs as well.
 
 The catalogue in `src/shared/portServices.js` supplies prices, footprints, capacities and units to the simulation and HUD. Seven services have local coverage. Water wells and granaries support settlement, churches reduce departures, and pubs earn excise. A pub's trade ranges from 40% to 100% according to well coverage at its site. Adding or removing a well refreshes the affected trade and pub coverage before the next hourly update. Watch patrols reduce disorder and theft. Customs coverage is weighted by the jobs in the market, workshops and waterfront. The guild trains apprentices over time and raises duties through the economy's skill variable (`education`).
 

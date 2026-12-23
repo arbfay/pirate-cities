@@ -82,6 +82,12 @@
 .fc-brand-city { font-family: var(--fc-display); color:var(--fc-accent-2); font-weight: 800; font-size: 15px; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; border-radius: 4px; padding: 0 2px; cursor: text; }
 .fc-brand-city:hover { background: rgba(255, 255, 255, 0.06); }
 .fc-brand-city:focus { outline: 1px solid rgba(var(--fc-accent-rgb), 0.6); background: rgba(0, 0, 0, 0.25); }
+.fc-yard { display: flex; flex-direction: column; justify-content: center; gap: 3px; height: 100%; padding: 0 8px; background: none; border: 0; border-radius: 4px; color: inherit; font: inherit; cursor: pointer; }
+.fc-yard:hover { background: rgba(255, 255, 255, 0.06); }
+.fc-yard span { display: flex; align-items: center; gap: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.fc-yard .fc-icon { font-size: 15px; }
+.fc-yard b { min-width: 3ch; text-align: right; font-weight: 700; }
+.fc-yard b.is-neg { color: #ff8f7a; }
 .fc-brand-sub { display: flex; flex-direction: column; gap: 3px; white-space: nowrap; cursor: help; }
 .fc-ms-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fc-muted); }
 .fc-ms-badge .fc-icon { font-size: 13px; color: #ffd66b; filter: drop-shadow(0 0 4px rgba(255, 214, 107, 0.45)); }

@@ -6,6 +6,7 @@
  * Park:  { id, kind: 'park', style, name, seed, x, z, area, bounds, outline, region, layout, cleared, decor }
  * Decor: { id, kind: 'decor', type, prop, x, z, yaw, s, r, park }   park = id of the park it stands in, or null
  */
+import { AREA_KINDS, isArea } from '../../shared/areaKinds.js';
 import { PARK_STYLES, PARK_REFUND, PARK_MIN, PARK_MAX, DECOR } from '../../shared/parkCatalog.js';
 import { Areas } from '../../shared/areas.js';
 import { hash2 } from '../../shared/random.js';
@@ -18,7 +19,8 @@ const NAMES = {
   garden: ['Surgeon’s Garden', 'Physic Garden', 'The Apothecary’s Beds', 'Feverfew Garden', 'Aloe Court', 'Madame’s Garden', 'The Lime Walk'],
   battery: ['King’s Teeth', 'The Half Moon', 'Black Battery', 'Gunner’s Rest', 'Old Thunder', 'The Watchdogs', 'Powder Point'],
 };
-const HOLDS = { landmark: 'this ground is taken', farm: 'a field grows here' };
+/** Decorations stand anywhere else: in parks, in yards, on open ground. */
+const HOLDS = { landmark: 'this ground is taken', ...Object.fromEntries(['farm', 'wood', 'quarry'].map((k) => [k, AREA_KINDS[k].blocks])) };
 
 const PARK = { kind: 'park', key: 'style', noun: 'park', types: PARK_STYLES, refund: PARK_REFUND, min: PARK_MIN, max: PARK_MAX };
 
@@ -175,7 +177,7 @@ export class ParksModel extends Areas {
     this.onDecor();
     this._bump('decor', null);
   }
-  _sown(d) { const c = this.world.land.at(d.x, d.z); return !!c && c.kind === 'farm'; }
+  _sown(d) { const c = this.world.land.at(d.x, d.z); return !!c && c.kind !== 'park' && isArea(c.kind); }
   _plotted(d) { return ((this.world.services && this.world.services.list) || []).some((s) => s.plot && inPoly(s.plot.poly, d.x, d.z) && inRect(s, d.x, d.z, 0.5)); }
 
   // ------------------------------------------------------------------ undo (see core/History)

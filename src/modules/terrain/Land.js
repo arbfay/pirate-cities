@@ -9,12 +9,15 @@
  *     soil(x, z)    0..1  how well a field does: flat, low ground within reach of fresh water is best
  *     woods(x, z)   0..1  how thickly it was wooded when the settlers came
  *     stone(x, z)   0..1  bare rock at or near the surface
- *     survey(x, z)  { dry, room, soil, woods, stone, sea, quay } for the ground within SURVEY metres:
- *                   shares of the dry land, metres to the sea, metres to water a ship's boat can reach
+ *     ore(x, z)     0..1  copper in that rock: a vein or two on some maps, none on the others
+ *     survey(x, z)  { dry, room, soil, woods, stone, sea, quay, copper } for the ground within SURVEY metres:
+ *                   shares of the dry land, metres to the sea, to water a ship's boat can reach and to the nearest copper
+ *     veins()       where the copper is: [{ x, z, r }]
  *     landings()    the places worth landing at, best first (see findLandings)
  */
 import { SimplexNoise } from '../../shared/noise.js';
 import { clamp01, smoothstep } from '../../shared/math.js';
+import { makeRng, hash2 } from '../../shared/random.js';
 import { Heightmap, CoarseGrid } from './Heightmap.js';
 import { makeGroundControl } from './GroundControl.js';
 
@@ -82,14 +85,47 @@ export function makeLand(hm, ground, heightAt = (x, z) => hm.getHeight(x, z)) {
       if (ground.forestMask(px, pz, h, s) > 0.45) wood++;
       if (stoneOf(px, pz, h, s) > 0.4) rock++;
     }
-    const n = Math.max(1, dry);
-    return { dry: dry / all, room: room / Math.max(1, all), soil: good / n, woods: wood / n, stone: rock / n, sea: Math.max(0, hm.coastZ(x) - z), quay: quay(x, z) };
+    const n = Math.max(1, dry), near = veins().reduce((d, v) => Math.min(d, Math.hypot(v.x - x, v.z - z)), Infinity);
+    return { dry: dry / all, room: room / Math.max(1, all), soil: good / n, woods: wood / n, stone: rock / n, sea: Math.max(0, hm.coastZ(x) - z), quay: quay(x, z), copper: near };
   }
 
-  const land = { seed: hm.seed, soil, woods, stone, quay, survey, half, waterLevel: wl, height, slope: slopeAt, dry: (x, z) => height(x, z) - wl > 0.9 };
+  let copper = null;
+  const veins = () => (copper = copper || findVeins({ seed: hm.seed, half, stone, slope: slopeAt, dry: (x, z) => height(x, z) - wl > 0.9 }));
+  const ore = (x, z) => {
+    let best = 0;
+    for (const v of veins()) { const d = Math.hypot(x - v.x, z - v.z) / v.r; if (d < 1.25) best = Math.max(best, smoothstep(1.1, 0.35, d + 0.3 * patchy.fbm2D(x / 30 + 9, z / 30 - 5, 2))); }
+    return best > 0 && stone(x, z) >= 0.3 ? best : 0;
+  };
+
+  const land = { seed: hm.seed, soil, woods, stone, ore, veins, quay, survey, half, waterLevel: wl, height, slope: slopeAt, dry: (x, z) => height(x, z) - wl > 0.9 };
   let flags = null;
   land.landings = () => (flags = flags || findLandings(land));
   return land;
+}
+
+const VEINS = [0.42, 0.85];      // below the first: no copper on this map; above the second: two veins
+/**
+ * Where the copper is. A vein lies in the rock, but where a cart can get to it: near ground a street can climb.
+ */
+function findVeins({ seed, half, stone, slope, dry }) {
+  const rng = makeRng(hash2(seed, 2903)), luck = rng(), out = [], R = half * 0.86;
+  for (let want = luck < VEINS[0] ? 0 : luck < VEINS[1] ? 1 : 2; want > 0; want--) {
+    let best = null, top = 0;
+    for (let n = 0; n < 260; n++) {
+      const x = (rng() * 2 - 1) * R, z = (rng() * 2 - 1) * R;
+      if (stone(x, z) < 0.6 || out.some((v) => Math.hypot(v.x - x, v.z - z) < 600)) continue;
+      let rock = 0, way = 0;
+      for (let k = 0; k < 12; k++) {
+        const a = k / 12 * Math.PI * 2, sx = Math.sin(a), cz = Math.cos(a);
+        if (stone(x + sx * 34, z + cz * 34) >= 0.4) rock++;
+        if (dry(x + sx * 85, z + cz * 85) && slope(x + sx * 85, z + cz * 85) < 0.014) way++;
+      }
+      const v = Math.min(rock, 9) / 9 * Math.min(way, 3) / 3 * (0.8 + 0.2 * rng());
+      if (v > top) { top = v; best = { x, z, r: 46 + 26 * rng() }; }
+    }
+    if (best && top > 0.4) out.push(best);
+  }
+  return out;
 }
 
 /** What a place is called and why one would land there, by what it has most of. `of` is 1 for a fine example, `least` the minimum. */

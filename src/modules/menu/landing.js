@@ -18,6 +18,7 @@ const FACTS = [
   { id: 'stone', label: 'Rock', hint: '', ink: rgb(LAND_INK.stone) },
   { id: 'room', label: 'Level ground', hint: 'to build on', ink: '#b98a4c' },
 ];
+const NEAR = 1500;                // metres at which copper is worth a mention
 const metres = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`);
 
 export const LANDING_MARKUP = `
@@ -70,6 +71,7 @@ export function createLanding(host, { onLand, onBack }) {
     note.className = 'fm-land-note';
     note.textContent = `Of the ground within ${SURVEY} m. ${s.quay > 200 ? `It is ${metres(s.quay)} to the nearest water a boat can reach.` : s.sea < 260 ? 'The sea is at your door.' : `On the river, ${metres(s.sea)} from the sea.`}`;
     card.append(dl, note);
+    if (s.copper <= NEAR) { const ore = document.createElement('span'); ore.className = 'fm-land-ore'; ore.textContent = `Copper ${metres(s.copper)} away.`; note.append(' ', ore); }
   }
 
   canvas.addEventListener('click', (e) => {

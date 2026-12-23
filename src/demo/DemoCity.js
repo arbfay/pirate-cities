@@ -545,6 +545,44 @@ export async function buildDemoCity(ctx) {
   }
   mark('fields');
 
+  // ------------------------------------------------------------------ 4d. woodcutting and quarries
+  // Where a street that is there already comes near thick woods or bare rock, and nobody lives.
+  try {
+    const near = (W, D, back, good, least) => {
+      const spots = [], taken = (x, z) => world.land.at(x, z) || (world.zones.api.lotAt && world.zones.api.lotAt(x, z));
+      for (const seg of world.roads.segments.values()) {
+        const pts = seg.points, step = Math.max(1, Math.round(pts.length / Math.max(1, Math.round(seg.length / 45))));
+        for (let i = Math.floor(step / 2); i < pts.length - 1; i += step) for (const side of [-1, 1]) for (const off of back) {
+          const p = pts[i], q = pts[i + 1], l = Math.hypot(q.x - p.x, q.z - p.z) || 1, tx = (q.x - p.x) / l, tz = (q.z - p.z) / l, nx = -tz * side, nz = tx * side, o = seg.width / 2 + off;
+          const at = (a, b) => ({ x: p.x + tx * a + nx * (o + b), z: p.z + tz * a + nz * (o + b) });
+          let sum = 0, n = 0;
+          for (let a = -2; a <= 2; a++) for (let b = 0; b <= 3; b++) { const c = at(a * W / 4.4, 5 + b * (D - 10) / 3); n++; if (!taken(c.x, c.z)) sum += good(c.x, c.z); }
+          if (sum / n > least) spots.push({ a: at(-W / 2, 0), b: at(W / 2, D), c: at(0, D / 2), v: sum / n });
+        }
+      }
+      return spots.sort((p, q) => q.v - p.v || p.c.x - q.c.x);
+    };
+    const open = (api, spots, uses, apart) => {
+      const laid = [];
+      for (const s of spots) {
+        if (laid.length >= uses.length) break;
+        if (laid.some((o) => Math.hypot(o.x - s.c.x, o.z - s.c.z) < apart)) continue;
+        const use = uses[laid.length], plan = api.survey(s, use, { free: true });
+        if (plan.ok && plan.reached && !plan.joins && plan.area > 2600 && api.create(s, use, { free: true, silent: true })) laid.push(s.c);
+      }
+    };
+    const { woods, quarries } = world, off = [4, 16, 30];
+    if (woods.api) open(woods.api, near(104, 84, off, woods.api.thickAt, 0.45), ['timber', 'dyewood', 'timber'], 170);
+    if (quarries.api) open(quarries.api, near(84, 70, [6, 24, 45], quarries.api.oreAt, 0.2), ['ore'], 200);
+    if (quarries.api) open(quarries.api, near(84, 70, [6, 24, 45], quarries.api.rockAt, 0.4), ['stone'], 200);
+    await frames(ctx, 1);
+  } catch (err) {
+    console.error('[demo] woods and quarries failed', err);
+  }
+  mark('works');
+  // a town built in an afternoon does not wait for ships
+  if (world.economy.stock) Object.assign(world.economy.stock, { timber: 1e6, stone: 1e6 });
+
   // ------------------------------------------------------------------ 5. grow the city
   const buildings = world.buildings && world.buildings.api;
   try {
@@ -631,6 +669,9 @@ export async function buildDemoCity(ctx) {
       }
       // a year of tobacco has worn its fields right out; somebody has been resting them
       for (const f of (farms && farms.list) || []) f.worn = Math.min(f.worn, 0.3);
+      // and the woodcutters are some way in
+      (world.woods.list || []).forEach((w, i) => { w.stand = [0.62, 0.74, 0.55][i % 3]; });
+      (world.quarries.list || []).forEach((q) => { q.vein = 0.7; });                    // the town grew on it for weeks
       Object.assign(world.time, t0date);
       events.emit('time:set', hour);
       // the block held back: zoned last so its lots are still scaffolding
@@ -644,6 +685,7 @@ export async function buildDemoCity(ctx) {
   } catch (err) {
     console.error('[demo] simulation fast-forward failed', err);
   }
+  if (world.economy.stock) Object.assign(world.economy.stock, { timber: 460, stone: 190 });
   mark('economy');
 
   // ------------------------------------------------------------------ 7. traffic + props

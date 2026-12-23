@@ -26,7 +26,7 @@ With the development server running, these links skip the menu.
 
 The land decides what your town can live on, and no two maps are alike. From a quarter to nearly half of every map is wooded, rich soil follows the river, and the hills are rock.
 
-**Found a city** opens a chart of the map with a flag on each place worth landing at: river meadows, a timber shore, a stony point, an open strand, a landing far upriver. Pick a flag to see how much rich soil, wood, rock and level ground lies within 300 m, or click any other spot on the chart. Your settlers pitch camp there, and the Home key brings you back to it.
+**Found a city** opens a chart of the map with a flag on each place worth landing at: river meadows, a timber shore, a stony point, an open strand, a landing far upriver. Pick a flag to see how much rich soil, wood, rock and level ground lies within 300 m, or click any other spot on the chart. Two maps in three have copper in the hills; it shows as a green patch. Your settlers pitch camp there, and the Home key brings you back to it.
 
 ![The chart of a new map, with flags on the places to land](assets/landing.jpg)
 
@@ -37,7 +37,8 @@ The land decides what your town can live on, and no two maps are alike. From a q
 3. Press **4** to dig a well and build a granary near the homes. They snap to the street with a yard of their own, and any house they would replace shows in red before you click. Press **7** to check which households they reach.
 4. Place a pub near the well. Select it to check the kitchen's water supply, then hover over the treasury to see how much excise the port earns each week.
 5. People have to eat. Press **3** and drag out a field of food crops beside a street, where the ground shows greenest.
-6. Press **5** and click the empty middle of a block to turn it into a park. Homes nearby gain value and their people cheer up.
+6. Everything is built of timber and stone. What you brought ashore is enough for some forty houses, so draw a timber wood in the Land menu before it runs low. The top left corner shows what is left.
+7. Press **5** and click the empty middle of a block to turn it into a park. Homes nearby gain value and their people cheer up.
 
 ![A Dockside Pub with the eight port services open in the build menu](assets/port-services.jpg)
 
@@ -49,7 +50,7 @@ There are four zones, and each offers two uses. One serves the town. The other c
 | --- | --- | --- |
 | **Homes** | **Cottages** house settled families, who lift the mood of the whole town and grow a third of their food. | **Lodging houses** bring three times the hands, along with drink and trouble. Without work, lodgers pay next to nothing and leave. |
 | **Market** | **Shops and taverns** keep people supplied, ten for every worker, and a supplied town is a happy one. | **Trading houses** pay the best taxes and duties. |
-| **Workshops** | **Builders’ yards** put up and improve houses up to 60 % faster, and keep streets and public buildings for up to 30 % less. | **Curing sheds** give plenty of jobs and money, but the smoke bothers the neighbours. |
+| **Workshops** | **Builders’ yards** put up and improve houses up to 60 % faster, saw your logs, dress your stone, and keep everything in repair for up to 30 % less. | **Curing sheds** give plenty of jobs and money, but the smoke bothers the neighbours. |
 | **Waterfront** | **Fishing huts** feed up to 60 % of the town, who then need no grain from abroad. | **Warehouses** ship what trading houses and curing sheds make. Without them, those earn half; with nothing to ship, warehouses stand idle. |
 
 Mood is money: a happy town pays its taxes in full, a miserable one little more than half, and then people start to leave. Once the town has enough of something, more of it earns little.
@@ -62,7 +63,7 @@ Changed your mind? Click a house with the other use in hand, or select it and us
 
 ## Fields
 
-Press **3** for the Land menu. The ground shows its soil: the greener, the richer. Click to sow an ordinary field, drag a rectangle square to the street, or hold **Shift** and paint any shape. The label under the cursor says what the field will give before you pay for it.
+Press **3** for the Land menu and pick a crop. The ground shows its soil: the greener, the richer. Click to sow an ordinary field, drag a rectangle square to the street, or hold **Shift** and paint any shape. The label under the cursor says what the field will give before you pay for it.
 
 Fields have two uses, like the zones.
 
@@ -79,6 +80,36 @@ Fields have two uses, like the zones.
 A new street trims a field or cuts it in two, and more of the same crop next door makes it larger. **Charts** (press **7**) has a map of the land with its soil, woods and rock.
 
 ![Fields of maize, beans and tobacco along a street by the river](assets/fields.jpg)
+
+## Woods and quarries
+
+The Land menu has two more groups. Draw them like a field, on wooded ground or on rock, and again each has two uses.
+
+| | Serves the town | Sells abroad |
+| --- | --- | --- |
+| **Woods** | **Timber**, which houses, granaries and boardwalks are made of. | **Dye-wood**, which the dyers of Europe pay well for. |
+| **Hills** | **Stone** for churches, the watch, cobbled streets and the better houses. A quarry never runs out. | **Copper** pays better than anything else the land gives, but it is rare, and a vein is gone after thirty weeks. |
+
+- **Your woodcutters leave four trees in ten standing**, and those seed new ones. A wood gives most in its first weeks and about a quarter of that ever after. Select it and choose **Fell all** to take every tree: that gives more for a few weeks, and then nothing grows back, ever.
+- **A cart has to reach it.** Woods can lie 45 m from a street, quarries 70 m.
+- **Dye-wood and copper** fetch half their price until warehouses can ship them.
+- Changing between the two costs little. What has been felled or dug stays gone, whoever works there next.
+
+![Woodcutters in a clearing they have made in the trees, with the wood's own panel open](assets/woods.jpg)
+
+## Timber and stone
+
+The two figures under your town's name are the loads of timber and stone in the yard. You land with 320 and 80.
+
+- **An ordinary house takes seven to eleven loads of timber**, and stone as well from the third level up. Public buildings and cobbled streets take more stone, and the build menu says how much. If the yard is short, a public building or a street buys the rest at once, and a house waits with its frame up until the next cart comes in.
+- **Ships bring what is missing** at ƒ10 a load of timber and ƒ14 a load of stone, but only some 420 loads a week, more with warehouses. A town that wants to grow faster needs woods of its own.
+- **Builders’ yards saw it.** Without them four loads in ten are lost to the axe.
+- **The damp eats wood.** Every building uses up a little timber and stone each week for repairs.
+- The yard holds 600 loads, and five more for every builder. When it is full, the axes rest and the trees stay.
+
+Open the treasury (**T**) to see where it all comes from and goes to.
+
+![A copper quarry cut into the hill in benches, with its own panel open](assets/quarry.jpg)
 
 ## Running the port
 
@@ -107,7 +138,7 @@ The same menu has palms, benches, lanterns, stalls, cannon and ten other things 
 
 ![A Physic Garden laid out between the houses, with the Parks menu open](assets/parks.jpg)
 
-**What comes next.** Woodcutting, quarries and building materials, then ships that buy what the port makes, for the Crown or for pirates. The demo's sailing ships and piers are still scenery. [DESIGN.md](DESIGN.md) has the plan and the reasons.
+**What comes next.** Saving and loading, then ships that buy what the port makes, for the Crown or for pirates. The demo's sailing ships and piers are still scenery. [DESIGN.md](DESIGN.md) has the plan and the reasons.
 
 ## Controls
 
@@ -119,7 +150,7 @@ The same menu has palms, benches, lanterns, stalls, cannon and ten other things 
 | Services / parks / demolish / charts | 4 / 5 / 6 / 7 |
 | Place a service off the street, at any angle | Shift, then comma or period to turn it |
 | Turn a decoration before placing it | Comma or period |
-| Brush size for zones, parks and fields | [ and ] |
+| Brush size for zones, parks, fields, woods and quarries | [ and ] |
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y (⌘ on a Mac), or the arrows beside the menu |
 | Cycle options / cancel | Tab / Esc |
 | Pause or resume / change speed | Space / + or − |
@@ -129,7 +160,7 @@ The same menu has palms, benches, lanterns, stalls, cannon and ten other things 
 
 ## Development
 
-Pirate Cities uses Three.js and Vite. The [architecture guide](ARCHITECTURE.md) describes how the [simulation](src/modules/simulation), [interface](src/modules/ui) and other modules share the world. The [zone catalogue](src/shared/zoneCatalog.js) holds everything that tells the uses of land apart, the [service catalogue](src/shared/portServices.js) defines prices, upkeep, capacities and coverage radii, and the [park](src/shared/parkCatalog.js) and [field](src/shared/farmCatalog.js) catalogues do the same for parks, decorations and crops.
+Pirate Cities uses Three.js and Vite. The [architecture guide](ARCHITECTURE.md) describes how the [simulation](src/modules/simulation), [interface](src/modules/ui) and other modules share the world. The [zone catalogue](src/shared/zoneCatalog.js) holds everything that tells the uses of land apart, the [service catalogue](src/shared/portServices.js) defines prices, upkeep, capacities and coverage radii, and the [park](src/shared/parkCatalog.js), [field](src/shared/farmCatalog.js) and [works](src/shared/workCatalog.js) catalogues do the same for parks, decorations, crops, woods and quarries. What everything is built of is in [materials.js](src/shared/materials.js).
 
 ```sh
 node --test tools/*.test.mjs

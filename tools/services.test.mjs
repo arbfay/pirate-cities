@@ -9,6 +9,7 @@ import { SERVICES, INFO_VIEWS } from '../src/modules/ui/catalog.js';
 import { thumb, viewThumb } from '../src/modules/ui/thumbs.js';
 import { icon } from '../src/modules/ui/icons.js';
 import { USES } from '../src/shared/zoneCatalog.js';
+import { CARGO, MATERIALS } from '../src/shared/materials.js';
 
 function port() {
   const e = { money: 500000, population: 0, happiness: 0.65,
@@ -57,7 +58,9 @@ test('rotated footprints are selectable and blocked sites never charge twice', (
   assert.equal(api.at(14, 0), site);
   assert.equal(api.at(0, 14), null);
   assert.equal(api.place('well', 22, 0), null);
-  assert.equal(e.money, 500000 - SERVICE_TYPES.church.cost);
+  // the settlers brought 80 blocks; the other 80 a church takes are bought from a ship
+  assert.equal(e.money, 500000 - SERVICE_TYPES.church.cost - 80 * MATERIALS.stone.price);
+  assert.deepEqual(e.stock, { timber: CARGO.timber - 60, stone: 0 });
   assert.equal(api.remove(site.id), true);
   assert.equal(api.remove(site.id), false);
   assert.equal(api.stats().church.count, 0);
@@ -87,10 +90,10 @@ test('treasure hides pool spendable gold and only exposed gold is at risk', () =
   e.population = 500;
   const first = api.place('hide', 0, 0);
   api.place('hide', 850, -700);
-  assert.equal(e.money, 475000);
+  assert.equal(e.money, 500000 - 2 * SERVICE_TYPES.hide.cost);
   assert.equal(e.port.protectedGold, 400000);
-  assert.equal(e.port.exposed, 75000);
-  assert.equal(e.port.theft, 375);
+  assert.equal(e.port.exposed, 76600);
+  assert.equal(e.port.theft, 383);
   assert.equal(api.grid('hide'), null);
   assert.deepEqual(Object.keys(api.coverageAt(0, 0)), LOCAL_IDS);
   api.remove(first.id);
@@ -99,7 +102,7 @@ test('treasure hides pool spendable gold and only exposed gold is at risk', () =
   assert.ok(portAccounts(e, 200000).theft < e.port.theft);
   e.money = 10000;
   assert.ok(api.place('well', 20, 0));
-  assert.equal(e.port.protectedGold, 5500);
+  assert.equal(e.port.protectedGold, 10000 - SERVICE_TYPES.well.cost - 30 * MATERIALS.stone.price);     // the blocks went into the hides
   assert.equal(e.port.theft, 0);
   e.money = -500;
   assert.equal(portAccounts(e, 200000).protectedGold, 0);
@@ -143,5 +146,5 @@ test('hourly settlement, pub disorder, local duties and apprentices feed the wee
   assert.ok(e.budget.excise > 0 && e.budget.duties > 0 && e.budget.theft > 0);
   const tax = Object.values(e.budget.taxes).reduce((sum, amount) => sum + amount, 0);
   assert.ok(Math.abs(e.budget.income - tax - e.budget.excise - e.budget.duties) <= 3);
-  assert.ok(Math.abs(e.budget.expenses - e.budget.services - e.budget.admin - e.budget.theft - e.budget.grain) <= 2);
+  assert.ok(Math.abs(e.budget.expenses - e.budget.services - e.budget.admin - e.budget.theft - e.budget.grain - e.budget.materials) <= 2);
 });

@@ -1,3 +1,4 @@
+import { MATERIALS, MATERIAL_IDS } from '../../shared/materials.js';
 import { ZONE_IDS } from '../../shared/zoneCatalog.js';
 import { h, svg, setText, setClass, fmtInt, fmtMoney, fmtPct, fmtDate, fmtClock, fmtSigned, clamp01 } from './dom.js';
 import { icon, ICONS } from './icons.js';
@@ -47,8 +48,19 @@ export function createTopBar(hud) {
     if (ms.next) rows.push({ k: 'Next milestone', v: `${ms.next} · ${fmtInt(ms.nextPopulation || 0)}` }, { k: 'Reward', v: fmtMoney(ms.nextReward || 0), cls: 'free' });
     return { icon: 'trophy', color: '#ffd66b', title: milestoneName(eco), desc: ms.next ? 'Each milestone pays a reward into the treasury when the town grows large enough.' : 'Highest milestone reached.', rows, progress: ms.next ? ms.progress || 0 : 1 };
   });
+  // timber and stone in the town's yard, one above the other
+  const stock = MATERIAL_IDS.map((id) => ({ id, v: h('b', '0') }));
+  const yardEl = h('button.fc-yard', { 'aria-label': 'Timber and stone', onClick: () => hud.treasury.toggle() }, stock.map(({ id, v }) => h('span', svg(icon(MATERIALS[id].icon)), v)));
+  tooltip.attach(yardEl, () => {
+    const m = eco.materials, n = (v) => Math.round(v).toLocaleString('en-US'), rows = [];
+    if (m) for (const id of MATERIAL_IDS) {
+      const used = m.repairs[id] + m.building[id], name = MATERIALS[id].name;
+      rows.push({ k: `${name} from your own ${id === 'timber' ? 'woods' : 'quarries'}`, v: `+${n(m.made[id])}`, cls: m.made[id] > 0 ? 'free' : '', per: true }, { k: `${name} by ship`, v: `+${n(m.landed[id])}`, cls: m.landed[id] > 1 ? 'upkeep' : '', per: true }, { k: `${name} used`, v: `−\u2060${n(used)}`, per: true });
+    }
+    return { icon: 'timber', color: '#c08a52', title: 'Timber and stone', desc: `Houses are built of it, and the damp eats a little every week. What you do not fell or cut yourself comes by ship, for ƒ${MATERIALS.timber.price} and ƒ${MATERIALS.stone.price} a load. The yard holds ${n(m ? m.room : 0)} of each.`, rows };
+  });
   const left = h('div.fc-panel.fc-top-left',
-    h('div.fc-brand', h('div.fc-crest', { html: ICONS.crest }), h('div.fc-brand-text', cityName, brandSub)),
+    h('div.fc-brand', h('div.fc-crest', { html: ICONS.crest }), h('div.fc-brand-text', cityName, brandSub)), h('div.fc-divider'), yardEl,
   );
   tooltip.attach(cityName, { icon: 'pin', title: 'City name', desc: 'Click to rename your city. Enter confirms, Esc cancels.' });
 
@@ -192,6 +204,9 @@ export function createTopBar(hud) {
     setClass(moneySub, 'is-pos', net > 0); setClass(moneySub, 'is-neg', net < 0);
     const netIcon = net < 0 ? 'expense' : 'income';
     if (moneySubIcon.dataset.ic !== netIcon) { moneySubIcon.dataset.ic = netIcon; moneySubIcon.innerHTML = icon(netIcon); }
+
+    const waits = eco.materials && eco.materials.owed;
+    for (const { id, v } of stock) { setText(v, fmtInt(Math.floor((eco.stock && eco.stock[id]) || 0))); setClass(v, 'is-neg', !!waits && waits[id] > 0.5); }
 
     const pop = eco.population || 0;
     setText(popV, fmtInt(pop));

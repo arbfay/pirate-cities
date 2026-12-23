@@ -2,10 +2,10 @@ import { SERVICE_TYPES } from '../../shared/portServices.js';
 /**
  * tools — the player's hands on the canvas.
  *
- * Owns `world.tool` ('select' | 'road' | 'zone' | 'bulldoze' | 'service' | 'park' | 'decor' | 'farm' | 'info' | …) and every
+ * Owns `world.tool` ('select' | 'road' | 'zone' | 'bulldoze' | 'service' | 'park' | 'decor' | 'farm' | 'wood' | 'quarry' | 'info' | …) and every
  * on-canvas preview: CS2-style selection outlines, the road ghost with snapping guides, the zoning
  * brush with a live per-cell preview, the bulldoze danger highlight, the service placement ghost with its
- * coverage radius, and the park, decoration and field tools. Everything is built through the public module APIs (roads / zones /
+ * coverage radius, and the tools for parks, decorations, fields, woods and quarries. Everything is built through the public module APIs (roads / zones /
  * buildings / services), so the tools work with whatever modules are actually loaded.
  *
  * Whatever a tool changes goes through `env.act(label, fn)`, which makes it undoable (core/History). Ctrl+Z and
@@ -30,7 +30,8 @@ import { createRoadTool } from './roadtool.js';
 import { createZoneTool } from './zonetool.js';
 import { createServiceTool } from './servicetool.js';
 import { createParkTool, createDecorTool } from './parktool.js';
-import { createFarmTool } from './farmtool.js';
+import { createFarmTool, createWoodTool, createQuarryTool } from './landtool.js';
+import { areaOf } from '../../shared/areaKinds.js';
 import { PARK_STYLES } from '../../shared/parkCatalog.js';
 import { createSelectTool, createBulldozeTool } from './entitytool.js';
 
@@ -127,6 +128,8 @@ export async function init(ctx) {
     park: createParkTool(env),
     decor: createDecorTool(env),
     farm: createFarmTool(env),
+    wood: createWoodTool(env),
+    quarry: createQuarryTool(env),
   };
 
   uiPresent = () => !!(ctxRef && ctxRef.modules && ctxRef.modules.ui);
@@ -373,9 +376,7 @@ function lookup(world, kind, id) {
   if (kind === 'road') return world.roads.segments.get(id) || null;
   if (kind === 'lot') return (world.zones.api && world.zones.api.lotById && world.zones.api.lotById(id)) || null;
   if (kind === 'service') return (world.services.api && world.services.api.get && world.services.api.get(id)) || null;
-  if (kind === 'park') return (world.parks.api && world.parks.api.get(id)) || null;
-  if (kind === 'farm') return (world.farms.api && world.farms.api.get(id)) || null;
-  return null;
+  return areaOf(world, kind, id);
 }
 
 /** Synthetic click at the current cursor — lets a screenshot drive the live tool end to end. */

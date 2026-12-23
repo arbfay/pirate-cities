@@ -1,3 +1,4 @@
+import { MATERIALS, MATERIAL_IDS } from '../../shared/materials.js';
 import { h, svg, setText, setClass, fmtMoney } from './dom.js';
 import { icon } from './icons.js';
 import { ZONES, ZONE_IDS } from '../../shared/zoneCatalog.js';
@@ -53,14 +54,26 @@ export function createTreasury(hud) {
     account('Pub excise', () => port('excise')),
     account('Customs duties', () => port('duties')),
     account('Tobacco sold', () => (eco.farms && eco.farms.sold) || 0),
+    account('Dye-wood and copper sold', () => (eco.works && eco.works.sold) || 0),
     account('Grain from abroad', () => cost('grain')),
+    account('Timber and stone from abroad', () => cost('materials')),
     account('Public buildings', () => cost('services')),
     account('Streets', () => cost('roads')),
     account('Parks', () => cost('parks')),
     account('Fields', () => cost('farms')),
+    account('Woods and quarries', () => cost('works')),
     account('Town hall', () => cost('admin')),
     account('Theft', () => -port('theft')),
   ];
+  // timber and stone: what is in the yard, and what comes and goes in a week
+  const loads = (v) => Math.round(v).toLocaleString('en-US'), store = MATERIAL_IDS.map((id) => {
+    const have = h('b'), flow = h('span.v'), row = h('div.fc-account', h('span.k', MATERIALS[id].name, ' ', have), flow);
+    return { el: row, refresh() {
+      const m = eco.materials, used = m ? m.repairs[id] + m.building[id] : 0;
+      setText(have, loads(Math.floor((eco.stock && eco.stock[id]) || 0)));
+      setText(flow, m ? `+${loads(m.made[id])} own, +${loads(m.landed[id])} by ship, −${loads(used)}` : '');
+    } };
+  });
   const net = account('Left over', () => (eco.income || 0) - (eco.expenses || 0));
   net.el.classList.add('is-total');
 
@@ -68,11 +81,12 @@ export function createTreasury(hud) {
     h('div.fc-set-head', svg(icon('coin')), h('h3', 'Treasury'), h('button.fc-info-close', { 'aria-label': 'Close treasury', onClick: () => close() }, svg(icon('close')))),
     h('div.fc-set-section', h('div.fc-set-label', 'Taxes', h('span', 'per week')), rows.map((r) => r.el), hint, h('div.fc-set-label', 'Effect on happiness', mood), h('div.fc-set-label', 'Paid by a town in this mood', paid)),
     h('div.fc-set-section', h('div.fc-set-label', 'Accounts', h('span', 'per week')), h('div.fc-accounts', accounts.map((a) => a.el), net.el)),
+    h('div.fc-set-section', h('div.fc-set-label', 'The town’s yard', h('span', 'loads per week')), h('div.fc-accounts', store.map((a) => a.el))),
   );
   hud.root.appendChild(el);
 
   function refresh() {
-    for (const r of [...rows, ...accounts, net]) r.refresh();
+    for (const r of [...rows, ...accounts, ...store, net]) r.refresh();
     setText(hint, advice(TAXED.map((t) => pct((eco.taxRate && eco.taxRate[t.id]) || 0))));
     const m = Math.round((eco.taxMood || 0) * 100);
     setText(mood, m ? `${m > 0 ? '+' : '−'}${Math.abs(m)} %` : 'none');

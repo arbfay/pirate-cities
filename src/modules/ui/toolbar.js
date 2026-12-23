@@ -4,7 +4,7 @@ import { thumb, hasThumb } from './thumbs.js';
 import { CATEGORIES } from './catalog.js';
 import { ZONES, ZONE_IDS, USES } from '../../shared/zoneCatalog.js';
 
-const TOOL_TO_CAT = { road: 'roads', zone: 'zoning', service: 'services', park: 'parks', decor: 'parks', farm: 'land', bulldoze: 'bulldoze', info: 'info' };
+const TOOL_TO_CAT = { road: 'roads', zone: 'zoning', service: 'services', park: 'parks', decor: 'parks', farm: 'land', wood: 'land', quarry: 'land', bulldoze: 'bulldoze', info: 'info' };
 
 /**
  * Bottom dock: colour-coded category buttons, sub-menu tray, demand bars, active-tool pill and hints.

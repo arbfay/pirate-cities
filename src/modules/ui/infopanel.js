@@ -1,6 +1,9 @@
 import { h, svg, setText, clear, fmtInt, fmtPct, fmtMoney } from './dom.js';
 import { icon } from './icons.js';
-import { ROAD_TYPES, SERVICES, useRows, farmRows } from './catalog.js';
+import { ROAD_TYPES, SERVICES, useRows, farmRows, workRows } from './catalog.js';
+import { WOOD_USES, QUARRY_USES, SPARED, otherWood, otherQuarry } from '../../shared/workCatalog.js';
+import { MATERIALS, MATERIAL_IDS } from '../../shared/materials.js';
+import { areaOf, isArea } from '../../shared/areaKinds.js';
 import { ZONES, USES, isHome, otherUse } from '../../shared/zoneCatalog.js';
 import { FARM_USES, RAW_LEAF, otherCrop } from '../../shared/farmCatalog.js';
 import { PARK_STYLES, PARK_IDS } from '../../shared/parkCatalog.js';
@@ -58,8 +61,7 @@ export function createInfoPanel(hud) {
         else if (kind === 'road') ent = world.roads.segments.get(sel.id) || null;
         else if (kind === 'lot') ent = (world.zones.lots || []).find((l) => l.id === sel.id) || null;
         else if (kind === 'service') ent = ((world.services && world.services.list) || []).find((s) => s.id === sel.id) || null;
-        else if (kind === 'park') ent = world.parks.api ? world.parks.api.get(sel.id) : null;
-        else if (kind === 'farm') ent = world.farms.api ? world.farms.api.get(sel.id) : null;
+        else if (isArea(kind)) ent = areaOf(world, kind, sel.id);
         if (!ent) return { __view: true, kind, icon: 'target', title: `${kind[0].toUpperCase() + kind.slice(1)} #${sel.id}`, sub: 'Details unavailable', fields: [] };
       } else {
         ent = sel;
@@ -73,6 +75,8 @@ export function createInfoPanel(hud) {
     if (kind === 'lot') return describeLot(ent);
     if (kind === 'park') return describePark(ent);
     if (kind === 'farm') return describeFarm(ent);
+    if (kind === 'wood') return describeWood(ent);
+    if (kind === 'quarry') return describeQuarry(ent);
     return { __view: true, kind, icon: 'target', title: ent.name || ent.label || `${kind} #${ent.id ?? ''}`, sub: ent.desc || '', fields: [], entity: ent };
   }
   function isServiceRecord(b) {
@@ -114,6 +118,8 @@ export function createInfoPanel(hud) {
     if (num(b.upkeep)) fields.push({ k: 'Upkeep', v: fmtMoney(-b.upkeep), icon: 'coin', cls: 'is-bad', small: `/ ${per()}` });
     if (num(b.taxes)) fields.push({ k: 'Taxes', v: fmtMoney(b.taxes), icon: 'taxes', cls: 'is-good', small: `/ ${per()}` });
     if (num(b.education)) fields.push({ k: 'Skilled crews', v: fmtPct(b.education), icon: 'guild', bar: b.education, barColor: '#ffa726' });
+    const lacks = !built && b.owed && MATERIAL_IDS.find((m) => b.owed[m] > 0);
+    if (lacks) fields.push({ k: `Waits for ${MATERIALS[lacks].name.toLowerCase()}`, v: fmtInt(Math.ceil(b.owed[lacks])), icon: MATERIALS[lacks].icon, cls: 'is-bad', small: 'loads' });
     if (!built) fields.push({ k: 'Construction', v: fmtPct(b.progress || 0), icon: 'crane', cls: 'is-warn', bar: b.progress || 0, barColor: '#ffc247', span: true });
     const district = districtName(b.x, b.z);
     return {
@@ -228,6 +234,49 @@ export function createInfoPanel(hud) {
     };
   }
 
+  /** What a crew brings in now, after sawing or shipping: loads, or florins. */
+  function brings(area, api, earns) {
+    const e = world.economy, m = e.materials, shipped = 0.5 + 0.5 * ((e.needs && e.needs.cargo) || 0);
+    return api.givesNow(area) * (e.jobFill || 0) * (earns ? shipped : 1) * (earns || !m ? 1 : 0.6 + 0.4 * m.sawn);
+  }
+  const workCrew = (area, api, chip) => { const wants = Math.round(api.wants(area)), hands = Math.round(wants * (world.economy.jobFill || 0)); return { k: 'Hands', v: fmtInt(hands), small: `/ ${fmtInt(wants)}`, icon: 'jobs', bar: wants ? hands / wants : 0, barColor: chip }; };
+  const workSub = (area, def, more) => { const district = districtName(area.x, area.z); return `${def.name}${!area.reached ? ' · no street comes near it' : more ? ` · ${more}` : ''}${district ? ` · ${district}` : ''}${debugId(`#${area.id}`)}`; };
+  const amount = (v, earns) => (earns ? { v: fmtMoney(v), small: `/ ${per()}`, icon: 'coin' } : { v: fmtInt(v), small: `loads / ${per()}` });
+
+  function describeWood(w) {
+    const def = WOOD_USES[w.use], api = world.woods.api, chip = '#' + def.color.toString(16).padStart(6, '0'), earns = w.use === 'dyewood', now = brings(w, api, earns), full = world.economy.stock && !earns && world.economy.materials && world.economy.stock.timber >= world.economy.materials.room;
+    return {
+      __view: true, kind: 'wood', entity: w, icon: def.icon, thumb: 'wood:' + w.use, chip, kindLabel: 'Woods', title: w.name,
+      sub: workSub(w, def, w.stand === 0 ? 'bare' : full ? 'the yard is full' : w.spare && w.stand < SPARED + 0.1 ? 'taking what grows back' : ''),
+      fields: [
+        { k: earns ? 'Sells for' : 'Brings in', ...amount(now, earns), icon: earns ? 'coin' : 'timber', cls: now > 0 ? 'is-good' : 'is-warn' },
+        { k: 'Size', v: fmtInt(w.area), small: 'm²', icon: 'ruler' },
+        { k: 'Still standing', v: fmtPct(w.stand), icon: 'grove', bar: w.stand, barColor: '#4f8a3c', cls: w.stand >= 0.6 ? 'is-good' : w.stand >= SPARED * 0.8 ? '' : w.stand >= 0.15 ? 'is-warn' : 'is-bad' },
+        { k: 'Will go on giving', ...amount(w.spare ? api.lasting(w.use, w.area, w.thick) : 0, earns), icon: 'refresh', cls: w.spare ? '' : 'is-bad' },
+        workCrew(w, api, chip),
+        { k: 'Upkeep', v: fmtMoney(w.reached ? -w.upkeep : 0), icon: 'coin', cls: 'is-bad', small: `/ ${per()}` },
+      ],
+      focus: { x: w.x, z: w.z, size: Math.max(50, Math.sqrt(w.area)) },
+    };
+  }
+
+  function describeQuarry(q) {
+    const def = QUARRY_USES[q.use], api = world.quarries.api, chip = '#' + def.color.toString(16).padStart(6, '0'), earns = q.use === 'ore', now = brings(q, api, earns), quality = earns ? q.ore : q.rock;
+    return {
+      __view: true, kind: 'quarry', entity: q, icon: def.icon, thumb: 'quarry:' + q.use, chip, kindLabel: 'Quarry', title: q.name,
+      sub: workSub(q, def, earns && q.vein === 0 ? 'worked out' : ''),
+      fields: [
+        { k: earns ? 'Sells for' : 'Brings in', ...amount(now, earns), icon: earns ? 'coin' : 'stone', cls: now > 0 ? 'is-good' : 'is-warn' },
+        { k: 'Size', v: fmtInt(q.area), small: 'm²', icon: 'ruler' },
+        { k: earns ? 'Copper in the rock' : 'Good rock', v: fmtPct(quality), icon: def.icon, bar: quality, barColor: chip },
+        ...(q.ore >= 0.25 ? [{ k: 'Copper left', v: fmtPct(q.vein), icon: 'ore', bar: q.vein, barColor: '#4f9e86', cls: q.vein >= 0.5 ? 'is-good' : q.vein >= 0.2 ? '' : 'is-warn' }] : []),
+        workCrew(q, api, chip),
+        { k: 'Upkeep', v: fmtMoney(q.reached ? -q.upkeep : 0), icon: 'coin', cls: 'is-bad', small: `/ ${per()}` },
+      ],
+      focus: { x: q.x, z: q.z, size: Math.max(50, Math.sqrt(q.area)) },
+    };
+  }
+
   function describeLot(l) {
     const type = l.type, use = USES[type] || USES.cottage;
     const fields = [
@@ -316,7 +365,7 @@ export function createInfoPanel(hud) {
         act(d.name.split(' ').pop(), d.icon, `Make it a ${d.name}`, `${d.description} ${cost ? 'Costs ' + fmtMoney(cost) + '.' : 'Free.'}`, () => change(`${p.name} as a ${d.name.toLowerCase()}`, () => api.restyle(p.id, id)), styles);
       }
     }
-    if (v.kind === 'building' || v.kind === 'farm' || v.kind === 'park' || v.kind === 'road' || v.kind === 'lot' || v.kind === 'service') {
+    if (v.kind === 'building' || isArea(v.kind) || v.kind === 'road' || v.kind === 'lot' || v.kind === 'service') {
       const b = h('button.fc-btn.danger', { onClick: () => hud.selectTool('bulldoze', { target: { kind: v.kind, id: v.entity && v.entity.id } }) }, svg(icon('bulldoze')), 'Demolish');
       hud.tooltip.attach(b, { icon: 'bulldoze', title: 'Demolish', key: '6', desc: 'Select this for demolition and recover half the cost.' });
       foot.appendChild(b);
@@ -326,6 +375,21 @@ export function createInfoPanel(hud) {
       const b = h('button.fc-btn', { 'aria-label': `Change to ${next.name}`, onClick: () => { if (world.history) world.history.run(`${f.name}: ${next.name.toLowerCase()}`, sow); else sow(); refresh(); } }, svg(icon(next.icon)), next.name);
       hud.tooltip.attach(b, () => ({ icon: next.icon, title: `Change to ${next.name}`, desc: `${next.description} The new crop takes five days to grow, longer if hands are short. ${cost ? `Costs ${fmtMoney(cost)}.` : 'Free.'}`, rows: farmRows(next.id, world.economy) }));
       foot.appendChild(h('div.fc-info-change', h('span', 'Change to'), b));
+    }
+    if (v.kind === 'wood' || v.kind === 'quarry') {
+      const a = v.entity, wood = v.kind === 'wood', api = wood ? world.woods.api : world.quarries.api, change = (label, fn) => { if (world.history) world.history.run(label, fn); else fn(); refresh(); };
+      if (wood) {
+        const b = h('button.fc-btn', { 'aria-label': a.spare ? 'Fell everything' : 'Leave some standing', 'aria-pressed': String(!a.spare), onClick: () => change(`${a.name}: ${a.spare ? 'fell it all' : 'leave some'}`, () => api.setSpare(a.id, !a.spare)) }, svg(icon(a.spare ? 'mallet' : 'grove')), a.spare ? 'Fell all' : 'Leave some');
+        hud.tooltip.attach(b, () => (a.spare ? { icon: 'mallet', title: 'Fell everything', desc: 'The crew stops when four trees in ten are left, so that the woods grow back. Have them take those too, and it gives more for some weeks and then nothing ever again. The ground is free for fields and houses after that.' }
+          : { icon: 'grove', title: 'Leave some standing', desc: 'Stop when four trees in ten are left, and live on what grows back.' }));
+        foot.appendChild(b);
+      }
+      const next = wood ? WOOD_USES[otherWood(a.use)] : QUARRY_USES[otherQuarry(a.use)], cost = api.changeCost(a, next.id);
+      if (wood || api.canChange(a, next.id)) {
+        const b = h('button.fc-btn', { 'aria-label': `Change to ${next.name}`, onClick: () => change(`${a.name}: ${next.name.toLowerCase()}`, () => api.sow(a.id, next.id)) }, svg(icon(next.icon)), next.name);
+        hud.tooltip.attach(b, () => ({ icon: next.icon, title: `Change to ${next.name}`, desc: `${next.description} ${cost ? `Costs ${fmtMoney(cost)}.` : 'Free.'}`, rows: workRows(next.id, world.economy) }));
+        foot.appendChild(h('div.fc-info-change', h('span', 'Change to'), b));
+      }
     }
     if (v.lot && otherUse(v.lot.type)) {
       const next = USES[otherUse(v.lot.type)], standing = v.kind === 'building';

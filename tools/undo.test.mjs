@@ -7,10 +7,11 @@ import { groundKeeper } from '../src/modules/terrain/undo.js';
 import { Economy, taxMood } from '../src/modules/simulation/economy.js';
 import { Milestones, MILESTONES } from '../src/modules/simulation/milestones.js';
 import { ZONE_IDS } from '../src/shared/zoneCatalog.js';
+import { MATERIALS } from '../src/shared/materials.js';
 import { town, CURVE } from './town.mjs';
 
 function undoable() {
-  const t = town(), { world, grid, net, parks, farms } = t;
+  const t = town(), { world, grid, net, parks, farms, woods, quarries } = t;
   const told = [], h = new History(world, { emit: (type, p) => { if (type === 'history:changed') told.push(p); else t.events.emit(type, p); } });
   world.services.version = 0;
   const sync = () => { if (grid.dirty) grid.ensure(); world.zones.lots = grid.lots; };
@@ -25,6 +26,7 @@ function undoable() {
   h.keep('services', t.model.keeper());
   h.keep('parks', { ...parks.keeper(), settle: () => { if (parks.list.length) parks.reshape(); } });
   h.keep('farms', { ...farms.keeper(), settle: () => { if (farms.list.length) farms.reshape(); } });
+  for (const [k, m] of [['woods', woods], ['quarries', quarries]]) h.keep(k, { ...m.keeper(), settle: () => { if (m.list.length) m.reshape(); } });
   h.keep('zones', { look: () => { sync(); return grid.look(); }, diff: (b) => grid.diff(b), put: (d, e) => { grid.put(d, e.since, e.diff.buildings ? e.diff.buildings.back : []); sync(); settleHouses(); }, settle: sync });
   h.keep('buildings', {
     nextId: () => next, settle: settleHouses,
@@ -43,6 +45,9 @@ function undoable() {
       services: t.services.list.map((s) => `${s.id} ${s.x.toFixed(2)} ${s.z.toFixed(2)}`).sort(),
       parks: parks.list.map((p) => `${p.id} ${p.name} ${p.style} ${p.seed} ${p.area} ${p.cleared.length} ${parks.itemsOf(p).length}`).sort(),
       farms: farms.list.map((f) => `${f.id} ${f.name} ${f.use} ${f.area} ${f.ripe} ${f.yaw.toFixed(4)} ${f.reached} ${f.hands}`).sort(),
+      woods: woods.list.map((w) => `${w.id} ${w.name} ${w.use} ${w.area} ${w.spare} ${w.stand.toFixed(6)} ${w.reached}`).sort(),
+      quarries: quarries.list.map((q) => `${q.id} ${q.name} ${q.use} ${q.area} ${q.vein.toFixed(6)} ${q.reached}`).sort(),
+      stock: Object.values(world.economy.stock).map((v) => v.toFixed(3)),
       decor: parks.decor.map((d) => `${d.id} ${d.park}`).sort(),
       claims: [...world.land.claims.values()].map((c) => `${c.id} ${c.samples.length}`).sort(),
     };
@@ -68,6 +73,9 @@ const ACTIONS = {
   'a church on top of houses': (t) => t.services.place('church', 20, -30, { silent: true }),
   'a demolished house': (t) => t.world.buildings.api.remove(3),
   'a field': (t) => t.farms.create({ a: { x: -30, z: -60 }, b: { x: 50, z: -120 } }, 'crops'),
+  woodcutting: (t) => t.woods.create({ a: { x: -30, z: -60 }, b: { x: 50, z: -120 } }, 'timber'),
+  'a quarry': (t) => t.quarries.create({ a: { x: -30, z: -60 }, b: { x: 50, z: -120 } }, 'stone'),
+  'a boardwalk': (t) => { const { stock } = t.world.economy; stock.timber -= 12; return t.roads.build([{ x: -110, z: 45 }, { x: -70, z: 45 }], 'path'); },
   'a park': (t) => t.parks.create({ a: { x: -40, z: -60 }, b: { x: 30, z: -110 } }, 'market'),
 };
 for (const [name, act] of Object.entries(ACTIONS)) test(`undo and redo ${name}`, () => {
@@ -186,6 +194,56 @@ test('redoing an extension does not ripen the new ground', () => {
   assert.equal(field.ripe, 1, 'what stood there still stands');
   h.redo();
   assert.ok(Math.abs(field.ripe - ripe) < 1e-9, `${field.ripe} against ${ripe}`);
+});
+
+test('undoing woodcutting moves trees about, but never puts one back', () => {
+  const t = village(), { h, woods } = t, weeks = (n) => { for (let q = 0; q < 168 * n; q++) woods.hour(1); };
+  t.roads.build([{ x: -110, z: -164 }, { x: 60, z: -164 }], 'local');
+  const at = (x0, x1) => ({ a: { x: x0, z: -90 }, b: { x: x1, z: -152 } }), all = () => { let sum = 0; for (let z = -150; z <= -92; z += 2) for (let x = -98; x <= 28; x += 2) sum += woods.groundAt(x, z); return sum; };
+  const wood = woods.create(at(-100, -30), 'timber', { free: true, silent: true });
+  woods.setSpare(wood.id, false);
+  weeks(2);
+  const old = wood.stand;
+  assert.ok(old < 0.7);
+  h.run('more', () => woods.create(at(-31, 30), 'timber'));
+  assert.ok(wood.stand > old + 0.1, 'fresh woods added');
+  h.undo();
+  assert.ok(Math.abs(wood.stand - old) < 1e-6 && woods.groundAt(0, -120) > 0.97, 'and given back untouched');
+  h.redo();
+  weeks(2);
+  const { stand } = wood, left = all();
+  h.undo();
+  assert.ok(wood.stand <= old && woods.groundAt(0, -120) < 0.75, `felled there too: ${woods.groundAt(0, -120)}`);
+  assert.ok(Math.abs(all() - left) < left * 0.03, 'no more and no fewer trees than before');
+  h.redo();
+  assert.ok(Math.abs(wood.stand - stand) < 0.03, `${wood.stand} against ${stand}`);
+  // changing the use back and forth, or giving it up and taking that back, is no cure either
+  h.run('dye', () => woods.sow(wood.id, 'dyewood'));
+  weeks(1);
+  const now = wood.stand;
+  h.undo();
+  assert.deepEqual([wood.use, wood.stand], ['timber', now]);
+  h.run('gone', () => woods.remove(wood.id));
+  h.undo();
+  assert.ok(Math.abs(wood.stand - now) < 0.01);
+  h.run('spare', () => woods.setSpare(wood.id, true));
+  h.undo();
+  assert.equal(wood.spare, false);
+});
+
+test('undo gives timber and stone back, and redo buys what the yard no longer has', () => {
+  const t = village(), { h, world } = t, { economy } = world, had = { ...economy.stock }, money = economy.money, church = () => t.services.place('church', 20, -30, { silent: true, ignoreBuildings: true });
+  assert.ok(h.run('church', church));
+  const paid = money - economy.money;
+  assert.ok(economy.stock.stone < had.stone);
+  h.undo();
+  assert.deepEqual([economy.stock, economy.money], [had, money]);
+  economy.stock.timber = 10; economy.stock.stone = 0;
+  h.redo();
+  assert.deepEqual(economy.stock, { timber: 0, stone: 0 });
+  assert.equal(money - economy.money, paid + 50 * MATERIALS.timber.price + 80 * MATERIALS.stone.price);
+  h.undo();
+  assert.equal(economy.money, money - 0);
 });
 
 test('houses that went up since go only with the ground they stand on', () => {

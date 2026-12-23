@@ -26,7 +26,7 @@ export function timber(w, h, d, seed = 0) {
   return g;
 }
 /** A round pole between two points. */
-function pole(a, b, r0, r1 = r0, seg = 6) {
+export function pole(a, b, r0, r1 = r0, seg = 6) {
   const dir = b.clone().sub(a), len = dir.length();
   const g = cyl(r1, r0, len, seg);
   const uv = g.attributes.uv;

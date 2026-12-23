@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { makeRng } from '../shared/random.js';
 import { LandRegister } from './LandRegister.js';
 import { Coast } from './Coast.js';
+import { CARGO } from '../shared/materials.js';
 
 /**
  * Shared world state. This is the contract between modules — see ARCHITECTURE.md.
@@ -68,6 +69,9 @@ export class World {
     this.parks = { version: 0, list: [], decor: [], api: null };
     /** Fields of food crops and tobacco — farms module. */
     this.farms = { version: 0, list: [], api: null };
+    /** Woodcutting and quarries — works module. */
+    this.woods = { version: 0, list: [], api: null };
+    this.quarries = { version: 0, list: [], api: null };
     /** Vehicles and pedestrians — traffic module. */
     this.traffic = { api: null, vehicles: 0, pedestrians: 0 };
     /** Port services (wells, granaries, pubs, etc.) — simulation module. */
@@ -76,6 +80,7 @@ export class World {
     /** Economy & city statistics — simulation module. */
     this.economy = {
       money: 350000,
+      stock: { ...CARGO },  // timber and stone in the town's yard (shared/materials.js)
       population: 0,
       households: 0,
       jobs: 0,

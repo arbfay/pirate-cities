@@ -21,7 +21,8 @@
  *  - `uNight` (fed from env.nightFactor) makes vegetated ground matte and cool at night — no grazing
  *    specular smears on west-facing slopes
  *  - `uInfoTint` desaturates/darkens the ground while an info view overlay is active
- *  - `uChart` inks in what the land offers: 1 the land chart (soil, woods, rock), 2 the soil alone, for drawing fields
+ *  - `uChart` inks in what the land offers: 1 the land chart (soil, woods, rock, copper), and for drawing on it 2 the soil
+ *    alone, 3 the woods, 4 the rock, 5 the copper; `uVeins` are the copper veins (x, z, radius)
  */
 import * as THREE from 'three';
 import { LAYERS } from './textures.js';
@@ -49,6 +50,7 @@ export function createTerrainMaterial({ albedoArray, normalArray, controlTex, co
     uSnowLine: { value: 172 },
     uInfoTint: { value: 0 },
     uChart: { value: 0 },
+    uVeins: { value: [new THREE.Vector3(), new THREE.Vector3()] },
     // world grid overlay (0 = off): 8 m cell lines, heavier every 64 m — a planning aid (G key)
     uGrid: { value: 0 },
     uNight: { value: 0 },
@@ -101,6 +103,7 @@ uniform vec2 uNearFade;
 uniform float uSnowLine;
 uniform float uInfoTint;
 uniform float uChart;
+uniform vec3 uVeins[2];
 uniform float uGrid;
 uniform float uNight;
 uniform float uWetness;
@@ -424,13 +427,22 @@ vec3 tAlbedo; vec3 tNormalWorld; float tRough; float tAO; vec3 tNightFill;
   if (uChart > 0.5) {
     float up = hAbove, tilt = slope, contour = smoothstep(0.42, 0.5, abs(fract((vTWorld.x + vTWorld.z) / 14.0) - 0.5));
     float good = smoothstep(0.50, 0.68, chartSoil), plain = smoothstep(0.10, 0.22, chartSoil);
+    float rock = max(smoothstep(0.045, 0.11, tilt), smoothstep(70.0, 112.0, up)) * step(1.0, up), wood = smoothstep(0.30, 0.55, canopy), copper = 0.0;
+    for (int i = 0; i < 2; i++) if (uVeins[i].z > 0.0) copper = max(copper, 1.0 - smoothstep(0.55, 1.05, distance(vTWorld.xz, uVeins[i].xy) / uVeins[i].z));
+    copper *= rock;
     if (uChart < 1.5) {
       vec3 ink = vec3(0.0); float a = 0.0;
       ink = mix(vec3(0.20, 0.17, 0.075), vec3(0.42, 0.245, 0.008), good); a = mix(0.62 * plain, 0.92, good);
-      float rock = max(smoothstep(0.045, 0.11, tilt), smoothstep(70.0, 112.0, up)) * step(1.0, up), wood = smoothstep(0.30, 0.55, canopy);
       ink = mix(ink, vec3(0.30, 0.28, 0.36), rock); a = mix(a, 0.72, rock);
       ink = mix(ink, vec3(0.010, 0.075, 0.018) * (1.0 + 0.8 * contour), wood); a = mix(a, 0.86, wood);
+      ink = mix(ink, vec3(0.02, 0.34, 0.26) * (1.0 + 0.5 * contour), copper); a = mix(a, 0.92, copper);
       alb = mix(alb, ink, a * step(0.6, up));
+    } else if (uChart > 2.5) {
+      // one thing to look for: it keeps its colour, the rest of the land turns grey
+      float much = uChart < 3.5 ? wood : uChart < 4.5 ? rock : copper;
+      vec3 ink = uChart < 3.5 ? vec3(0.05, 0.26, 0.05) : uChart < 4.5 ? vec3(0.46, 0.41, 0.36) : vec3(0.03, 0.42, 0.32);
+      vec3 none = vec3(dot(alb, LUMW)) * (uChart > 4.5 && rock > 0.5 ? 0.85 : 0.6);
+      alb = mix(mix(alb, none, 0.74), ink, much * 0.62 * step(0.6, up));
     } else {
       vec3 ink = mix(vec3(0.42, 0.36, 0.16), vec3(0.16, 0.44, 0.05), smoothstep(0.24, 0.92, chartSoil));
       vec3 none = mix(vec3(dot(alb, LUMW)) * 0.62, vec3(0.30, 0.10, 0.07), 0.22 * contour);
