@@ -333,7 +333,7 @@ export function portArchitecture(b, lot, recipe, rng) {
     // lookout: from here the owner counts masts
     const cy = h.top - 0.9;
     put(mass, 'box', 'planks', x, cy, h.zc, 2.7, 2.3, 2.7, { color: rng.pick(PLANK), p1: [2.3, STYLE.HOUSE, rng(), 2.3], p2: [1.4, PORT_WALL.UPPER, 0.9, TILE.planks] });
-    put(mass, 'hip50', 'shakes', x, cy + 2.25, h.zc, 3.5, 1.5, 3.5, { color: rng.pick(SHAKE) });
+    put(mass, 'hip', 'shakes', x, cy + 2.25, h.zc, 3.5, 1.5, 3.5, { color: rng.pick(SHAKE) });
     flag(x, cy + 3.5, h.zc, rng() < 0.7);
     height = Math.max(height, cy + 3.75);
     if (rest > 5) for (const plot of row(rest, 5.4, 9)) {

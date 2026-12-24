@@ -711,7 +711,7 @@ export async function init(ctx) {
   FACADE_UNIFORMS.uSkyHz.value = new THREE.Vector3(0.62, 0.66, 0.74);
   FACADE_UNIFORMS.uSkyDn.value = new THREE.Vector3(0.42, 0.42, 0.44);
   FACADE_UNIFORMS.uGndBounce.value = new THREE.Vector3(0.03, 0.026, 0.022);
-  const created = await createMaterials(ctx, { port: true });
+  const created = await createMaterials(ctx);
   mats = created.mats;
   renderer = new BuildingRenderer({ scene, geometries: makeGeometries(), mats, layerReflected: engine.LAYER_REFLECTED, layerNoAo: engine.LAYER_NO_AO });
 
@@ -835,12 +835,6 @@ export function update(dt) {
   updateSkyProbe(world.env, night);
   if (mats.sign) mats.sign.emissiveIntensity = 0.03 + 0.85 * night;
   if (mats.lamp) mats.lamp.emissiveIntensity = 0.02 + 2.4 * night;
-  if (mats.beacon) {
-    // slow aviation-warning blink, in phase across the city. The daytime floor is high enough that
-    // the lens reads as a lit lamp rather than a red cube (critique p4, major #3).
-    const t = ctxRef.engine.elapsed || 0;
-    mats.beacon.emissiveIntensity = (1.15 + 4.2 * night) * (0.34 + 0.66 * Math.pow(Math.max(0, Math.sin(t * 1.6)), 6));
-  }
   // game clock → growth
   const t = world.time || {};
   let gameDt;
