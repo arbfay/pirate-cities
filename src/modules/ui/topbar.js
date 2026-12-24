@@ -198,9 +198,20 @@ export function createTopBar(hud) {
   let lastMoney = eco.money, popHistory = [], lastPopSample = 0, lastDateKey = '', lastHappyIcon = '';
   const bump = (v) => { v.classList.remove('bump'); void v.offsetWidth; v.classList.add('bump'); };
 
+  // gold that is still in the air: spent and earned as it is, but not counted here until it lands
+  let coming = 0, landing = 0;
+  /** `pay` is on its way in `n` coins. → what each of them calls when it lands */
+  function expect(pay, n) {
+    coming += pay;
+    clearTimeout(landing);
+    landing = setTimeout(() => { coming = 0; refreshStats(); }, 4000);          // whatever happens to a coin, the sum is right in the end
+    refreshStats();
+    return () => { coming = Math.max(0, coming - pay / n); if (coming < 0.5) coming = 0; refreshStats(); moneyEl.classList.remove('is-paid'); void moneyEl.offsetWidth; moneyEl.classList.add('is-paid'); };
+  }
+
   function refreshStats() {
     if (document.activeElement !== cityName && eco.cityName && cityName.textContent !== eco.cityName) cityName.textContent = eco.cityName;
-    const money = eco.money || 0;
+    const money = (eco.money || 0) - coming;
     setText(moneyV, fmtMoney(money));
     setClass(moneyV, 'is-neg', money < 0);
     if (Math.abs(money - lastMoney) > 0.5) { bump(moneyV); lastMoney = money; }
@@ -263,5 +274,5 @@ export function createTopBar(hud) {
   refreshStats();
   refreshSpeedLabels();
   refreshTime();
-  return { el, refreshStats, refreshTime, refreshSpeedLabels, cityName, moneyEl, settingsBtn, keysBtn, bellBtn, gridBtn, speedEl, speedBtns };
+  return { el, refreshStats, expect, refreshTime, refreshSpeedLabels, cityName, moneyEl, settingsBtn, keysBtn, bellBtn, gridBtn, speedEl, speedBtns };
 }

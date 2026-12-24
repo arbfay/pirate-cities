@@ -45,21 +45,21 @@ test('every sound starts at once, dies away and leaves nothing running', () => {
 test('silence, but for the moments that matter', async () => {
   const events = new EventBus(), world = {}, count = (what) => { heard.length = 0; what(); return heard.length > 0; };
   await audio.init({ world, events });
-  assert.equal(count(() => { events.emit('game:ready'); events.emit('milestone', {}); }), false, 'nobody has touched the page yet');
+  assert.equal(count(() => { events.emit('game:ready'); events.emit('audio:play', 'rank'); }), false, 'nobody has touched the page yet');
   touch.pointerdown();
-  for (const quiet of ['tool:changed', 'entity:selected', 'notification', 'zones:changed', 'roads:changed', 'building:added', 'economy:changed']) assert.equal(count(() => events.emit(quiet, { kind: 'info' })), false, quiet);
-  for (const [event, p] of [['audio:play', 'place'], ['audio:play', 'road'], ['audio:play', 'bulldoze'], ['audio:play', 'bell'], ['audio:play', 'cannon'], ['trade:deal', {}], ['building:levelup', {}], ['milestone', {}]]) assert.equal(count(() => events.emit(event, p)), true, `${event} ${p}`);
-  assert.equal(count(() => events.emit('building:levelup', {})), false, 'a whole street is improved: heard once');
+  for (const quiet of ['tool:changed', 'entity:selected', 'notification', 'zones:changed', 'roads:changed', 'building:added', 'economy:changed', 'building:levelup', 'trade:deal', 'milestone']) assert.equal(count(() => events.emit(quiet, { kind: 'info' })), false, quiet);
+  for (const [event, p] of [['audio:play', 'place'], ['audio:play', 'road'], ['audio:play', 'bulldoze'], ['audio:play', 'bell'], ['audio:play', 'cannon'], ['audio:play', 'coins'], ['audio:play', 'improved'], ['audio:play', 'rank']]) assert.equal(count(() => events.emit(event, p)), true, `${event} ${p}`);
+  assert.equal(count(() => events.emit('audio:play', 'improved')), false, 'a whole street is improved: heard once');
   for (const odd of ['hover', 'constructor', null, 7, {}]) assert.equal(count(() => events.emit('audio:play', odd)), false);
 
   world.audio.api.muted = true;
-  assert.equal(count(() => events.emit('trade:deal', {})), false);
+  assert.equal(count(() => events.emit('audio:play', 'coins')), false);
   world.audio.api.muted = false;
   document.hidden = true;
-  assert.equal(count(() => events.emit('trade:deal', {})), false, 'not from behind another window');
+  assert.equal(count(() => events.emit('audio:play', 'coins')), false, 'not from behind another window');
   document.hidden = false;
   audio.dispose();
-  assert.equal(count(() => events.emit('milestone', {})), false);
+  assert.equal(count(() => events.emit('audio:play', 'rank')), false);
   assert.equal(Context.last.state, 'closed');
 });
 
@@ -82,7 +82,7 @@ test('bringing up a town makes no noise, and a bargain is one', async () => {
   const events = new EventBus();
   await audio.init({ world: {}, events });
   touch.pointerdown(); heard.length = 0;
-  for (let i = 0; i < 20; i++) { events.emit('building:levelup', {}); events.emit('trade:deal', {}); }
+  for (let i = 0; i < 20; i++) { events.emit('audio:play', 'improved'); events.emit('audio:play', 'coins'); }
   assert.equal(heard.length, 0);
   audio.dispose();
 });

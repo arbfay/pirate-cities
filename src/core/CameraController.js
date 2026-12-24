@@ -31,6 +31,8 @@ export class CameraController {
     this.zoomSpeed = 0.0011;
     this.minHeightAboveGround = 1.8;
 
+    this._trauma = 0;        // how shaken it is, 0..1 (see shake)
+    this._shaking = 0;
     this._raycaster = new THREE.Raycaster();
     this._tmp = new THREE.Vector3();
     this._tmp2 = new THREE.Vector3();
@@ -156,6 +158,19 @@ export class CameraController {
     this.yaw = dampAngle(this.yaw, d.yaw, k, dt);
     this.pitch = damp(this.pitch, d.pitch, k, dt);
     this.updateCameraTransform(false);
+    if (this._trauma > 0) this._tremble(dt);
+  }
+
+  /** Something heavy went off: 0.2 is felt, 1 is an earthquake. It dies away by itself, and never while the player drags the map. */
+  shake(amount) { this._trauma = Math.min(1, this._trauma + amount); }
+  _tremble(dt) {
+    this._trauma = Math.max(0, this._trauma - dt * 1.3);
+    this._shaking += dt;
+    if (this.input.drag) return;
+    const k = this._trauma * this._trauma * 0.022, t = this._shaking * 30, cam = this.camera;
+    cam.rotateX(k * (0.6 * Math.sin(t * 1.7) + 0.4 * Math.sin(t * 2.9)));
+    cam.rotateZ(k * 0.7 * Math.sin(t * 1.1));
+    cam.updateMatrixWorld();
   }
 
   updateCameraTransform() {
