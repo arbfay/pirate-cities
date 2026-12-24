@@ -15,6 +15,10 @@ import { trouble } from './Save.js';
 const NAME = 'pirate-cities', LIST = 'towns', TEXT = 'texts', ASKED = 'pirate-cities.open', WHY = 'pirate-cities.why', GAME = 'Pirate Cities';
 let opening = null;
 
+/** For the same reason a town is cut in pieces: anything longer than 64 kB is only fetched from the page later on. */
+const PIECE = 30000;
+const pieces = (id) => IDBKeyRange.bound(`${id}/`, `${id}/~`), piece = (id, n) => `${id}/${String(n).padStart(5, '0')}`;
+
 const done = (req) => new Promise((ok, no) => { req.onsuccess = () => ok(req.result); req.onerror = () => no(req.error); });
 function database() {
   if (!opening) {
@@ -28,10 +32,14 @@ function database() {
   }
   return opening;
 }
-/** Runs `act(list, texts)` as one step: either both shelves change or neither does. */
+/**
+ * Runs `act(list, texts)` as one step: either both shelves change or neither does. It is committed at once, because the last
+ * save of all is made while the page is being closed: a browser drops what still waits for an answer from a page that is gone.
+ */
 async function change(act) {
   const t = (await database()).transaction([LIST, TEXT], 'readwrite');
   act(t.objectStore(LIST), t.objectStore(TEXT));
+  if (t.commit) t.commit();
   return new Promise((ok, no) => { t.oncomplete = () => ok(); t.onabort = t.onerror = () => no(t.error || new Error('The browser refused.')); });
 }
 
@@ -39,9 +47,13 @@ export const newId = () => Date.now().toString(36) + Math.random().toString(36).
 /** Before the first save, so that a page that is being closed need not wait for the shelves to open. */
 export const ready = () => database().then(() => true, () => false);
 export async function list() { return (await done((await database()).transaction(LIST).objectStore(LIST).getAll())).sort((a, b) => b.savedAt - a.savedAt); }
-export async function text(id) { return done((await database()).transaction(TEXT).objectStore(TEXT).get(id)); }
-export const put = (info, townText) => change((infos, texts) => { infos.put(info); texts.put(townText, info.id); });
-export const remove = (id) => change((infos, texts) => { infos.delete(id); texts.delete(id); });
+export async function text(id) { return (await done((await database()).transaction(TEXT).objectStore(TEXT).getAll(pieces(id)))).join('') || null; }
+export const put = (info, townText) => change((infos, texts) => {
+  infos.put(info);
+  texts.delete(pieces(info.id));
+  for (let n = 0; n * PIECE < townText.length; n++) texts.put(townText.slice(n * PIECE, (n + 1) * PIECE), piece(info.id, n));
+});
+export const remove = (id) => change((infos, texts) => { infos.delete(id); texts.delete(pieces(id)); });
 
 // ------------------------------------------------------------------ files
 export const toFile = (info, townText) => new Blob([`{"game":${JSON.stringify(GAME)},"info":${JSON.stringify(info)},"town":${townText}}`], { type: 'application/json' });

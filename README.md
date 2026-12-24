@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Open [Pirate Cities](http://127.0.0.1:5180/) and choose **Found a city** for a map of your own or **Explore demo port** to look round a small town that is already up and running.
+Open [Pirate Cities](http://127.0.0.1:5180/) and choose **Found a city** for a map of your own or **Demo port** to look round a small town that is already up and running.
 
 With the development server running, these links skip the menu.
 
@@ -159,7 +159,21 @@ The same menu has palms, benches, lanterns, stalls, cannon and ten other things 
 
 ![A Physic Garden laid out between the houses, with the Parks menu open](assets/parks.jpg)
 
-**What comes next.** Saving and loading, then setbacks such as fires, storms and raids. [DESIGN.md](DESIGN.md) has the plan and the reasons.
+**What comes next.** Setbacks: fires, storms and raids. [DESIGN.md](DESIGN.md) has the plan and the reasons.
+
+## Your towns
+
+The game saves your town by itself, every two minutes and whenever you close or leave the page. **Continue** on the start screen takes you back to where you were, down to the ship at anchor. Changing the graphics quality keeps your town too.
+
+![The list of saved towns on the start screen](assets/saved-towns.jpg)
+
+**Settings** (press **O**) has the rest.
+
+- **Keep a copy** puts the town as it is now aside, before you try something daring. Going on from a copy leaves the copy as it was.
+- **Save to a file** lets you keep a town somewhere safe, move it to another computer or give it to a friend. **Your towns** on the start screen opens it again.
+- **Start screen** saves and goes back to your list of towns.
+
+Towns are kept in your browser, so clearing its data clears them too, and some browsers do that by themselves if you stay away for a while. Save a town you care about to a file. You cannot undo what you did before a town was closed.
 
 ## Controls
 
@@ -179,6 +193,7 @@ The same menu has palms, benches, lanterns, stalls, cannon and ten other things 
 | Toggle grid / hide interface | G / H |
 | Treasury and taxes | T, or click the money |
 | Settings / notifications / shortcuts | O / N / F1 |
+| Save now | Ctrl+S (⌘S on a Mac) |
 
 ## Development
 

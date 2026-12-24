@@ -1,7 +1,7 @@
 /**
  * saves — keeps the player's town (`world.saves.api`).
  *
- * The game saves by itself: every EVERY seconds if anything has happened, when the player looks away from the page, and before
+ * The game saves by itself: every EVERY seconds if anything has happened (a new town after FIRST), when the player looks away from the page, and before
  * it is loaded again. A town has one place for that, so there is always one, up to date. `copy()` puts one beside it that stays as it
  * is; going on from a copy starts a place of its own. Nothing is saved unasked before the player has done something, so a look at the
  * demo port leaves no trace.
@@ -16,7 +16,7 @@ import { fmtDate } from '../ui/dom.js';
 
 export const name = 'saves';
 
-const EVERY = 120, PICTURE = [320, 180];
+const EVERY = 120, FIRST = 20, PICTURE = [320, 180];
 let ctx = null, info = null, touched = false, seen = '', calls = 0, timer = 0, picture = null, wanted = [], warned = false, working = null, live = false;
 const state = { at: 0, busy: false, why: null };
 
@@ -55,7 +55,7 @@ function hold() {
 
 export function update(dt) {
   timer += dt;
-  if (!live || timer < EVERY || ctx.input.drag) return;
+  if (!live || timer < (state.at ? EVERY : FIRST) || ctx.input.drag) return;
   timer = 0;
   if (touched && sign() !== seen) now({ quiet: true });
 }
