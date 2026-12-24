@@ -24,8 +24,8 @@ export function wreck(k, v, { length, beam, height, ry, rgb }) {
   k.beam([-3, v + 0.2, 1], [3.5, 7.5, -4], 0.6, { round: true, rgb }).beam([-0.5, 3.6, -5.5], [2.6, 4.6, 1.8], 0.26, { round: true, rgb });
 }
 
-/** Boards on piles, running out along local +w from the beach, with a head to lie alongside. */
-export function jetty(k, length, { head = 13, crane = false } = {}) {
+/** Boards on piles, running out along local +w from the beach, with a head to lie alongside. `deep(u, w)` is the water there, in metres. */
+export function jetty(k, length, { head = 13, crane = false, deep = () => 9 } = {}) {
   const deck = 1.55, wide = 4.2, board = 0.46;
   for (let i = 0, w = 0; w < length; i++, w += board) {
     k.board(Math.sin(i * 12.9) * 0.09, deck - 0.1 + Math.sin(i * 4.1) * 0.012, w, wide + Math.sin(i * 7.7) * 0.22, 0.1, board - 0.05, [0.9 + 0.16 * Math.sin(i * 3.3), 0.9 + 0.14 * Math.sin(i * 3.3), 0.88 + 0.12 * Math.sin(i * 2.9)]);
@@ -52,5 +52,5 @@ export function jetty(k, length, { head = 13, crane = false } = {}) {
     k.beam([3.9, deck, length - 2.2 + 2.4], [4.2, deck + 6.3, length + 3.4], 0.07, { rgb: [0.6, 0.5, 0.35] }).beam([4.2, deck + 6.3, length + 3.4], [4.2, deck + 2.5, length + 3.6], 0.06, { rgb: [0.6, 0.5, 0.35] });
     put('barrel', 4.2, length + 3.6, 0, { v: deck + 1.5 });
   }
-  for (const [u, w, yaw] of [[4.1, 8, 0.1], [-4.0, 14, 3.0], [3.9, 15.5, -0.15]]) if (w < length - 1) k.put('rowboat', u, w, yaw, { v: -0.28 });
+  for (const [u, w, yaw] of [[4.1, 9, 0.1], [-4.0, 14, 3.0], [3.9, 17.5, -0.15], [-4.1, 22, 0.1]]) if (w < length - 1 && deep(u, w - 2.5) > 0.3 && deep(u, w + 2.5) > 0.3) k.put('rowboat', u, w, yaw, { v: -0.28 });
 }

@@ -18,7 +18,7 @@
  *
  * Pure: the ships are drawn by the harbour module, the panel is in ui/harbour.js.
  */
-import { CHARTERS, GOOD_IDS, KEPT, PLAIN, RANKS, SIDES, SIDE_IDS, SIGNED, START_STANDING, STORE, STORE_PER_HAND, homeOf, levelOf, noGoods, perksOf } from '../../shared/trade.js';
+import { CHARTERS, GOOD_IDS, KEPT, PLAIN, SAILING, SIDES, SIDE_IDS, SIGNED, START_STANDING, STORE, STORE_PER_HAND, homeOf, levelOf, noGoods, perksOf } from '../../shared/trade.js';
 import { clamp, clamp01 } from '../../shared/math.js';
 import { OFFERS } from './offers.js';
 import { fmt } from './economy.js';
@@ -27,7 +27,6 @@ const WEEK = 24 * 7;
 const FIRST = 30;                 // people a place needs before a captain bothers to look
 const BETWEEN = 36;               // hours between two ships, on average, for a port without warehouses
 const DOCKS = 200;                // this many warehouse hands double the traffic
-export const SAILING = 4;         // hours from the horizon to the anchorage, and back
 const STAY = [44, 72], BRIEF = [20, 28], AFTER = 5;      // hours at anchor; for those who do not ask nicely; once the business is done
 const DRIFT = 0.2 / WEEK;         // share of the way home that standing moves in an hour
 const SEEN = 60;                  // hours the talk of a deal with pirates goes round
@@ -146,10 +145,10 @@ export class Trade {
     }
     kind = kind || pick(this._wants(side, s));
     if (!kind) return null;
-    const taken = new Set(t.ships.map((x) => x.mooring)), used = new Set(t.ships.map((x) => x.name)), one = (list) => list[Math.floor(this.rng() * list.length)];
+    const taken = new Set(t.ships.map((x) => x.mooring)), used = new Set(t.ships.flatMap((x) => [x.name, x.captain])), one = (list) => list[Math.floor(this.rng() * list.length)];
     let mooring = 0; while (taken.has(mooring)) mooring++;
-    const names = NAMES[side].filter((n) => !used.has(n)), big = OFFERS[kind].unasked || this.rng() < (side === 'crown' ? 0.5 : 0.35);
-    const ship = { id: 'ship-' + ++t.calls, name: one(names), captain: one(CAPTAINS[side]), side, hull: hull || (big ? 'galleon' : 'pinnace'), state: 'arriving', at: t.hours + SAILING, until: 0, mooring, over: false, offer: { kind, ...OFFERS[kind].make(s) } };
+    const fresh = (list) => list.filter((n) => !used.has(n)), names = fresh(NAMES[side]), big = OFFERS[kind].unasked || this.rng() < (side === 'crown' ? 0.5 : 0.35);
+    const ship = { id: 'ship-' + ++t.calls, name: one(names), captain: one(fresh(CAPTAINS[side])), side, hull: hull || (big ? 'galleon' : 'pinnace'), state: 'arriving', at: t.hours + SAILING, until: 0, mooring, over: false, offer: { kind, ...OFFERS[kind].make(s) } };
     t.ships.push(ship);
     t.last = { side, kinds: [kind, ...t.last.kinds].slice(0, 2) };
     if (anchored) this._anchor(ship);
@@ -224,4 +223,3 @@ export class Trade {
     return true;
   }
 }
-export { RANKS, CHARTERS };

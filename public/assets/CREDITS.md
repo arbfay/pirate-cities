@@ -41,8 +41,8 @@ sails come from `src/modules/harbour/rig.js`.
 | Folder | Used for | Source |
 |---|---|---|
 | `cannon_01` | guns | [Poly Haven Cannon 01](https://polyhaven.com/a/cannon_01) |
-| `dutch_ship_large_01` | galleon and brigantine hull | [Poly Haven Dutch Ship Large 01](https://polyhaven.com/a/dutch_ship_large_01) |
-| `ship_pinnace` | sloop and lugger hull | [Poly Haven Ship Pinnace](https://polyhaven.com/a/ship_pinnace) |
+| `dutch_ship_large_01` | galleon hull | [Poly Haven Dutch Ship Large 01](https://polyhaven.com/a/dutch_ship_large_01) |
+| `ship_pinnace` | pinnace hull | [Poly Haven Ship Pinnace](https://polyhaven.com/a/ship_pinnace) |
 | `treasure_chest` | chests | [Poly Haven Treasure Chest](https://polyhaven.com/a/treasure_chest) |
 | `wicker_basket_02` | market and fish baskets | [Poly Haven Wicker Basket 02](https://polyhaven.com/a/wicker_basket_02) |
 | `wine_barrel_01` | casks | [Poly Haven Wine Barrel 01](https://polyhaven.com/a/wine_barrel_01) |

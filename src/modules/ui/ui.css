@@ -595,7 +595,11 @@
 .fc-charter .asks { font-size: 13.5px; font-weight: 650; }
 .fc-choice .head { display: flex; align-items: center; gap: 8px; }
 .fc-choice .head .name { flex: 1; } .fc-choice .head b { font-size: 12.5px; }
-.fc-choice.is-locked .head, .fc-choice.is-locked .says { opacity: 0.55; }
+.fc-choice.is-locked .head, .fc-choice.is-locked .says { opacity: 0.74; }
+.fc-harbour .fc-set-head { position: sticky; top: 0; z-index: 2; background: #122a30; }
+.fc-hud .fc-note { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border-radius: 7px; font-size: 12.5px; font-weight: 650; text-align: left; color: #ffe3a1; background: rgba(255, 217, 138, 0.09); border: 1px solid rgba(255, 217, 138, 0.3); cursor: pointer; }
+.fc-hud .fc-note:hover { background: rgba(255, 217, 138, 0.17); }
+.fc-hud .fc-link { margin-left: auto; padding: 0; font-size: 11.5px; letter-spacing: 0; text-transform: none; color: var(--fc-accent-2); background: none; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .fc-signed { display: flex; flex-direction: column; gap: 1px; } .fc-signed span { font-size: 12px; line-height: 1.4; color: var(--fc-text-dim); }
 .fc-harbour-btn { overflow: visible; }
 .fc-harbour-btn .fc-badge { position: absolute; top: 6px; left: calc(50% + 9px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; color: #13272b; background: #ffd98a; transform: scale(0); transition: transform 0.2s var(--fc-ease); }
@@ -649,6 +653,7 @@
   .fc-cell { padding: 8px 12px 9px; }
   .fc-info-kind { letter-spacing: 0.1em; font-size: 10px; }
   .fc-hud.settings-open .fc-toasts { right: calc(var(--fc-gap) + 322px); }
+  .fc-hud.harbour-open .fc-toasts { right: calc(var(--fc-gap) + var(--fc-harbour-w, 376px) + 8px); }
   .fc-hints .opt, .fc-hints .sep, .fc-hints > span { display: none; }
   .fc-sc-grid { grid-template-columns: repeat(2, 1fr); }
   .fc-sc-group:nth-child(2) { border-right: 0; }

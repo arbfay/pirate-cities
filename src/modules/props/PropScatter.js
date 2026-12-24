@@ -55,7 +55,6 @@ export class PropScatter {
     this.density = 1;
     this.sources = [];
     this.counts = {};
-    this.extras = [];                // set dressing placed by other modules, re-added after every scatter
     this.sets = new Map();           // owner → items: parks, yards and what the player put down (see placeSet)
     this.far = 0;                    // metres from which the prop being added is still drawn, if more than its kind's own
     this.owner = null;               // whose props `add` is adding, so a set can be taken away again
@@ -290,7 +289,6 @@ export class PropScatter {
     }
     this.lots();
     this.foreshore();
-    for (const { kind, item } of this.extras) this.add(kind, { ...item });
     for (const [id, items] of this.sets) this.standAll(id, items);
     this.ground.run(density);
     this.contacts();

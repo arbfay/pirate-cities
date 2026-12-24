@@ -48,7 +48,7 @@ export class Milestones {
       this.index++;
       if (this.trade) this.trade.rank(this.index);
       this.events.emit('milestone', { index: this.index, name: next.name, population: next.population });
-      this.events.emit('notification', { kind: 'milestone', title: `${e.cityName} is now ${/^[AEIOU]/.test(next.name) ? 'an' : 'a'} ${next.name}`, text: `${next.asks} Choose a charter for the town.`, open: 'harbour' });
+      this.events.emit('notification', { kind: 'milestone', title: `${e.cityName} is now ${/^[AEIOU]/.test(next.name) ? 'an' : 'a'} ${next.name}`, text: `${next.asks} Choose a charter for the town.`, open: 'harbour', ship: 'charter' });
     }
     this._update();
 

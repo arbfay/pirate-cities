@@ -113,7 +113,7 @@ Open the treasury (**T**) to see where it all comes from and goes to.
 
 ## Ships, the Crown and the pirates
 
-Once some thirty people live in your town, ships begin to call. Each one drops anchor with an offer and leaves after two or three days, or one day if the captain is in no mood to wait. Click a ship, or press **8** for the harbour, to see what she wants. Jetties go up by themselves as you build warehouses, and busy warehouses bring more ships.
+Once some thirty people live in your town, ships begin to call. Each one drops anchor as near as the water allows, up the river too, with an offer, and leaves after two or three days, or one day if the captain is in no mood to wait. Click a ship, or press **8** for the harbour, to see what she wants. Jetties go up by themselves as you build warehouses, and busy warehouses bring more ships.
 
 **Everything has two buyers.** Half of the provisions, tobacco, dye-wood and copper you make goes into the warehouses until they are full. Passing merchants take the rest at the usual price.
 
@@ -126,10 +126,11 @@ Once some thirty people live in your town, ships begin to call. Each one drops a
 - **A deal with one side cools the other.** Standing with each runs from 0 to 100. High standing brings better prices and protection. Let the Crown's fall below 12 and the navy keeps merchants away from you.
 - **The town itself takes sides.** Standing slowly drifts to the small mark under each bar. Customs houses and the watch move it for the Crown, pubs for the pirates.
 - **Turning a ship away** costs a little standing with her side and pleases the other.
+- **An inspector wants an answer.** Pay the fine, or lose a good deal of standing. A town the Crown already dislikes also gets a frigate across its harbour mouth for four days.
 
-**Charters.** At 40, 120, 300, 700, 1,500 and 3,000 people your town reaches a new rank and faces a question, such as "Who may trade here?". Three charters answer it: one from the Crown, one from the pirates and one of the town's own. You sign one, for good. It brings gold at once and a lasting advantage, and the later ones need good standing with the side that offers them. There is no hurry: the question stays open until you decide.
+**Charters.** At 40, 120, 300, 700, 1,500 and 3,000 people your town reaches a new rank and faces a question, such as "Who may trade here?". Three charters answer it: one from the Crown, one from the pirates and one of the town's own. You sign one, for good. It brings gold at once and a lasting advantage, and the later ones need good standing with the side that offers them. There is no hurry: a question stays open until you decide. But a charter doesn't make its side like you any better, so good standing has to come from your deals and your streets.
 
-![The harbour panel over the port, with standing, a charter to choose and a pirate galleon at anchor](assets/harbour.jpg)
+![The harbour panel over the port, with standing, three offers and a pirate galleon at anchor](assets/harbour.jpg)
 
 ## Running the port
 

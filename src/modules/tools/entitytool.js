@@ -140,6 +140,9 @@ export function createSelectTool(env) {
     return null;
   }
 
+  /** What floats is outlined on the water, not on the ground below it. */
+  const about = (box) => (box.afloat ? { ...env, groundY: () => box.y } : env);
+
   function draw() {
     const staged = S.staged;
     const hover = staged ? staged.hover : S.hover;
@@ -149,7 +152,7 @@ export function createSelectTool(env) {
       if (hover.kind === 'road') drawRoad(env, hover.entity, PAL.white, { width: 2.0 });
       else if (!drawOpen(env, hover, PAL.white, { alpha: 0.03, width: 1.8, glow: 0.5 })) {
         const box = footprintOf(hover, world);
-        if (box) drawFootprint(env, box, PAL.white, { width: 2.0, alpha: 0.8, glow: 0.6, inset: 0.2 });
+        if (box) drawFootprint(about(box), box, PAL.white, { width: 2.0, alpha: 0.8, glow: 0.6, inset: 0.2 });
       }
     }
     if (!sel) return;
@@ -158,9 +161,9 @@ export function createSelectTool(env) {
     } else if (!drawOpen(env, sel, PAL.accentHi)) {
       const box = footprintOf(sel, world);
       if (box) {
-        drawFootprint(env, box, PAL.accentHi, { width: 3.4, glow: 1.6, brackets: true, inset: 0.2 });
-        drawSelectionRing(env, box, PAL.accentHi, env.time);
-        if (box.height > 1.5) drawCage(env, box, PAL.accentHi, { walls: true, wallAlpha: 0.11, width: 2.8 });
+        drawFootprint(about(box), box, PAL.accentHi, { width: 3.4, glow: 1.6, brackets: true, inset: 0.2 });
+        drawSelectionRing(about(box), box, PAL.accentHi, env.time);
+        if (box.height > 1.5) drawCage(about(box), box, PAL.accentHi, { walls: true, wallAlpha: 0.11, width: 2.8 });
       }
     }
     const info = describe(sel, world);

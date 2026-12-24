@@ -66,8 +66,7 @@ export function createPicker(ctx) {
       }
     }
     if (!opts.skipShips && world.harbour) for (const s of world.harbour.api.ships()) {
-      const t = rayBoxT(ray, s, world);
-      if (t != null && t < bestT) { bestT = t; best = { kind: 'ship', id: s.id, entity: s.ship }; }
+      for (const part of s.parts) { const t = rayBoxT(ray, part, world); if (t != null && t < bestT) { bestT = t; best = { kind: 'ship', id: s.id, entity: s.ship }; } }
     }
     const bApi = world.buildings && world.buildings.api;
     if (!opts.skipBuildings && bApi && typeof bApi.at === 'function') {
@@ -151,7 +150,7 @@ export function footprintOf(hit, world) {
   }
   if (hit.kind === 'ship') {
     const b = world.harbour && world.harbour.api.boxOf(hit.id);
-    return b && { ...b, yaw: -b.yaw, y: b.y + 1, height: b.height * 0.4 };
+    return b && { ...b, yaw: -b.yaw, y: b.y + 1.15, height: b.height * 0.4, afloat: true };
   }
   if (hit.kind === 'lot') {
     return { x: e.x, z: e.z, w: e.w || 16, d: e.d || 16, yaw: -(e.yaw || 0), height: 0, y: world.terrain.getHeight(e.x, e.z), poly: e.poly };

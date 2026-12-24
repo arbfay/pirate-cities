@@ -24,6 +24,7 @@ export class Gfx {
     ctx.scene.add(this.group);
     this.ships = {};
     this.rigs = {};
+    this.ensigns = {};
   }
 
   async load() {
@@ -94,9 +95,10 @@ export class Gfx {
       g.add(set);
     }
     // one flag at the main truck, a bigger one on the ensign staff
-    const { masts, stern } = RIGS[kind];
-    for (const [x, y, w, h] of [[masts[0].x, masts[0].top - 0.9, 2.9, 1.9], [stern[0] - 0.75, stern[1] + 2.4, 3.2, 2.1]]) {
-      const mesh = add(g, makeFlagGeometry(w * scale, h * scale), this.flags[side], true);
+    const { masts, stern } = RIGS[kind], sizes = [[masts[0].x, masts[0].top - 0.9, 2.9, 1.9], [stern[0] - 0.75, stern[1] + 2.4, 3.2, 2.1]];
+    const cloths = this.ensigns[kind] || (this.ensigns[kind] = sizes.map(([, , w, h]) => makeFlagGeometry(w * scale, h * scale)));
+    for (const [i, [x, y]] of sizes.entries()) {
+      const mesh = add(g, cloths[i], this.flags[side], true);
       mesh.position.set(x * scale, y * scale, 0);
       mesh.rotation.y = Math.PI - 0.4;
     }

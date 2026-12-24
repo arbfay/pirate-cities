@@ -14,8 +14,12 @@ export function createHarbour(hud) {
   const { world, tooltip } = hud, eco = world.economy;
   const api = () => world.simulation && world.simulation.api.trade, trade = () => eco.trade;
   let picked = null, pen = null, shown = '';           // the ship to point out; the charter about to be signed; what the lists were drawn from
+  let asked = null, seats = new Map(), settled = 0;    // the rank whose charters are shown; the order of the ships since the panel opened; when a click last moved things about
 
-  const button = (label, onClick, { cls = '', off = false, title = '' } = {}) => h('button', { class: `fc-btn ${cls}`, disabled: off, title: title || null, onClick }, label);
+  /** What a click does can put another button under the pointer, so the second half of a double click is not for that one. */
+  const SETTLE = 400;
+  const act = (fn) => (e) => { if (e.timeStamp - settled < SETTLE) return; settled = e.timeStamp; fn(); };
+  const button = (label, onClick, { cls = '', off = false, title = '' } = {}) => h('button', { class: `fc-btn ${cls}`, disabled: off, title: title || null, onClick: act(onClick) }, label);
   const gold = (n) => (n ? h('b', { class: n > 0 ? 'is-pos' : 'is-neg' }, fmtMoney(n, { sign: true })) : null);
 
   // ---------- standing ----------
@@ -49,6 +53,7 @@ export function createHarbour(hud) {
     if (ship.state !== 'anchored') { card.append(who, h('div.says', ship.state === 'arriving' ? 'Sails on the horizon. She will be at anchor in a few hours.' : 'Outward bound.')); return card; }
     const left = h('span.left'), acts = h('div.acts');
     left.dataset.until = ship.until;
+    if (ship.over && ship.offer.closes && trade().blockedFor > 0) { card.append(who, h('div.says', 'She lies across the harbour mouth, and nobody gets past her.'), h('div.foot', left)); return card; }
     if (ship.over) { card.append(who, h('div.says', 'The business is done. She sails with the tide.')); return card; }
     const o = ship.offer, got = o.got ? ` ${o.got} loaded so far.` : '';
     card.append(who, h('div.title', kind.title(o, ship)), h('div.says', moneyNodes(kind.says(o, ship) + got)), acts);
@@ -63,39 +68,46 @@ export function createHarbour(hud) {
   const charter = h('div.fc-set-section.fc-charter'), signed = h('div.fc-accounts');
   function drawCharter(t) {
     clear(charter);
-    const i = t.charters.pending[0];
-    charter.style.display = i == null ? 'none' : '';
+    const { pending } = t.charters;
+    if (!pending.includes(asked)) asked = pending.length ? pending[0] : null;
+    const i = asked;
+    charter.style.display = note.style.display = i == null ? 'none' : '';
     if (i == null) return;
-    const rank = RANKS[i];
-    charter.append(h('div.fc-set-label', `A charter for the ${rank.name}`, t.charters.pending.length > 1 ? h('span', `${t.charters.pending.length - 1} more to come`) : null), h('div.asks', rank.asks, ' One answer, for good.'));
+    const rank = RANKS[i], next = pending[(pending.indexOf(i) + 1) % pending.length];
+    setText(note.lastChild, pending.length > 1 ? `${pending.length} charters wait for your choice` : 'A charter waits for your choice');
+    charter.append(h('div.fc-set-label', `A charter for the ${rank.name}`, pending.length > 1 ? h('button.fc-link', { onClick: act(() => { asked = next; pen = null; draw(true); }) }, `Next: ${RANKS[next].name}`) : null), h('div.asks', rank.asks, ' One answer, for good.'));
     for (const c of Object.values(rank.charters)) {
       const no = api().mayNot(c.id), def = SIDES[c.lean], sure = pen === c.id;
       charter.appendChild(h('div', { class: `fc-choice${no ? ' is-locked' : ''}`, style: { '--chip': def ? def.color : '#8fd95a' } },
         h('div.head', svg(icon(def ? def.icon : 'house')), h('span.name', c.name), gold(c.grant)), h('div.says', c.says),
-        h('div.acts', no ? h('span.why', `Needs ${no}`) : button(sure ? 'Sign it for good' : 'Choose', () => { if (sure) { pen = null; api().sign(c.id); } else { pen = c.id; draw(true); } }, { cls: sure ? 'primary' : '' }), sure ? button('Not yet', () => { pen = null; draw(true); }) : null)));
+        h('div.acts', no ? h('span.why', `Needs ${no}`) : sure ? [button('Not yet', () => { pen = null; draw(true); }), button('Sign it for good', () => { pen = null; api().sign(c.id); }, { cls: 'primary' })] : button('Choose', () => { pen = c.id; draw(true); }))));
     }
   }
 
+  const note = h('button.fc-note', { onClick: () => charter.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, svg(icon('charter')), h('span'));
   const calm = h('div.fc-set-hint');
   const shipSection = h('div.fc-set-section', h('div.fc-set-label', 'Ships'), ships, calm);
   const signedSection = h('div.fc-set-section', h('div.fc-set-label', 'Charters signed'), signed);
   const el = h('div.fc-panel.fc-settings.fc-harbour', { role: 'dialog', 'aria-label': 'Harbour' },
     h('div.fc-set-head', svg(icon('ship')), h('h3', 'Harbour'), h('button.fc-info-close', { 'aria-label': 'Close harbour', onClick: () => close() }, svg(icon('close')))),
-    h('div.fc-set-section', sides.map((s) => s.el)), charter, shipSection,
+    h('div.fc-set-section', sides.map((s) => s.el), note), shipSection, charter,
     h('div.fc-set-section', h('div.fc-set-label', 'In the warehouses'), goods.map((g) => g.el)), signedSection,
   );
   hud.root.appendChild(el);
 
-  /** Ships and charters are drawn anew only when something about them changed, or a click could land on a button that is gone. */
+  /** Ships and charters are drawn anew only when something about them changed, and never while a button is held down: the click would land on one that is gone. */
   function draw(force = false) {
     const t = trade(), a = api();
     if (!t || !a) return;
+    if (!force && el.querySelector('.fc-btn:active')) return;
     const now = JSON.stringify([picked, pen, t.charters, t.ships.map((s) => [s.id, s.state, s.over, s.offer, a.answers(s)]), t.charters.pending.length && [t.standing.crown | 0, t.standing.pirates | 0]]);
     if (force || now !== shown) {
       shown = now;
       clear(ships);
+      // those at anchor first when the panel opens; after that everybody keeps her place, whatever becomes of her
       const order = { anchored: 0, arriving: 1, leaving: 2 };
-      for (const s of [...t.ships].sort((x, y) => (y.id === picked) - (x.id === picked) || order[x.state] - order[y.state])) ships.appendChild(shipCard(s));
+      for (const s of [...t.ships].sort((x, y) => (y.id === picked) - (x.id === picked) || order[x.state] - order[y.state])) if (!seats.has(s.id)) seats.set(s.id, seats.size);
+      for (const s of [...t.ships].sort((x, y) => seats.get(x.id) - seats.get(y.id))) ships.appendChild(shipCard(s));
       drawCharter(t);
       clear(signed);
       for (const id of t.charters.signed) signed.appendChild(h('div.fc-signed', h('b', CHARTERS[id].name), h('span', CHARTERS[id].says)));
@@ -114,12 +126,14 @@ export function createHarbour(hud) {
     draw();
   }
   const isOpen = () => el.classList.contains('is-open');
-  function open(ship = null) {
+  /** `at`: a ship to point out, or 'charter' for the question a new rank asks. */
+  function open(at = null) {
+    const ship = at === 'charter' ? null : at;
     tooltip.hide();
     if (hud.settings.isOpen) hud.settings.close();
     if (hud.treasury.isOpen) hud.treasury.close();
     if (hud.toasts.centre.isOpen) hud.toasts.centre.close();
-    picked = ship; pen = null;
+    picked = ship; pen = null; seats = new Map(); shown = '';
     el.classList.add('is-open');
     hud.root.classList.add('settings-open', 'harbour-open');
     setClass(hud.toolbar.harbourBtn, 'is-open', true);
@@ -127,13 +141,16 @@ export function createHarbour(hud) {
     refresh();
     const card = ship && ships.querySelector(`[data-ship="${ship}"]`);
     if (card) card.scrollIntoView({ block: 'nearest' });
+    else if (at === 'charter' && asked != null) charter.scrollIntoView({ block: 'start' });
   }
   function close() {
+    if (!isOpen()) return;
     picked = null; pen = null;
     el.classList.remove('is-open');
     hud.root.classList.remove('settings-open', 'harbour-open');
     setClass(hud.toolbar.harbourBtn, 'is-open', false);
     hud.toolbar.harbourBtn.setAttribute('aria-expanded', 'false');
+    if (world.selection && world.selection.kind === 'ship') { world.selection = null; hud.events.emit('entity:selected', null); }
   }
   return { el, open, close, refresh, toggle: () => (isOpen() ? close() : open()), get isOpen() { return isOpen(); } };
 }

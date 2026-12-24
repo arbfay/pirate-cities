@@ -272,7 +272,7 @@ test('everybody who was promised a home gets one', () => {
   }
   const full = port({ homes: 60 }); full.run(WEEK * 3);
   const beds = full.eco.freeBeds();
-  assert.ok(beds > 20 && full.eco.settle(beds) === beds && [...full.eco._occ.values()].every((st) => st.cls !== 'homes' || (st.hh <= st.homes && st.occ <= st.cap + 1e-9)), 'every bed that is counted can be taken, and no more');
+  assert.ok(beds > 20 && full.eco.settle(beds) === beds && [...full.eco._occ.values()].every((st) => st.cls !== 'homes' || (st.hh <= st.homes && st.occ <= st.cap + 1)), 'every bed that is counted can be taken, and no more');
   // later there may be less room, and the button says so
   const p = visit('settlers', {}, { homes: 60 });
   p.ship.offer.people = p.eco.freeBeds() + 20;

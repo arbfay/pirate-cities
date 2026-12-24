@@ -21,6 +21,9 @@ export const KEPT = 0.5;
 /** Casks a week that one worker in a curing shed smokes for the warehouses. */
 export const SMOKES = 0.3;
 
+/** Hours a ship takes from the horizon to her mooring, and back. */
+export const SAILING = 4;
+
 /** The two buyers. `home` is where standing drifts to when nobody trades: the town itself pleases one more than the other. */
 export const SIDES = {
   crown: { name: 'The Crown', short: 'Crown', icon: 'crown', color: '#e2b84a', other: 'pirates', likes: 'Likes customs houses, the watch and quiet streets. Dislikes black flags in the harbour.' },

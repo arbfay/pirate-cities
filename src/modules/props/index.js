@@ -11,10 +11,9 @@
  * gathers. Each lays a warm pool on the ground and hangs a halo on its flame; the ones nearest the
  * camera (up to ~14) also get a real PointLight.
  *
- * `world.props.api.place(kind, items)` pins set dressing that other modules own (jetties, the
- * waterfront). It stays put when `refresh()` re-scatters after the network changes.
- * `placeSet(owner, items)` / `removeSet(owner)` do the same for things that come and go: parks, yards
- * and the player's own decorations.
+ * `world.props.api.placeSet(owner, items)` stands things about that other modules own (parks, yards, jetties, the player's
+ * own decorations) and `removeSet(owner)` takes them away. They stay put when `refresh()` re-scatters after the network
+ * changes.
  */
 import { PropAssets } from './PropAssets.js';
 import { PropRenderer } from './PropRenderer.js';
@@ -53,18 +52,6 @@ export async function init(ctx) {
       counts: { ...scatter.counts },
       models: assets.modelSizes,
     }),
-    /**
-     * Permanent set dressing from another module (harbour, squares): `kind` is any id in PropAssets.
-     * Survives re-scatters. Items are { x, z, yaw, y?, s?, tint? }.
-     */
-    place: (kind, items) => {
-      for (const it of [].concat(items)) {
-        const item = { yaw: 0, s: 1, ...it };
-        if (item.y == null) item.y = scatter.groundY(item.x, item.z);
-        scatter.extras.push({ kind, item });
-      }
-      schedule(0.2);
-    },
     /**
      * Everything one owner has standing about (a park, a public building's yard, the player's own
      * decorations). Replaces what that owner had before, straight away and without scattering the town
