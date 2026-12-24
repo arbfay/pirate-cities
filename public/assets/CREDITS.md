@@ -1,77 +1,57 @@
 # Asset credits
 
-All third-party assets in this project are CC0 (public domain). Sources are appended below automatically by the fetch tools.
+Every texture and model here is CC0 (public domain), from [ambientCG](https://ambientcg.com) and
+[Poly Haven](https://polyhaven.com). No attribution is required; this list says where each one comes from and what it is
+for. Everything else in the game (houses, trees, carts, people, props, every sound and tune) is made in code.
 
-- ambientCG: Gravel022 — CC0 — https://ambientcg.com/view?id=Gravel022
-- ambientCG: MetalPlates006 — CC0 — https://ambientcg.com/view?id=MetalPlates006
-- ambientCG: Bricks051 — CC0 — https://ambientcg.com/view?id=Bricks051
-- ambientCG: CorrugatedSteel005 — CC0 — https://ambientcg.com/view?id=CorrugatedSteel005
-- ambientCG: Facade006 — CC0 — https://ambientcg.com/view?id=Facade006
-- ambientCG: Bark012 — CC0 — https://ambientcg.com/view?id=Bark012
-- ambientCG: Bark014 — CC0 — https://ambientcg.com/view?id=Bark014
-- ambientCG: Ground054 — CC0 — https://ambientcg.com/view?id=Ground054
-- ambientCG: Grass004 — CC0 — https://ambientcg.com/view?id=Grass004
-- ambientCG: Grass003 — CC0 — https://ambientcg.com/view?id=Grass003
-- ambientCG: Ground033 — CC0 — https://ambientcg.com/view?id=Ground033
-- ambientCG: Rock030 — CC0 — https://ambientcg.com/view?id=Rock030
-- ambientCG: Ground048 — CC0 — https://ambientcg.com/view?id=Ground048
-- ambientCG: Concrete034 — CC0 — https://ambientcg.com/view?id=Concrete034
-- ambientCG: MetalPlates006 — CC0 — https://ambientcg.com/view?id=MetalPlates006
-- ambientCG: CorrugatedSteel005 — CC0 — https://ambientcg.com/view?id=CorrugatedSteel005
-- Poly Haven: Aerial Grass Rock (aerial_grass_rock) — CC0 — https://polyhaven.com/a/aerial_grass_rock
-- Poly Haven: Concrete Wall 008 (concrete_wall_008) — CC0 — https://polyhaven.com/a/concrete_wall_008
-- ambientCG: PavingStones070 — CC0 — https://ambientcg.com/view?id=PavingStones070
-- ambientCG: Concrete034 — CC0 — https://ambientcg.com/view?id=Concrete034
-- ambientCG: Grass004 — CC0 — https://ambientcg.com/view?id=Grass004
-- ambientCG: PavingStones128 — CC0 — https://ambientcg.com/view?id=PavingStones128
-- ambientCG: Asphalt010 — CC0 — https://ambientcg.com/view?id=Asphalt010
-- ambientCG: Asphalt031 — CC0 — https://ambientcg.com/view?id=Asphalt031
-- Kenney: Car Kit 3.1 (firetruck, ambulance, police, garbage-truck, tractor-shovel, sedan, suv, van, truck, delivery) — CC0 — https://kenney.nl/assets/car-kit
-- ambientCG: Rock035 — CC0 — https://ambientcg.com/view?id=Rock035
-- ambientCG: PaintedPlaster017 — CC0 — https://ambientcg.com/view?id=PaintedPlaster017
-- ambientCG: Facade001 — CC0 — https://ambientcg.com/view?id=Facade001
-- ambientCG: RoofingTiles013A — CC0 — https://ambientcg.com/view?id=RoofingTiles013A
-- ambientCG: Bricks060 — CC0 — https://ambientcg.com/view?id=Bricks060
-- ambientCG: Planks021 — CC0 — https://ambientcg.com/view?id=Planks021
-- ambientCG: Plaster001 — CC0 — https://ambientcg.com/view?id=Plaster001
-- ambientCG: Ground055S — CC0 — https://ambientcg.com/view?id=Ground055S
-- ambientCG: Facade009 — CC0 — https://ambientcg.com/view?id=Facade009
-- ambientCG: Ground038 — CC0 — https://ambientcg.com/view?id=Ground038
-- ambientCG: Bricks059 — CC0 — https://ambientcg.com/view?id=Bricks059
-- ambientCG: RoofingTiles014A — CC0 — https://ambientcg.com/view?id=RoofingTiles014A
-- ambientCG: Bricks075A — CC0 — https://ambientcg.com/view?id=Bricks075A
-- ambientCG: Plaster003 — CC0 — https://ambientcg.com/view?id=Plaster003
-- Poly Haven: Kloofendal 48d Partly Cloudy (Pure Sky) (kloofendal_48d_partly_cloudy_puresky) — CC0 — https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
-- Poly Haven: Street Lamp 01 (street_lamp_01) — CC0 — https://polyhaven.com/a/street_lamp_01
-- Poly Haven: Planter Box 01 (planter_box_01) — CC0 — https://polyhaven.com/a/planter_box_01
-- Poly Haven: Street Lamp 02 (street_lamp_02) — CC0 — https://polyhaven.com/a/street_lamp_02
-- Poly Haven: Concrete Road Barrier (concrete_road_barrier) — CC0 — https://polyhaven.com/a/concrete_road_barrier
-- Poly Haven: Potted Plant 01 (potted_plant_01) — CC0 — https://polyhaven.com/a/potted_plant_01
-- Poly Haven: Metal Trash Can (metal_trash_can) — CC0 — https://polyhaven.com/a/metal_trash_can
-- Poly Haven: Trashbag (trashbag) — CC0 — https://polyhaven.com/a/trashbag
-- Poly Haven: Covered Car (covered_car) — CC0 — https://polyhaven.com/a/covered_car
-- Poly Haven: Painted Wooden Bench (painted_wooden_bench) — CC0 — https://polyhaven.com/a/painted_wooden_bench
-- Poly Haven: Modular Chainlink Fence (modular_chainlink_fence) — CC0 — https://polyhaven.com/a/modular_chainlink_fence
-- Poly Haven: Wild Rooibos Bush (wild_rooibos_bush) — CC0 — https://polyhaven.com/a/wild_rooibos_bush
-- Poly Haven: Modular Street Seating (modular_street_seating) — CC0 — https://polyhaven.com/a/modular_street_seating
-- Poly Haven: Fire Hydrant (fire_hydrant) — CC0 — https://polyhaven.com/a/fire_hydrant
-- Poly Haven: Weathered Brown Planks (weathered_brown_planks) — CC0 — https://polyhaven.com/a/weathered_brown_planks
-- Poly Haven: Damaged Plaster (damaged_plaster) — CC0 — https://polyhaven.com/a/damaged_plaster
-- Poly Haven: Coral Stone Wall (coral_stone_wall) — CC0 — https://polyhaven.com/a/coral_stone_wall
-- Poly Haven: Reed Roof 03 (reed_roof_03) — CC0 — https://polyhaven.com/a/reed_roof_03
-- Poly Haven: Roof Slates 02 (roof_slates_02) — CC0 — https://polyhaven.com/a/roof_slates_02
-- Poly Haven: Roof 09 (roof_09) — CC0 — https://polyhaven.com/a/roof_09
-- Poly Haven: Brown Mud Dry (brown_mud_dry) — CC0 — https://polyhaven.com/a/brown_mud_dry
-- Poly Haven: Cobblestone Floor 04 (cobblestone_floor_04) — CC0 — https://polyhaven.com/a/cobblestone_floor_04
-- Poly Haven: Cobblestone Large 01 (cobblestone_large_01) — CC0 — https://polyhaven.com/a/cobblestone_large_01
-- Poly Haven: Old Planks 02 (old_planks_02) — CC0 — https://polyhaven.com/a/old_planks_02
-- Poly Haven: Dutch Ship Large 01 (dutch_ship_large_01) — CC0 — https://polyhaven.com/a/dutch_ship_large_01
-- Poly Haven: Ship Pinnace (ship_pinnace) — CC0 — https://polyhaven.com/a/ship_pinnace
-- Poly Haven: Cannon 01 (cannon_01) — CC0 — https://polyhaven.com/a/cannon_01
-- Poly Haven: Treasure Chest (treasure_chest) — CC0 — https://polyhaven.com/a/treasure_chest
-- Poly Haven: Wine Barrel 01 (wine_barrel_01) — CC0 — https://polyhaven.com/a/wine_barrel_01
-- Poly Haven: Wooden Crate 01 (wooden_crate_01) — CC0 — https://polyhaven.com/a/wooden_crate_01
-- Poly Haven: Wooden Crate 02 (wooden_crate_02) — CC0 — https://polyhaven.com/a/wooden_crate_02
-- Poly Haven: Wooden Lantern 01 (wooden_lantern_01) — CC0 — https://polyhaven.com/a/wooden_lantern_01
-- Poly Haven: Wicker Basket 02 (wicker_basket_02) — CC0 — https://polyhaven.com/a/wicker_basket_02
-- Poly Haven: Wooden Bucket 02 (wooden_bucket_02) — CC0 — https://polyhaven.com/a/wooden_bucket_02
+## Textures: `shared/<folder>/`
+
+1K JPG, tileable, normals in the OpenGL convention (Y up). ambientCG sets are `color`, `normal`, `roughness` and `ao`;
+Poly Haven sets are `color`, `normal` and `arm` (red = ambient occlusion, green = roughness, blue = metalness).
+
+| Folder | Used for | Source |
+|---|---|---|
+| `Bark012` | tree trunks | [ambientCG Bark012](https://ambientcg.com/view?id=Bark012) |
+| `Bark014` | pine trunks | [ambientCG Bark014](https://ambientcg.com/view?id=Bark014) |
+| `brown_mud_dry` | dirt lanes, yards, field paths | [Poly Haven Brown Mud Dry](https://polyhaven.com/a/brown_mud_dry) |
+| `cobblestone_floor_04` | cobbled streets | [Poly Haven Cobblestone Floor 04](https://polyhaven.com/a/cobblestone_floor_04) |
+| `cobblestone_large_01` | yards and public courts | [Poly Haven Cobblestone Large 01](https://polyhaven.com/a/cobblestone_large_01) |
+| `coral_stone_wall` | ground floors, chimneys | [Poly Haven Coral Stone Wall](https://polyhaven.com/a/coral_stone_wall) |
+| `damaged_plaster` | limewashed upper storeys | [Poly Haven Damaged Plaster](https://polyhaven.com/a/damaged_plaster) |
+| `forest_floor` | ground: under the trees | [ambientCG Ground038](https://ambientcg.com/view?id=Ground038) |
+| `Grass003` | ground: dry grass | [ambientCG Grass003](https://ambientcg.com/view?id=Grass003) |
+| `Grass004` | ground: grass, parks and yards | [ambientCG Grass004](https://ambientcg.com/view?id=Grass004) |
+| `Ground033` | ground: sand | [ambientCG Ground033](https://ambientcg.com/view?id=Ground033) |
+| `Ground048` | ground: bare earth, quarry floors | [ambientCG Ground048](https://ambientcg.com/view?id=Ground048) |
+| `Ground054` | ground: mud | [ambientCG Ground054](https://ambientcg.com/view?id=Ground054) |
+| `old_planks_02` | boardwalks, jetties, loose timber | [Poly Haven Old Planks 02](https://polyhaven.com/a/old_planks_02) |
+| `reed_roof_03` | thatch | [Poly Haven Reed Roof 03](https://polyhaven.com/a/reed_roof_03) |
+| `Rock030` | ground: rock, quarry faces | [ambientCG Rock030](https://ambientcg.com/view?id=Rock030) |
+| `Rock035` | ground: rock, second kind | [ambientCG Rock035](https://ambientcg.com/view?id=Rock035) |
+| `roof_09` | clay-tile roofs | [Poly Haven Roof 09](https://polyhaven.com/a/roof_09) |
+| `roof_slates_02` | shingle roofs | [Poly Haven Roof Slates 02](https://polyhaven.com/a/roof_slates_02) |
+| `weathered_brown_planks` | plank walls | [Poly Haven Weathered Brown Planks](https://polyhaven.com/a/weathered_brown_planks) |
+
+## Models: `shared/models/<folder>/<folder>.glb`
+
+Reduced from the originals (fewer triangles, smaller textures, quantised attributes): read them through
+`src/shared/bakeModel.js`, which widens the attributes and merges the primitives. The ships are hulls only; masts and
+sails come from `src/demo/rig.js`.
+
+| Folder | Used for | Source |
+|---|---|---|
+| `cannon_01` | guns | [Poly Haven Cannon 01](https://polyhaven.com/a/cannon_01) |
+| `dutch_ship_large_01` | galleon and brigantine hull | [Poly Haven Dutch Ship Large 01](https://polyhaven.com/a/dutch_ship_large_01) |
+| `ship_pinnace` | sloop and lugger hull | [Poly Haven Ship Pinnace](https://polyhaven.com/a/ship_pinnace) |
+| `treasure_chest` | chests | [Poly Haven Treasure Chest](https://polyhaven.com/a/treasure_chest) |
+| `wicker_basket_02` | market and fish baskets | [Poly Haven Wicker Basket 02](https://polyhaven.com/a/wicker_basket_02) |
+| `wine_barrel_01` | casks | [Poly Haven Wine Barrel 01](https://polyhaven.com/a/wine_barrel_01) |
+| `wooden_bucket_02` | buckets | [Poly Haven Wooden Bucket 02](https://polyhaven.com/a/wooden_bucket_02) |
+| `wooden_crate_01` | crates | [Poly Haven Wooden Crate 01](https://polyhaven.com/a/wooden_crate_01) |
+| `wooden_crate_02` | crates, second kind | [Poly Haven Wooden Crate 02](https://polyhaven.com/a/wooden_crate_02) |
+| `wooden_lantern_01` | lanterns | [Poly Haven Wooden Lantern 01](https://polyhaven.com/a/wooden_lantern_01) |
+
+## Added by the fetch tools
+
+`tools/assets/ambientcg.mjs` and `tools/assets/polyhaven.mjs` append a line here for each asset they download. Move it
+into the tables above, and delete the files the game doesn't load.

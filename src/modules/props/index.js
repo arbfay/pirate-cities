@@ -73,11 +73,6 @@ export async function init(ctx) {
      */
     placeSet: (id, items) => { scatter.placeSet(id, items); renderer.fit(); },
     removeSet: (id) => { if (scatter.removeSet(id)) renderer.fit(); },
-    /** Debug: every placement of one kind (used by the showcase to aim the cameras). */
-    itemsOf: (kindId) => {
-      const k = assets.kinds.get(kindId);
-      return k ? k.items.slice() : [];
-    },
   };
 
   const bump = () => schedule(0.3);

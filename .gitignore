@@ -5,11 +5,8 @@ shots/
 *.log
 .claude/
 
-# Third-party copyrighted material — never publish.
-# Twelve official Cities: Skylines II screenshots the critic agents graded against.
-# They belong to Colossal Order / Paradox Interactive. See reference/README.md.
-reference/*.jpg
-reference/*.png
+# Third-party screenshots from the first version of this project: they are not ours to publish.
+reference/
 
 # Deployment: server hostnames, paths and vhost configuration for a private machine,
 # plus the personal website that is not part of the game. See deploy/README.md.

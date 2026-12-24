@@ -150,9 +150,7 @@ export const THUMBS = {
       mapRoads('#0f1620') + circle(34, 26, 24, color, 0.3) + circle(34, 26, 5, color)];
   })),
   'view:land': () => rect(0, 0, W, H, '#8f8a55') + path('M0 0H88V14L70 20 58 12 40 18 22 10 0 16z', '#9b97a6') + path('M26 0Q34 14 30 26T40 50H72Q64 34 62 24T54 0z', '#cfa521') + path('M0 18q10 -6 18 2t8 16q-10 8 -26 6zM68 16q12 -4 20 4v20q-14 2 -18 -8t-2 -16z', '#2f6b38') + line('M42 0Q48 12 45 24T56 50', '#2f8ea6', 5) + rect(0, 0, W, H, 'url(#fct-vignette)'),
-  'view:traffic': () => mapBase() + mapRoads('#3a4653') + segs([[[4, 40], [44, 40], '#3ddc84'], [[44, 40], [84, 40], '#ff7043'], [[24, 6], [24, 50], '#3ddc84'], [[54, 6], [54, 27], '#ffd54f'], [[54, 27], [54, 50], '#d50000'], [[4, 18], [84, 18], '#ffd54f']]) + dots([[40, 40, '#fff'], [58, 44, '#fff'], [55, 36, '#fff'], [54, 31, '#fff'], [70, 18, '#fff']]),
   'view:landvalue': () => mapBase() + blocks([['#1e3a5f', 0.9], ['#2b8ac6', 0.9], ['#6fe08c', 0.9], ['#ffd66b', 0.95], ['#2b8ac6', 0.9], ['#6fe08c', 0.9], ['#ffd66b', 0.95], ['#ffd66b', 1], ['#1e3a5f', 0.9], ['#2b8ac6', 0.9], ['#6fe08c', 0.9], ['#2b8ac6', 0.9]]) + mapRoads('#0f1620') + circle(64, 30, 4, '#fff', 0.9) + path('M64 26l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z', '#1e3a5f'),
-  'view:pollution': () => mapBase() + blocks([['#2ea86f', 0.6], ['#2ea86f', 0.6], ['#c8b560', 0.6], ['#9b6b3f', 0.7], ['#2ea86f', 0.6], ['#c8b560', 0.6], ['#9b6b3f', 0.75], ['#5d2e8c', 0.85], ['#2ea86f', 0.6], ['#c8b560', 0.6], ['#9b6b3f', 0.7], ['#5d2e8c', 0.8]]) + mapRoads('#0f1620') + circle(64, 32, 22, 'url(#fct-haze)') + rect(60, 26, 3, 10, '#2a1a3a') + rect(56, 31, 12, 6, '#3a2a4a') + smoke(61, 24),
   'view:happiness': () => mapBase() + blocks([['#8fd95a', 0.85], ['#2ea86f', 0.85], ['#ffc247', 0.85], ['#8fd95a', 0.85], ['#2ea86f', 0.85], ['#8fd95a', 0.85], ['#ff5252', 0.85], ['#ffc247', 0.85], ['#8fd95a', 0.85], ['#2ea86f', 0.85], ['#8fd95a', 0.85], ['#2ea86f', 0.85]]) + mapRoads('#0f1620') + face(14, 12, '#2ea86f', 1) + face(64, 30, '#ff5252', -1) + face(44, 42, '#ffc247', 0),
   'view:zoning': () => mapBase('#26313d') + blocks([['#8fd95a', 1], ['#8fd95a', 1], ['#62c6ff', 1], ['#2b6fdc', 1], ['#2ea86f', 1], ['#8fd95a', 1], ['#62c6ff', 1], ['#b57cf0', 1], ['#f1b634', 1], ['#f1b634', 1], ['#2ea86f', 1], ['#b57cf0', 1]], true) + mapRoads('#3a4653'),
 };
@@ -203,7 +201,6 @@ Object.assign(THUMBS, {
 // ---------- info-view map helpers ----------
 function mapBase(c = '#17212d') { return rect(0, 0, W, H, c) + rect(0, 0, W, H, 'url(#fct-vignette)'); }
 function mapRoads(c) { return line('M4 18H84M4 40H84M24 4V50M54 4V50', c, 3.2) + line('M4 18H84M4 40H84M24 4V50M54 4V50', lt(c, 0.25), 0.5, 0.6, '2 2'); }
-function segs(list) { return list.map(([a, b, c]) => line(`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`, c, 2.2, 0.95)).join(''); }
 function dots(list) { return list.map(([x, y, c]) => rect(x - 1.4, y - 0.9, 2.8, 1.8, c, 0.9, 0.5)).join(''); }
 function blocks(colors, grid = false) {
   const cells = [[6, 6, 16, 10], [26, 6, 26, 10], [56, 6, 26, 10], [6, 20, 16, 18], [26, 20, 26, 18], [56, 20, 26, 18], [6, 42, 16, 6], [26, 42, 26, 6], [56, 42, 26, 6], [76, 6, 8, 10], [76, 20, 8, 18], [76, 42, 8, 6]];
@@ -245,5 +242,5 @@ export function thumb(id) {
   return fn ? wrap(fn(), 'is-' + String(id).replace(':', '-')) : null;
 }
 export const hasThumb = (id) => !!THUMBS[id];
-/** Info-view map thumbnail ('traffic', 'well', …) — namespaced so it never collides with a service id. */
+/** Info-view map thumbnail ('land', 'well', …) — namespaced so it never collides with a service id. */
 export const viewThumb = (view) => thumb('view:' + view);

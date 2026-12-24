@@ -5,7 +5,7 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 
 /**
- * Cached asset loading. All paths are relative to /public, e.g. assets.loadTexture('/assets/shared/grass/albedo.jpg').
+ * Cached asset loading. All paths are relative to /public, e.g. assets.loadTexture('/assets/shared/Grass004/color.jpg').
  */
 export class AssetLoader {
   constructor(renderer, events, maxAnisotropy) {

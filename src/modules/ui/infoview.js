@@ -1,7 +1,6 @@
 import { h, svg, setText, setClass, clear, fmtPct, fmtInt, fmtMoney } from './dom.js';
 import { icon } from './icons.js';
 import { INFO_VIEWS, SERVICES, ZONE_LABELS } from './catalog.js';
-import { USES } from '../../shared/zoneCatalog.js';
 import { viewThumb } from './thumbs.js';
 
 /**
@@ -95,23 +94,10 @@ export function createInfoView(hud) {
       if (id === 'watch' && eco.port) push('Weekly theft', fmtMoney(-eco.port.theft));
       if (id === 'customs' && eco.port) push('Weekly duties', fmtMoney(eco.port.duties));
       if (id === 'guild') push('Skilled crews', fmtPct(eco.education || 0));
-    } else if (id === 'traffic') {
-      const tr = world.traffic || {};
-      const veh = num(tr.vehicles) ? tr.vehicles : Array.isArray(tr.vehicles) ? tr.vehicles.length : num(tr.vehicleCount) ? tr.vehicleCount : null;
-      push('Horses and carts', veh != null ? fmtInt(veh) : null);
-      const segs = world.roads && world.roads.segments;
-      if (segs && typeof segs.size === 'number') {
-        let km = 0; for (const s of segs.values()) km += num(s.length) ? s.length : 0;
-        push('Road network', `${fmtInt(segs.size)} segments · ${(km / 1000).toFixed(1)} km`);
-      }
-      push('Congestion', num(eco.congestion) ? fmtPct(eco.congestion) : null, num(eco.congestion) ? pctCls(eco.congestion, true) : '');
     } else if (id === 'landvalue') {
       push('Happiness', num(eco.happiness) ? fmtPct(eco.happiness) : null, num(eco.happiness) ? pctCls(eco.happiness) : '');
       const mc = meanCoverage(); push('Service coverage', mc != null ? fmtPct(mc) : null, mc != null ? pctCls(mc) : '');
-      push('Pollution', num(eco.pollution) ? fmtPct(eco.pollution) : null, num(eco.pollution) ? pctCls(eco.pollution, true) : '');
-    } else if (id === 'pollution') {
-      const lots = (world.zones && world.zones.lots) || [];
-      if (lots.length) push('Plots that smoke', fmtInt(lots.filter((l) => USES[l.type] && USES[l.type].smoke > 0.3).length));
+      push('Smoke', num(eco.pollution) ? fmtPct(eco.pollution) : null, num(eco.pollution) ? pctCls(eco.pollution, true) : '');
     } else if (id === 'happiness') {
       push('Unemployment', num(eco.unemployment) ? fmtPct(eco.unemployment) : null, num(eco.unemployment) ? pctCls(eco.unemployment, true) : '');
       push('Skilled crews', num(eco.education) ? fmtPct(eco.education) : null, num(eco.education) ? pctCls(eco.education) : '');

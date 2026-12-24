@@ -48,12 +48,6 @@ export class Biquad {
   reset() { this.z1 = 0; this.z2 = 0; }
 }
 
-/** One-pole smoother / lowpass: y += (x - y) * k. */
-export class OnePole {
-  constructor(k = 0.01) { this.k = k; this.y = 0; }
-  process(x) { this.y += (x - this.y) * this.k; return this.y; }
-}
-
 /** Smooth random walk in [lo, hi]: new target every `hold` seconds, exponential glide. */
 export class Wander {
   constructor(rng, lo, hi, holdSeconds, sampleRate, glide = 0.35) {

@@ -52,7 +52,6 @@ export async function init(ctx) {
     waterFraction: 0,
     forestFraction: 0,
     mixState: null,
-    simulated: null,          // { vehicles, population, lots } override (showcase / debugging)
     sim: new VehicleSim(world, rng.fork(21)),
     prevVehicles: new Map(),
     zoneCache: { at: -1e9, list: [] },
@@ -64,7 +63,6 @@ export async function init(ctx) {
     tmpF: new THREE.Vector3(), tmpU: new THREE.Vector3(),
     listenerPos: { x: 0, y: 0, z: 0 },
     disposers: [],
-    eventRateScale: 1,
     prevHour: null,           // clock-jump detection (time:set / screenshot presets)
     debugAllowed: config.get('audiodebug') !== '0',   // ?audiodebug=0 forces the whole debug view off
   };
@@ -83,7 +81,6 @@ export async function init(ctx) {
         zoneSources: (state) => zoneSourcesForAudio(state),
         spawnPassBy: (target, type) => S.sim.spawnPassBy(target, type),
       });
-      S.mixer.oneShots.rateScale = S.eventRateScale;
       if (config.debug) console.log(`[audio] graph ready · ${actx.sampleRate} Hz · buffers ${S.mixer.buffers.buildMs.toFixed(1)} ms`);
     } catch (err) {
       console.error('[audio] failed to build mixer', err);
@@ -129,7 +126,7 @@ function tick(dt) {
   if (S.acc >= step) {
     const groundY = world.terrain.getHeight(camera.position.x, camera.position.z);
     sampleSurroundings();
-    S.mixState = computeMixState({ world, cameraY: camera.position.y, groundY, gust: S.gustValue, override: S.simulated, water: S.waterFraction, forest: S.forestFraction });
+    S.mixState = computeMixState({ world, cameraY: camera.position.y, groundY, gust: S.gustValue, water: S.waterFraction, forest: S.forestFraction });
     if (S.mixer && core.running) {
       camera.getWorldDirection(S.tmpF);
       S.tmpU.set(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -215,7 +212,7 @@ function zoneSourcesForAudio(state) {
   const now = performance.now();
   if (now - S.zoneCache.at > 500) {
     S.zoneCache.at = now;
-    S.zoneCache.list = collectZoneSources(S.world, cameraTarget(), S.simulated?.lots);
+    S.zoneCache.list = collectZoneSources(S.world, cameraTarget());
   }
   return S.zoneCache.list;
 }
@@ -265,7 +262,6 @@ function pickPosition(kind) {
 }
 
 function setDebug(on) {
-  // ?audiodebug=0 is an explicit "no audio debug view at all" — the showcase may not override it.
   S.debug = !!on && S.debugAllowed;
   if (S.debug) {
     if (!S.overlay) S.overlay = new Overlay(S.uiRoot || document.body);
@@ -276,17 +272,6 @@ function setDebug(on) {
     if (S.overlay) S.overlay.setVisible(false);
     if (S.markers) { S.markers.enabled = false; S.markers.clear(); }
   }
-}
-
-function simulationNote() {
-  const g = guard.skipped || guard.caught ? ` · param guard: ${guard.skipped} skipped, ${guard.caught} caught` : '';
-  if (!S.simulated) return (S.eventRateScale !== 1 ? `events ×${S.eventRateScale}` : '') + g;
-  if (S.simulated.label) return S.simulated.label + g;
-  const parts = [];
-  if (S.simulated.population != null) parts.push('population');
-  if (S.simulated.vehicles != null) parts.push('vehicle count');
-  if (S.simulated.lots) parts.push(`${S.simulated.lots.length} lots`);
-  return `simulated: ${parts.join(', ')}` + g;
 }
 
 function gatherOverlayInfo() {
@@ -308,7 +293,7 @@ function gatherOverlayInfo() {
     traffic: m ? { voices: m.traffic.assigned, vehicles: S.sim.vehicles.length + (S.prevVehicles.size || 0) } : null,
     zones: m ? { voices: m.zones.assigned, clusters: S.zoneCache.list.length, live: m.zones.liveVoices() } : null,
     birds: m ? m.layers.birds.lastCall : null,
-    note: simulationNote(),
+    note: guard.skipped || guard.caught ? `param guard: ${guard.skipped} skipped, ${guard.caught} caught` : '',
   };
 }
 
@@ -488,14 +473,7 @@ function buildApi() {
     groups: GROUPS.slice(),
     setGroupMuted: (g, m) => { S.mixer?.setMuted(g, m); },
     setSolo: (g) => { S.mixer?.setSolo(g); },
-    /** Override vehicles/population/lots for the mix (showcase, tuning). Pass null to clear. lots: [{x,z,type,w,d,state?}]. */
-    setSimulatedCity: (o) => {
-      S.simulated = o && typeof o === 'object' ? { vehicles: o.vehicles, population: o.population, jobs: o.jobs, lots: Array.isArray(o.lots) ? o.lots : null, label: typeof o.label === 'string' ? o.label : null } : null;
-      S.zoneCache.at = -1e9;
-    },
-    /** Scale the frequency of ambient thunder. */
-    setEventRate: (scale) => { S.eventRateScale = Math.max(0, +scale || 1); if (S.mixer) S.mixer.oneShots.rateScale = S.eventRateScale; },
-    /** Snapshot for critics/tests. */
+    /** Snapshot for tests. */
     getState: () => ({
       state: S.core.state,
       running: S.core.running,
@@ -514,11 +492,10 @@ function buildApi() {
       buffersMs: S.mixer?.buffers.buildMs,
       /** guarded AudioParam writes that were skipped (non-finite) or threw — must stay 0 */
       guard: { ...guard },
-      simulated: S.simulated ? { population: S.simulated.population, vehicles: S.simulated.vehicles, lots: S.simulated.lots ? S.simulated.lots.length : 0 } : null,
     }),
     /** Hostile-input self test (NaN/Infinity/strings on every public entry point). */
     selfTest: () => selfTest(),
     /** Offline verification render (no speakers needed): returns RMS/band statistics for a fixed state. */
-    renderOffline: (opts) => renderOffline({ ...opts, world: S.world, lots: opts?.lots ?? S.simulated?.lots ?? undefined, rng: S.rng.fork(hashString('offline:' + JSON.stringify(opts || {}))) }),
+    renderOffline: (opts) => renderOffline({ ...opts, world: S.world, lots: opts?.lots, rng: S.rng.fork(hashString('offline:' + JSON.stringify(opts || {}))) }),
   };
 }

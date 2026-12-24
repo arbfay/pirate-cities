@@ -323,7 +323,7 @@ uniform float uTime; uniform vec2 uWindDir; uniform float uWindStrength;`)
 }
 
 function makeLeafMaterial(tex, tint, windUniforms, engine, translucency = 0.55, mipBoost = 0.42) {
-  // MATERIAL_TARGET: foliage 0.70, not 0.88 — a leaf has a waxy cuticle, and that cuticle is a real
+  // Foliage 0.70, not 0.88 — a leaf has a waxy cuticle, and that cuticle is a real
   // clearcoat lobe. Physical (not Standard) so the coat gives leaves a specular sheen off the sky.
   const m = new THREE.MeshPhysicalMaterial({
     map: tex.map, normalMap: tex.normalMap || null, alphaTest: 0.30, side: THREE.DoubleSide,
@@ -1011,7 +1011,7 @@ export class Vegetation {
     geo.setAttribute('aVar', varAttr);
     this.grassRadius = 64;
     const uniforms = { uGrassCenter: { value: new THREE.Vector2() }, uGrassRadius: { value: this.grassRadius } };
-    const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, color: 0xffffff });   // MATERIAL_TARGET: grass / ground cover 0.85
+    const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, color: 0xffffff });   // grass / ground cover: rougher than leaves
     mat.name = 'undergrowth';
     mat.onBeforeCompile = (shader) => {
       windPatch(shader, this.windUniforms, 0.2, [0.0, 0.9]);

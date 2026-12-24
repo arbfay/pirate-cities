@@ -23,10 +23,8 @@ import { QUALITY } from '../../core/Config.js';
  *   so later readers are consistent, but only the LIVE list actually changes this frame.
  *
  * That split is why the boot-time preset belongs in `Config`, before the Engine exists
- * (docs/requests/perfguard.md); the runtime guard can only ever reach the live half.
+ *; the runtime guard can only ever reach the live half.
  */
-export const LIVE_KNOBS = ['pixelRatio', 'maxPixels', 'reflections', 'gtao', 'bloom', 'smaa', 'shadowMapSize', 'shadowDistance', 'drawDistance'];
-
 /**
  * `engine.quality` is one of the shared `QUALITY.*` objects from Config.js. Modules capture it by
  * reference in `init()`, so we must not swap the identity out from under them — but we must not

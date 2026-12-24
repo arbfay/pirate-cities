@@ -54,16 +54,10 @@ export async function showcase(ctx) {
     blocks.push({ x0, x1, z0, z1, bx: (x0 + x1) / 2, bz: (z0 + z1) / 2, type: districtFor((x0 + x1) / 2, (z0 + z1) / 2) });
   }
   const inset = (line) => (line === 0 ? 13.5 : 7.5);
-  let lots = [];
-  if (zones && typeof zones.paintRect === 'function') {
-    for (const b of blocks) zones.paintRect(b.x0 + inset(b.x0), b.z0 + inset(b.z0), b.x1 - inset(b.x1), b.z1 - inset(b.z1), b.type);
-    // west boulevard: suburban ribbon
-    zones.paintRect(-500, -340, -326, 340, 'cottage');
-    lots = zones.lotsFor();
-  } else {
-    lots = buildings.autoZone({ typeFor: (seg, x, z) => districtFor(x, z) });
-    log('zoning api not available — using fallback lots');
-  }
+  for (const b of blocks) zones.paintRect(b.x0 + inset(b.x0), b.z0 + inset(b.z0), b.x1 - inset(b.x1), b.z1 - inset(b.z1), b.type);
+  // west boulevard: suburban ribbon
+  zones.paintRect(-500, -340, -326, 340, 'cottage');
+  const lots = zones.lotsFor();
   log(`${lots.length} lots`);
 
   // ---------------- 3. growth ----------------
@@ -87,8 +81,8 @@ export async function showcase(ctx) {
 
   // ---------------- 4. camera presets ----------------
   const P = (window.__game.presets = window.__game.presets || {});
-  // hero, detail and night all sit at a LOW sun (elevation 22-34 deg, LOOK_TARGET row "times of
-  // day"): a noon overview is the shot we lost the blind comparison with.
+  // hero, detail and night all sit at a LOW sun (elevation 22-34 deg): a noon
+  // overview looks flat.
   P.buildings_hero = { target: { x: 30, z: 70 }, distance: 400, yaw: 0.72, pitch: 0.42, time: 16.2 };
   P.buildings_detail = { target: { x: 84, z: 196 }, distance: 88, yaw: -0.65, pitch: 0.28, time: 16.2 };
   P.buildings_night = { target: { x: 0, z: 20 }, distance: 290, yaw: 2.35, pitch: 0.4, time: 21 };

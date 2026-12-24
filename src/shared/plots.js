@@ -44,16 +44,6 @@ export function polyBounds(poly, pad = 0) {
   return { x0: x0 - pad, x1: x1 + pad, z0: z0 - pad, z1: z1 + pad };
 }
 
-export function polyCentroid(poly) {
-  let x = 0, z = 0, a = 0;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const k = poly[j].x * poly[i].z - poly[i].x * poly[j].z;
-    a += k; x += (poly[i].x + poly[j].x) * k; z += (poly[i].z + poly[j].z) * k;
-  }
-  if (Math.abs(a) < 1e-9) return { x: poly[0].x, z: poly[0].z };
-  return { x: x / (3 * a), z: z / (3 * a) };
-}
-
 /** Even-odd test, so it works for bent and concave outlines too. */
 export function inPoly(poly, x, z) {
   let inside = false;

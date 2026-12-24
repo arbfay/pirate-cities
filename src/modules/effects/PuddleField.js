@@ -20,8 +20,8 @@
  * Two products, from the same deterministic ellipse list, so they can never disagree:
  *
  *  1. **Geometry** — one merged, indexed mesh of feathered discs with a real
- *     `MeshPhysicalMaterial` at **roughness 0.06 / metalness 0 / envMapIntensity 1.9**
- *     (docs/MATERIAL_TARGET.md "Puddle"). It is a genuine mirror: the PMREM sky probe gives it the sky,
+ *     `MeshPhysicalMaterial` at **roughness 0.06 / metalness 0 / envMapIntensity 1.9**.
+ *     It is a genuine mirror: the PMREM sky probe gives it the sky,
  *     the sun gives it a specular glint, the GroundFXPass gives it the buildings and the lamps. The
  *     alpha ramps 1 → 0 over the outer 16 % of the radius: a hard boundary at 30 m, no aliased rim.
  *  2. **A world-space RGBA drainage map** (`R` pool, `G` ploughed tyre band, `B` road corridor) that the
@@ -120,7 +120,7 @@ export class PuddleField {
       uPudFade: { value: 300 },
     };
 
-    // --- the water material: docs/MATERIAL_TARGET.md "Puddle" row ---
+    // --- the water material ---
     const mat = new THREE.MeshPhysicalMaterial({
       name: 'effects/puddle',
       color: new THREE.Color(0x0a0d10),      // dark water bed; the image comes from the reflection

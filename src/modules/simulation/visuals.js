@@ -4,9 +4,7 @@
  *      material, procedural fleet vehicles (vehicles.js), driveways to the nearest road (drop
  *      kerb via roads.api.sampleEdge), additive light pools at night, smoke / steam sources for
  *      the effects module. Per-building albedo jitter + base grime are baked as vertex colours.
- *   2. Stand-in massing blocks for the economy's synthetic stock (standins.js) until the
- *      buildings module delivers real buildings.
- *   3. Info-view overlay (infoview.js).
+ *   2. Info-view overlay (infoview.js).
  * Textures: the town's CC0 sets (public/assets/shared) and seeded canvas textures. Everything loads lazily.
  */
 import * as THREE from 'three';
@@ -19,7 +17,6 @@ import { buildVehicle } from './vehicles.js';
 import { makeFlagMaterial, makeJollyRogerTexture } from '../../shared/flag.js';
 import { makeLightPool } from './textures.js';
 import { InfoViewOverlay } from './infoview.js';
-import { StandInBuildings } from './standins.js';
 
 /** The town's own Poly Haven sets, so a watch house weathers like the tavern beside it. */
 const SETS = {
@@ -48,8 +45,7 @@ export class ServiceVisuals {
     this.smokeIds = [];
     this._dirty = false;
     this._loading = null;
-    this.standins = new StandInBuildings(ctx);
-    this.infoView = new InfoViewOverlay(ctx, services, this.standins);
+    this.infoView = new InfoViewOverlay(ctx, services);
     this._off = services.api.onChange(() => { this._dirty = true; this.infoView.markDirty(); this._terrainWatchUntil = performance.now() + 6000; });
     this._offInfo = ctx.events.on('services:infoview', (type) => this.infoView.setType(type));
     // the terrain may finish flattening after we built: re-fit once it reports changes
@@ -58,9 +54,6 @@ export class ServiceVisuals {
     this._offRoads = ctx.events.on('roads:changed', () => { if (this.services.list.length) this._dirty = true; });
     if (services.list.length) this._dirty = true;
   }
-
-  /** Stand-in stock for the economy's synthetic building list (dropped once real buildings exist). */
-  setStandIns(list) { this.standins.setList(list); this.infoView.markDirty(); }
 
   ensureLoaded() {
     if (this._loading) return this._loading;
@@ -206,7 +199,6 @@ export class ServiceVisuals {
       const pool = this.meshes.get('pool');
       if (pool) pool.visible = soft > 0.02;
     }
-    this.standins.update();
     this.infoView.update(dt);
   }
 
@@ -223,7 +215,6 @@ export class ServiceVisuals {
       for (const mat of Object.values(this.materials)) mat.dispose();
     }
     this.ctx.scene.remove(this.group);
-    this.standins.dispose();
     this.infoView.dispose();
   }
 }

@@ -15,7 +15,7 @@
  *     2.2 m, which is a massing term. This one tucks darkness into the crease where an object meets the
  *     ground, under eaves, kerbs and guardrails.
  *  4. **Aerial perspective.** Distance haze that *lifts blacks toward the sky colour* and desaturates,
- *     rather than multiplying — LOOK_TARGET rows 11/12 (far third 2.15x brighter than the near third and
+ *     rather than multiplying (far third 2.15x brighter than the near third and
  *     carrying only 35-52 % of its contrast).
  *
  * Everything is masked so it cannot touch the sky (depth ≥ 1) and the reflections reject saturated green
@@ -170,7 +170,7 @@ void main() {
   // Occlusion is an AMBIENT term, and in daylight the ambient IS the sky. Multiplying it toward black is
   // what turned every object base into a hole (20-36 % of the frame clipped to RGB(0,0,0)); instead the
   // occluded fraction is replaced by a dim, COOL sky bounce. The crease then reads deeper *and* bluer
-  // than the lit surface, which is LOOK_TARGET row 13 (CS2 shadows measure 1.3-2.2x bluer per unit red;
+  // than the lit surface (CS2 shadows measure 1.3-2.2x bluer per unit red;
   // ours measured 0.35-0.65 — the wrong way round).
   float occ = (1.0 - shade) * uOcclusion.x;
   c = c * (1.0 - occ) + uSkyColor * (luma(c) + 0.0015) * occ * uOcclusion.y;

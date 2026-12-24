@@ -413,8 +413,8 @@ const FACADE_FRAG = /* glsl */ `
     float paneNdV = clamp(dot(fNv, -vDir), 0.0, 1.0);
     float paneRy = dot(reflect(vDir, fNv), upV);
     vec3 paneSky = fSkyAt(paneRy);
-    // within one opening the head sees more sky than the cill: the top-to-bottom gradient the
-    // critique asked for, on top of the natural gradient R.y gives down a tall facade
+    // within one opening the head sees more sky than the cill: a top-to-bottom gradient
+    // on top of the natural gradient R.y gives down a tall facade
     float paneGrad = 0.74 + 0.52 * smoothstep(-hwv.y, hwv.y, pB.y);
     vec3 paneRefl = paneSky * fSkyFresnel(paneNdV) * paneGrad;
     // the reveal shades its own pane, and a recessed pane sees less of the dome

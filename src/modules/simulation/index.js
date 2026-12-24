@@ -22,7 +22,7 @@ import { Milestones, MILESTONES } from './milestones.js';
 
 export const name = 'simulation';
 
-let ctx = null, clock = null, services = null, economy = null, milestones = null, visuals = null, hud = null;
+let ctx = null, clock = null, services = null, economy = null, milestones = null, visuals = null;
 let minuteCounter = 0;
 let hourWatch = 0;
 const notifications = [];
@@ -65,7 +65,7 @@ export const api = {
       emitSimTick(true);
     }
   },
-  /** Advance the world by `gameSeconds` instantly (demo start, showcase). */
+  /** Advance the world by `gameSeconds` instantly (demo start). */
   fastForward(gameSeconds) { api.tick(Math.round(gameSeconds / 60)); },
 
   /** Snapshot of everything the HUD / critics want to know. */
@@ -87,14 +87,9 @@ export const api = {
   formatTime() { return clock.format(); },
   setInfoView(type) { return services.setInfoView(type); },
   getInfoView() { return services.infoView; },
-  setBuildingSource(fn) { economy.setBuildingSource(fn); },
-  showHud(on = true) {
-    if (on && !hud) import('./hud.js').then(({ createSimHud }) => { if (!hud) hud = createSimHud(ctx, api); });
-    else if (!on && hud) { hud.dispose(); hud = null; }
-  },
   notify(kind, title, text) { ctx.events.emit('notification', { kind, title, text }); },
-  /** Internals for the showcase / debugging. */
-  internals() { return { clock, services, economy, milestones, visuals, hud }; },
+  /** Internals for debugging. */
+  internals() { return { clock, services, economy, milestones, visuals }; },
 };
 
 function simMinute(quiet) {
@@ -143,7 +138,6 @@ export async function init(c) {
     const { ServiceVisuals } = await import('./visuals.js');
     visuals = new ServiceVisuals(ctx, services);
   }
-  if (config.get('simhud') === '1') api.showHud(true);
 
   economy.recomputeRates();
   events.emit('economy:changed', world.economy);
@@ -153,10 +147,8 @@ export function update(dt) {
   const n = clock.update(dt);
   for (let i = 0; i < n; i++) simMinute(false);
   if (visuals) visuals.update(dt);
-  if (hud) hud.update(dt);
 }
 
 export function dispose() {
   if (visuals) visuals.dispose();
-  if (hud) hud.dispose();
 }

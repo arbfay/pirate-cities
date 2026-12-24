@@ -16,7 +16,7 @@ import { icon } from './icons.js';
 export function createTooltip(hud) {
   const el = h('div.fc-tooltip', { role: 'tooltip' });
   hud.root.appendChild(el);
-  let timer = 0, current = null, currentContent = null, pinned = null, lastHide = 0, enabled = true, suspended = false;
+  let timer = 0, current = null, currentContent = null, lastHide = 0, enabled = true, suspended = false;
 
   function build(content) {
     clear(el);
@@ -82,7 +82,7 @@ export function createTooltip(hud) {
 
   function show(target, content) {
     if (suspended) return;
-    if (!enabled && !pinned) return;
+    if (!enabled) return;
     if (detached(target)) return;
     current = target;
     currentContent = content;
@@ -90,8 +90,7 @@ export function createTooltip(hud) {
     el.classList.add('is-visible');
     place(target);
   }
-  function hide(force) {
-    if (pinned && !force) return;
+  function hide() {
     clearTimeout(timer);
     timer = 0;
     current = null;
@@ -102,40 +101,30 @@ export function createTooltip(hud) {
 
   function attach(target, content) {
     target.addEventListener('mouseenter', () => {
-      if (pinned || suspended) return;
+      if (suspended) return;
       clearTimeout(timer);
       const quick = performance.now() - lastHide < 350;
       timer = setTimeout(() => show(target, content), quick ? 40 : 320);
     });
-    target.addEventListener('mouseleave', () => { if (!pinned) hide(); });
-    target.addEventListener('mousedown', () => { if (!pinned) hide(); });
-    target.__fcTip = content;
+    target.addEventListener('mouseleave', hide);
+    target.addEventListener('mousedown', hide);
     return target;
   }
 
-  /** Keep a tooltip open (used by the showcase). `pin(null)` releases; a pin auto-releases when its anchor disappears. */
-  function pin(target, content) {
-    pinned = target || null;
-    if (target) show(target, content || target.__fcTip || '');
-    else hide(true);
-  }
-
-  /** Per-frame guard: release pins whose anchor vanished, keep the visible tooltip glued to its anchor. */
+  /** Per-frame: keep the visible tooltip glued to its anchor. */
   function tick() {
-    if (pinned && detached(pinned)) { pinned = null; hide(true); return; }
     if (current && el.classList.contains('is-visible')) {
-      if (detached(current)) hide(true);
+      if (detached(current)) hide();
       else place(current);
     }
   }
 
   return {
-    el, attach, show, hide, pin, tick,
-    get pinned() { return pinned; },
+    el, attach, show, hide, tick,
     get suspended() { return suspended; },
-    setEnabled(v) { enabled = !!v; if (!v) hide(true); },
-    /** Modal overlays: hide, release any pin and ignore hover until resumed. */
-    suspend(v) { suspended = !!v; if (suspended) { pinned = null; hide(true); } },
+    setEnabled(v) { enabled = !!v; if (!v) hide(); },
+    /** Modal overlays: hide, and ignore hover until resumed. */
+    suspend(v) { suspended = !!v; if (suspended) hide(); },
     refresh() { if (current && currentContent && el.classList.contains('is-visible')) show(current, currentContent); },
     reposition() { tick(); },
   };

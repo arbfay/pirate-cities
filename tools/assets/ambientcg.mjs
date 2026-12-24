@@ -15,7 +15,7 @@ fs.mkdirSync(outDir, { recursive: true });
 const zipName = `${id}_${res}-${fmt}.zip`;
 const zipPath = path.join(outDir, zipName);
 const url = `https://ambientcg.com/get?file=${zipName}`;
-const r = await fetch(url, { headers: { 'User-Agent': 'fable-cities-asset-fetcher' } });
+const r = await fetch(url, { headers: { 'User-Agent': 'pirate-cities-asset-fetcher' } });
 if (!r.ok) throw new Error(`download failed ${url}: ${r.status}`);
 fs.writeFileSync(zipPath, Buffer.from(await r.arrayBuffer()));
 execSync(`unzip -o -q "${zipPath}" -d "${outDir}"`);

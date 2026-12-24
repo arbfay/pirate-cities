@@ -55,14 +55,9 @@ export function update() {}
 
 // -------------------------------------------------------------------------------------- contract
 
-/**
- * Show the start screen and resolve once the player picks a world.
- * `opts.preview` (used by showcase.js) resolves and dismisses instead of entering the loading phase,
- * because in a showcase the world is already built.
- */
-export function showStartScreen(ctx, opts = {}) {
+/** Show the start screen and resolve once the player picks a world. */
+export function showStartScreen(ctx) {
   const { world, config, events } = ctx;
-  const preview = !!opts.preview;
   disposed = false;
   injectStyles();
 
@@ -157,8 +152,8 @@ export function showStartScreen(ctx, opts = {}) {
     const seed = seedNow();
     const cityName = els.nameInput.value.trim().slice(0, 28) || suggestName(seed);
     world.time.paused = wasPaused;
-    if (preview) { setTimeout(hide, 60); }
-    else { enterLoading(mode, seed, cityName, landing); watchCoreProgress(events); }
+    enterLoading(mode, seed, cityName, landing);
+    watchCoreProgress(events);
     const choice = { mode, seed, cityName, quality: currentQuality };
     if (landing) choice.landing = { x: landing.x, z: landing.z, name: landing.name };
     if (resolveChoice) { const r = resolveChoice; resolveChoice = null; r(choice); }
@@ -193,7 +188,7 @@ export function showStartScreen(ctx, opts = {}) {
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
 
-  if (!preview) world.time.paused = true;
+  world.time.paused = true;
   setTimeout(() => { if (els && els.newBtn) els.newBtn.focus({ preventScroll: true }); }, 80);
 
   return new Promise((resolve) => { resolveChoice = resolve; });
@@ -285,7 +280,7 @@ function paintProgress() {
 }
 
 /**
- * Core does not call setProgress (see docs/requests/menu.md) — it writes into the #loading bar in
+ * Core does not call setProgress — it writes into the #loading bar in
  * index.html. Mirror that read-only so the wait after the choice is never a blank screen.
  */
 function watchCoreProgress(events) {

@@ -28,8 +28,11 @@ The glTF loader is configured to fetch the Draco decoder from Google's CDN at ru
 (`https://www.gstatic.com/draco/versioned/decoders/`). It is not bundled. Draco is licensed
 under Apache-2.0 — https://github.com/google/draco
 
+## Fonts
+
+Cinzel and Alegreya Sans are used under the SIL Open Font License 1.1. The licences are at
+`public/assets/menu/cinzel-OFL.txt` and `public/assets/menu/alegreya-sans-OFL.txt`.
+
 ## Assets
 
-All bundled textures, HDRIs and models are CC0 (public domain). Sources are listed in
-`public/assets/CREDITS.md`. Kenney's vehicle models ship their own licence at
-`public/assets/simulation/models/KENNEY_LICENSE.txt`.
+All bundled textures and models are CC0 (public domain). Sources are listed in `public/assets/CREDITS.md`.

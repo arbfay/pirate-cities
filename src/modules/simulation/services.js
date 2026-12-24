@@ -5,10 +5,6 @@ import { bill, settle } from '../../shared/materials.js';
 import { fromLocal, inPoly, inRect, rectPoly, sharedArea } from '../../shared/plots.js';
 export { SERVICE_TYPES, SERVICE_IDS, LOCAL_IDS, PROVISIONS };
 
-// Accept old tool requests at the boundary. Live records use the port's own service names.
-const LEGACY = { power: 'granary', water: 'well', police: 'watch', fire: 'pub',
-  health: 'church', education: 'guild', sewage: 'customs', garbage: 'hide' };
-
 /** Coverage falloff: full strength inside 70 % of the radius, fading to 0 at the radius. */
 export function falloff(dist, radius) {
   return smoothstep(1.0, 0.7, dist / radius);
@@ -77,7 +73,6 @@ export class ServicesModel {
     if (!type) return null;
     const t = String(type).trim().toLowerCase();
     if (Object.hasOwn(SERVICE_TYPES, t)) return t;
-    if (Object.hasOwn(LEGACY, t)) return LEGACY[t];
     return SERVICE_IDS.find(id => SERVICE_TYPES[id].name.toLowerCase() === t) || null;
   }
 

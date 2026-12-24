@@ -446,7 +446,7 @@ export class RoadMaterials {
         m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2;
       }
       // the effects module's global wet hook patches these materials too; halving its share keeps the
-      // combined darkening at the MATERIAL_TARGET 55 % instead of stacking to 24 %, while its puddles,
+      // combined darkening at 55 % instead of stacking to 24 %, while its puddles,
       // rain rings and snow still work
       m.userData.wetness = 0.5;
       if (def.asphalt) patchAsphalt(m, asphaltUniforms(ROAD_TYPES[def.asphalt], this.shared, def));

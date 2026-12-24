@@ -14,7 +14,7 @@ export const WEATHER_PRESETS = {
   //  diffuse  fraction of the blocked sunlight re-emitted downward as diffuse skylight (bright overcast / fog)
   //  milk     how much the fog medium is the luminous overcast diffuser (1 = daytime fog: high-key, near-white)
   //  skyFog   how much the sky dome dissolves into the fog colour (dense fog hides the sky)
-  // AERIAL PERSPECTIVE (LOOK_TARGET rows 11/12): CS2 daytime frames carry a far third 2.15x BRIGHTER than the near
+  // AERIAL PERSPECTIVE: CS2 daytime frames carry a far third 2.15x BRIGHTER than the near
   // third at 35-52 % of its local contrast. That needs ~50 % extinction at 1.5 km — an exp2 density near 6e-4, six
   // times the r3 value — and a height scale (fogH) tall enough to cover the mountains instead of stopping at 150 m.
   clear:  { cover: 0.30, type: 0.88, cirrus: 0.26, fog: 0.000560, fogH: 620, fogFloor: 0.38, turbidity: 2.0, sun: 1.00, diffuse: 0.55, milk: 0.00, skyFog: 0.00, wind: 0.35, rain: 0, snow: 0, temp: 22, density: 0.04 },

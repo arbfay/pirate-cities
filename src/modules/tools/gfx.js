@@ -22,7 +22,6 @@ export function lin(hex) {
   c.convertSRGBToLinear();
   return [c.r, c.g, c.b];
 }
-export function mulc(c, k) { return [c[0] * k, c[1] * k, c[2] * k]; }
 
 /** HUD palette (mirrors ui.css so overlays and HUD read as one design). */
 export const PAL = {

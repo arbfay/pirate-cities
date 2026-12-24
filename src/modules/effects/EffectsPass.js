@@ -13,7 +13,7 @@
  * colour-grading pass reads later in the frame, again without touching a bound depth attachment.
  *
  * Note: `engine.post.depthTexture` belongs to composer.renderTarget1, which the RenderPass never
- * targets (EffectComposer renders it into renderTarget2 = the clone) — see docs/requests/effects.md.
+ * targets (EffectComposer renders it into renderTarget2 = the clone).
  */
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';

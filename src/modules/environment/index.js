@@ -1,5 +1,5 @@
 /**
- * environment module — physically based sky & lighting for Fable Cities.
+ * environment module — physically based sky & lighting for Pirate Cities.
  *
  *  - analytic single-scattering atmosphere (Rayleigh + Mie + ozone) driven by world.time (hour,
  *    day-of-year) and latitude; sun *and* moon are light sources of the sky integral
@@ -43,11 +43,11 @@ const CLOUD_SHADOW_ALT = 1700;  // representative cloud altitude for the shadow 
  *  the ground fall below this before the sun reaches -10 deg, so dusk is monotonic (r0 critic: 19:19 darker than midnight). */
 const NIGHT_KEY = 0.104 * 3.15;
 /** Daylight sky-fill gain: hemisphere intensity = hemiMax x AMBIENT_K. This single number sets the sun:sky key
- *  ratio of every sunny frame. LOOK_TARGET row 3 wants a ground shadow ratio near 19:1 (CS2); at 0.80 we measured
+ *  ratio of every sunny frame. The aim is a ground shadow ratio near 19:1; at 0.80 we measured
  *  13:1 with a *hard floor* (see floorKey below) that pinned daytime ambient at ~1.2 and made every frame overcast. */
 const AMBIENT_K = 3.3;
 /** Warm tint of the direct key at mid altitudes (~5000 K). CS2 lit surfaces sit at hue 34-47 deg while the sky fill
- *  is 214 deg; that warm/cool split is what makes a surface read three-dimensional (LOOK_TARGET row 13). */
+ *  is 214 deg; that warm/cool split is what makes a surface read three-dimensional. */
 const KEY_WARM = new THREE.Color(1.0, 0.935, 0.80);
 
 let S = null; // module state
@@ -282,7 +282,7 @@ function computeFrame(dt, elapsed, force) {
     sunColor.b = Math.max(sunColor.b, 0.2);
   }
   // a real sun is warm at every altitude a beauty shot uses: ~5000 K at 40 deg falling to ~2400 K on the horizon.
-  // Without this the key is white, the fill is blue, and the frame has no warm/cool split at all (LOOK_TARGET 13).
+  // Without this the key is white, the fill is blue, and the frame has no warm/cool split at all.
   sunColor.lerp(S.tmpC3.copy(KEY_WARM), 0.55 * (1 - smoothstep(8, 46, sunAltDeg)));
   // golden hour: clamp the key toward ~2200 K so facades and towers go amber, never pale straw
   if (lowSun > 0) sunColor.lerp(S.tmpC3.setRGB(1.0, 0.55, 0.25), 0.55 * lowSun * sunUp);
@@ -602,7 +602,7 @@ function computeFrame(dt, elapsed, force) {
     // orange horizon band would otherwise wash them beige); full at night (moon / airglow reflections)
     // IBL weight: the probe is the whole sky (warm horizon band included) and it fills shadows on top of the
     // hemisphere, so a high daytime weight is a second ambient light. Keep it low by day (shadows stay cool and
-    // deep, LOOK_TARGET rows 3/13), full at night where the probe *is* the light.
+    // deep), full at night where the probe *is* the light.
     S.envIntensity = lerp(0.40, 0.52, smoothstep(1, 16, sunAltDeg)) * (1 - nightAmount) + 0.85 * nightAmount;
     engine.setEnvironment(probe.refresh(elapsed), S.envIntensity);
   }

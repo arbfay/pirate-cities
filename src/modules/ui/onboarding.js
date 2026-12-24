@@ -68,7 +68,7 @@ export function createOnboarding(hud) {
   // not the world (world.buildings.list is still empty here in both modes).
   const eligible = !config.demo && !config.showcase && !readDismissed();
 
-  const state = { i: 0, active: false, busy: false, frozen: false, finished: false, celebrating: false, lastTarget: null };
+  const state = { i: 0, active: false, busy: false, finished: false, celebrating: false, lastTarget: null };
 
   // ---------- card ----------
   const badge = h('span.fc-onb-badge');
@@ -159,16 +159,11 @@ export function createOnboarding(hud) {
     hud.root.classList.remove('guide-on');
   }
 
-  /**
-   * `force` + `freeze` are for the module showcase only: they put the card on screen over a staged city
-   * and stop it advancing, so a reviewer can see the component without playing a fresh map.
-   */
-  function start({ force = false, freeze = false, step = 0 } = {}) {
-    if (!force && (!eligible || state.active || state.finished || readDismissed())) return;
+  function start() {
+    if (!eligible || state.active || state.finished || readDismissed()) return;
     // Belt and braces: a world that already has buildings needs no guided start.
-    if (!force && (world.buildings.list.length > 0 || world.roads.segments.size > 4)) return;
-    if (force) { state.frozen = !!freeze; state.i = Math.max(0, Math.min(STEPS.length - 1, step)); state.finished = false; }
-    if (!force) { while (state.i < STEPS.length && STEPS[state.i].done(world)) state.i++; }
+    if (world.buildings.list.length > 0 || world.roads.segments.size > 4) return;
+    while (state.i < STEPS.length && STEPS[state.i].done(world)) state.i++;
     if (state.i >= STEPS.length) return;
     state.active = true;
     el.hidden = false;
@@ -179,7 +174,7 @@ export function createOnboarding(hud) {
   }
 
   function check() {
-    if (!state.active || state.finished || state.frozen) return;
+    if (!state.active || state.finished) return;
     const s = STEPS[state.i];
     if (s && s.done(world)) advance();
   }

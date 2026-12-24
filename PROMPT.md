@@ -74,7 +74,8 @@ Honest, because the prompt itself says never to inflate anything:
   outright" before killing it on material physics.
 - A first-session critic scores the new-player experience 5.5 out of 10 and does not pass it.
 
-Everything the critics wrote is in [`docs/critique/`](docs/critique/), unedited, including the rounds
+Everything the critics wrote is in [`docs/critique/`](https://github.com/arbfay/pirate-cities/tree/a6f9d37/docs/critique) in an
+older version of this repository, unedited, including the rounds
 where scores went down.
 
 <br>

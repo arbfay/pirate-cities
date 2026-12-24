@@ -55,7 +55,7 @@ float fcHeightFogFactor( float depth, float density ) {
   avg = clamp( avg, 0.0, 8.0 );
   float d = density * mix( avg, 1.0, uFcFogParams.x );
   // Aerial perspective saturates: real haze lifts distant blacks toward the sky but never erases the silhouette.
-  // CS2's far third keeps 35-52 % of the near field's local contrast (LOOK_TARGET row 12), so cap the opacity.
+  // CS2's far third keeps 35-52 % of the near field's local contrast, so cap the opacity.
   return ( 1.0 - exp( -d * d * depth * depth ) ) * uFcFogParams.z;
 }
 `;
@@ -77,7 +77,7 @@ const FOG_FRAGMENT = /* glsl */ `
     fcFogCol *= 1.0 + uFcFogParams.y * pow( max( dot( fcV, uFcSunDir ), 0.0 ), 10.0 );
   }
   // aerial perspective also DESATURATES: distant hills approach neutral before they approach the sky colour
-  // (LOOK_TARGET rows 11/12 — our far field used to be crisper and more chromatic than our foreground).
+  // (our far field used to be crisper and more chromatic than our foreground).
   gl_FragColor.rgb = mix( gl_FragColor.rgb, vec3( dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), 0.55 * fogFactor );
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fcFogCol, fogFactor );
 #endif

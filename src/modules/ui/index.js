@@ -84,7 +84,7 @@ export async function init(ctx) {
     ctx.cameraController.setView({ target: { x, z }, distance: Math.max(45, size * 2.6), pitch: 0.42 }, false);
   };
   hud.escape = () => {
-    hud.tooltip.pin(null);
+    hud.tooltip.hide();
     if (hud.shortcuts.isOpen) return hud.shortcuts.close();
     if (hud.settings.isOpen) return hud.settings.close();
     if (hud.treasury.isOpen) return hud.treasury.close();
@@ -197,7 +197,6 @@ export async function init(ctx) {
     openTreasury: () => hud.treasury.open(),
     openShortcuts: () => hud.shortcuts.open(),
     onboarding: hud.onboarding,
-    pinTooltip: (el, content) => hud.tooltip.pin(el, content),
     refresh: () => { refreshStats(); hud.top.refreshTime(); },
     categories: CATEGORIES,
   });
