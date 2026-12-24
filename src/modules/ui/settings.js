@@ -139,7 +139,11 @@ export function createSettings(hud) {
   const hudToggle = h('button.fc-toggle', { role: 'switch' }, h('span', 'Cinematic mode'), h('span.sw'));
   hudToggle.addEventListener('click', () => hud.setHudVisible(false));
   tooltip.attach(hudToggle, { icon: 'eyeOff', title: 'Cinematic mode', key: 'H', desc: 'Hides every panel for clean screenshots. Press H to bring the HUD back.' });
-  uiToggles.append(tipsToggle, hudToggle);
+  const sound = () => world.audio && world.audio.api, soundToggle = h('button.fc-toggle', { role: 'switch' }, h('span', 'Sounds'), h('span.sw'));
+  soundToggle.addEventListener('click', () => { const s = sound(); if (!s) return; s.muted = !s.muted; refreshToggles(); s.play('coins'); });
+  toggleEls.push([soundToggle, () => !!sound() && !sound().muted]);
+  tooltip.attach(soundToggle, { icon: 'bell', title: 'Sounds', desc: 'A few short ones: something is built, a ship arrives, a bargain is struck, a house is improved, the town reaches a new rank.' });
+  uiToggles.append(soundToggle, tipsToggle, hudToggle);
   const camRow = h('div.fc-set-row');
   for (const [label, preset] of [['City', 'city'], ['Street', 'street'], ['Skyline', 'skyline'], ['Aerial', 'aerial']]) {
     const b = h('button.fc-btn', { onClick: () => { const p = window.__game && window.__game.presets && window.__game.presets[preset]; if (p) ctx.cameraController.setView(p, false); } }, svg(icon('camera')), label);

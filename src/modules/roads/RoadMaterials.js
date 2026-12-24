@@ -29,17 +29,17 @@ const MATERIAL_DEFS = {
   // `wetCoat`/`wetRough`/`wetAlb` are where the surface goes when it is soaked.
   // `earth` is how much of the surface is bare ground: 1 gives cart ruts, puddles and a weedy crown, a small
   // value gives cobbles with stones missing and mud trodden between them.
-  asphalt_local: { set: 'earth', tile: 3.1, linear: [1.16, 1.31, 1.66], roughness: 0.92, normalScale: 1.5, asphalt: 'local', earth: 1.0, detail: 0.45, grain: 0.10, pivot: 0.17, aggTile: 4.2, coat: 0.02, coatR: 0.5, wetRough: 0.20, wetAlb: 0.62 },
-  asphalt_avenue: { set: 'cobbles', tile: 2.9, linear: [0.80, 0.80, 0.80], roughness: 0.80, normalScale: 1.7, asphalt: 'avenue', earth: 0.22, detail: 0.18, grain: 0.06, pivot: 0.17, aggTile: 4.2, coat: 0.05, coatR: 0.42, wetRough: 0.18, wetAlb: 0.70 },
+  asphalt_local: { set: 'earth', tile: 3.1, linear: [1.75, 1.62, 1.50], roughness: 0.92, normalScale: 1.5, asphalt: 'local', earth: 1.0, detail: 0.45, grain: 0.10, pivot: 0.17, aggTile: 4.2, coat: 0.02, coatR: 0.5, wetRough: 0.20, wetAlb: 0.62 },
+  asphalt_avenue: { set: 'cobbles', tile: 2.9, linear: [1.16, 1.04, 0.88], roughness: 0.80, normalScale: 1.7, asphalt: 'avenue', earth: 0.22, detail: 0.18, grain: 0.06, pivot: 0.17, aggTile: 4.2, coat: 0.05, coatR: 0.42, wetRough: 0.18, wetAlb: 0.70 },
   // boardwalks: planks laid across the way you walk, so the scan is turned a quarter
-  path: { set: 'boards', tile: 2.3, turn: true, linear: [1.75, 1.72, 1.66], roughness: 0.84, normalScale: 1.4, coat: 0.03, coatR: 0.5, wetRough: 0.34, wetAlb: 0.70 },
-  sidewalk: { set: 'boards', tile: 2.3, turn: true, linear: [1.95, 1.86, 1.74], roughness: 0.84, normalScale: 1.5, paved: true, planks: true, coat: 0.03, coatR: 0.5, wetRough: 0.34, wetAlb: 0.70 },
+  path: { set: 'boards', tile: 2.3, turn: true, linear: [0.50, 0.37, 0.25], roughness: 0.84, normalScale: 1.4, coat: 0.03, coatR: 0.5, wetRough: 0.34, wetAlb: 0.70 },
+  sidewalk: { set: 'boards', tile: 2.3, turn: true, linear: [0.55, 0.40, 0.26], roughness: 0.84, normalScale: 1.5, paved: true, planks: true, coat: 0.03, coatR: 0.5, wetRough: 0.34, wetAlb: 0.70 },
   // the kerb is a squared log; the darkened face still comes from the baked aDark attribute
-  curb: { set: 'boards', tile: 1.5, linear: [1.15, 1.02, 0.90], roughness: 0.86, normalScale: 1.2, paved: true, coat: 0.03, coatR: 0.5, wetRough: 0.34, wetAlb: 0.70 },
-  granite: { set: 'boards', tile: 1.2, linear: [0.95, 0.86, 0.76], roughness: 0.86, normalScale: 1.2, paved: true, coat: 0.03, coatR: 0.5, wetRough: 0.34, wetAlb: 0.70 },
+  curb: { set: 'boards', tile: 1.5, linear: [0.32, 0.21, 0.13], roughness: 0.86, normalScale: 1.2, paved: true, coat: 0.03, coatR: 0.5, wetRough: 0.34, wetAlb: 0.70 },
+  granite: { set: 'boards', tile: 1.2, linear: [0.26, 0.18, 0.11], roughness: 0.86, normalScale: 1.2, paved: true, coat: 0.03, coatR: 0.5, wetRough: 0.34, wetAlb: 0.70 },
   // The verge is NOT a lawn: it is the graded roadside slope. Kept dark and dirt-tinted (the mesher bakes a
   // gravel/dirt band and kerb-contact AO into its vertex colour) so no bright smooth band hugs the kerb.
-  skirt: { set: 'earth', tile: 3.1, linear: [0.66, 0.92, 0.98], roughness: 0.85, normalScale: 1.25, skirt: true, wet: 0.45, wetRough: 0.55, wetAlb: 0.82 },
+  skirt: { set: 'earth', tile: 3.1, linear: [0.95, 1.12, 0.86], roughness: 0.85, normalScale: 1.25, skirt: true, wet: 0.45, wetRough: 0.55, wetAlb: 0.82 },
 };
 
 
@@ -298,7 +298,7 @@ function patchAsphalt(material, uniforms) {
       .replace('#include <roughnessmap_fragment>', GLSL_ROUGH
         + '\nroughnessFactor = min(1.4, roughnessFactor - 0.13 * rdTrack);'
         + '\nroughnessFactor = mix(roughnessFactor, 0.42, uNight * 0.30 * (1.0 - rdWet) * (1.0 - uEarth));'
-        + '\nroughnessFactor = mix(roughnessFactor, 0.07, rdWet0);'
+        + '\nroughnessFactor = mix(roughnessFactor, 0.17, rdWet0);'      // any smoother and the sun in a puddle dazzles
         + GLSL_WET_ROUGH + '\nroughnessFactor = clamp(roughnessFactor, 0.045, 1.0);')
       .replace('#include <normal_fragment_maps>', GLSL_DETAIL_NORMAL)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += rdInfo.rgb * (rdInfo.a * 0.22);');

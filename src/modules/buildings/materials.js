@@ -8,7 +8,7 @@ import { makeRng } from '../../shared/random.js';
 import { patchFacade, patchInstanceUv, patchAtlas, patchPortRoof, FACADE_UNIFORMS } from './facadeShader.js';
 
 const S = '/assets/shared/';
-/** Scans from Poly Haven (CC0). One ARM map serves occlusion and roughness. */
+/** Scans from Poly Haven (CC0), softened to an even half grey that takes any paint (shared/palette.js). One ARM map serves occlusion and roughness. */
 const SETS = { planks: 'weathered_brown_planks', limewash: 'damaged_plaster', stone: 'coral_stone_wall', timber: 'old_planks_02', thatch: 'reed_roof_03', shakes: 'roof_slates_02', terracotta: 'roof_09' };
 
 /**
@@ -116,17 +116,16 @@ export async function createMaterials(ctx) {
   };
   const std = (set, extra = {}) => new THREE.MeshStandardMaterial({ ...loaded[set], roughness: 1, metalness: 0, ...extra });
 
-  // Walls: the facade patch cuts casements, shutters and timber framing into these three. normalScale is pushed well
-  // above 1: at the 40-70 m a player actually uses, a 1K plaster normal at default strength is invisible.
-  const facade = (key, set, extra) => finish(key, patchFacade(std(set, { normalScale: new THREE.Vector2(1.9, 1.9), ...extra })));
+  // Walls: the facade patch cuts casements, shutters and timber framing into these three. They read as painted, so the relief is low.
+  const facade = (key, set, extra) => finish(key, patchFacade(std(set, { normalScale: new THREE.Vector2(0.8, 0.8), ...extra })));
   facade('planks', 'planks', { roughness: 1 });
-  facade('limewash', 'limewash', { roughness: 1, normalScale: new THREE.Vector2(1.5, 1.5) });
+  facade('limewash', 'limewash', { roughness: 1, normalScale: new THREE.Vector2(0.5, 0.5) });
   facade('stone', 'stone', { roughness: 1 });
   // Roofs. A thatch tile covers one whole slope, so the scan's own ridge cap lands on the ridge.
   const nrm = (k) => ({ normalScale: new THREE.Vector2(k, k) });
-  finish('thatch', patchPortRoof(std('thatch', nrm(1.6)), { scale: 3.4, fit: true, moss: 0.22 }));
-  finish('shakes', patchPortRoof(std('shakes', nrm(1.7)), { scale: 3.0, moss: 0.24 }));
-  finish('terracotta', patchPortRoof(std('terracotta', nrm(1.5)), { scale: 2.6, moss: 0.16 }));
+  finish('thatch', patchPortRoof(std('thatch', nrm(1.1)), { scale: 3.4, fit: true }));
+  finish('shakes', patchPortRoof(std('shakes', nrm(1.2)), { scale: 3.0 }));
+  finish('terracotta', patchPortRoof(std('terracotta', nrm(1.05)), { scale: 2.6 }));
   // Loose timber, cloth, cooperage and the small things that hang off a pirate's house.
   finish('timber', patchInstanceUv(std('timber'), 'long', 1.6));
   finish('fabric', new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, side: THREE.DoubleSide }));

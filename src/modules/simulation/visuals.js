@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CIVIC, gain } from '../../shared/palette.js';
 import { makeRng, hashString } from '../../shared/random.js';
 import { smoothstep } from '../../shared/math.js';
 import { SERVICE_TYPES } from './services.js';
@@ -67,27 +68,27 @@ export class ServiceVisuals {
 
       const reg = (m) => engine.registerMaterial(m);
       /** Scanned surface with a linear gain over its albedo. */
-      const mk = (set, r, g, b, normal = 1.5, extra = {}) => reg(new THREE.MeshStandardMaterial({
+      const mk = (set, [r, g, b], normal = 0.8, extra = {}) => reg(new THREE.MeshStandardMaterial({
         ...sets[set], color: new THREE.Color().setRGB(r, g, b), roughness: 1, metalness: 0, normalScale: new THREE.Vector2(normal, normal), ...extra,
       }));
       const wall = { vertexColors: true };
       const paint = (color, roughness = 0.55, metalness = 0.1, extra = {}) => reg(new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra }));
 
       const mats = {
-        stone: mk('stone', 1.02, 1.0, 0.96, 1.6, wall),
-        ochre: mk('plaster', 1.18, 0.94, 0.62, 1.4, wall),
-        white: mk('plaster', 1.14, 1.10, 0.98, 1.4, wall),
-        planks: mk('planks', 1.45, 1.50, 1.60, 1.4, wall),
-        kerb: mk('stone', 0.92, 0.90, 0.86, 1.6),
-        paving: mk('rubble', 0.72, 0.76, 0.84, 1.6),
-        shakes: mk('shakes', 0.70, 0.57, 0.44, 1.6),
-        tiles: mk('tiles', 0.98, 0.58, 0.42),
-        oak: mk('timber', 1.35, 1.22, 1.08, 1.4),
+        stone: mk('stone', gain(CIVIC.stone), 0.9, wall),
+        ochre: mk('plaster', gain(CIVIC.ochre), 0.6, wall),
+        white: mk('plaster', gain(CIVIC.white), 0.6, wall),
+        planks: mk('planks', gain(CIVIC.planks), 0.9, wall),
+        kerb: mk('stone', gain(CIVIC.kerb), 0.9),
+        paving: mk('rubble', [0.95, 0.90, 0.82], 1.4),
+        shakes: mk('shakes', gain(CIVIC.roof), 1.1),
+        tiles: mk('tiles', gain(CIVIC.roof), 1.0),
+        oak: mk('timber', gain(CIVIC.oak), 1.0),
         dark: paint(0x28221d, 0.62, 0.5),
-        blue: paint(0x2c4a4c, 0.86, 0), red: paint(0x6e2a20, 0.86, 0),
-        sail: paint(0xb49d72, 0.95, 0), gold: paint(0xd39a35, 0.32, 0.85),
+        blue: paint(0x2b7c84, 0.86, 0), red: paint(0xb23a27, 0.86, 0),
+        sail: paint(0xe0cfa6, 0.95, 0), gold: paint(0xd39a35, 0.32, 0.85),
         bone: paint(0xcfc4a4, 0.75, 0),
-        leaves: paint(0x3f5a2e, 0.94, 0), water: paint(0x1d4a4c, 0.12, 0),
+        leaves: paint(0x5c8a36, 0.94, 0), water: paint(0x258592, 0.12, 0),
         roger: reg(makeFlagMaterial(makeJollyRogerTexture(), engine.globalUniforms.uTime)),
         stable: reg(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })),
         glass: reg(new THREE.MeshStandardMaterial({ color: 0x1b1f1c, emissive: 0xff9b3d, roughness: 0.5 })),

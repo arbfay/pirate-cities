@@ -51,14 +51,14 @@ fdTilled *= 1.0 - fdTrack;
 bool fdLow = vCrop.x < 0.5 && mod(floor(vRow.y / ${(ROW * BAND).toFixed(2)}), 3.0) == 1.0;
 vec3 fdEarth = texture2D(map, vMapUv).rgb * mix(vec3(0.74, 0.62, 0.52), vec3(0.98, 0.90, 0.78), fdWorn) * mix(0.82, 1.14, fdA);
 fdEarth *= mix(1.0, mix(0.56, 1.16, fdRidge), fdTilled * mix(0.35, 1.0, fdSharp));
-vec3 fdLeaf = vCrop.x > 0.5 ? vec3(0.072, 0.112, 0.030) : fdLow ? vec3(0.066, 0.112, 0.030) : vec3(0.066, 0.092, 0.024);
+vec3 fdLeaf = vCrop.x > 0.5 ? vec3(0.115, 0.200, 0.030) : fdLow ? vec3(0.090, 0.185, 0.030) : vec3(0.125, 0.180, 0.024);
 fdLeaf *= mix(0.72, 1.25, fdC) * mix(0.85, 1.15, fdB);
 fdLeaf = mix(fdLeaf, vec3(0.19, 0.16, 0.06), fdWorn * 0.45);
 float fdCover = mix(0.88, smoothstep(0.30, 0.75, fdRidge + (fdC - 0.5) * 0.5), fdSharp) * smoothstep(0.02, 0.9, fdGrow) * fdTilled;
 diffuseColor.rgb *= mix(fdEarth, fdLeaf, fdCover * 0.92);
 // grass at the edges and along the track
 float fdWeed = (1.0 - smoothstep(0.0, 1.1, fdIn)) * 0.75 + fdTrack * 0.35 * smoothstep(0.45, 0.8, fdB);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.066, 0.086, 0.028) * (0.65 + 0.8 * fdC), clamp(fdWeed, 0.0, 0.8));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.090, 0.150, 0.024) * (0.65 + 0.8 * fdC), clamp(fdWeed, 0.0, 0.8));
 `;
 
 /** Crop cards side by side: maize, beans, tobacco. */
@@ -133,9 +133,9 @@ transformed.y += 0.0011 * max(0.0, distance(cameraPosition, transformed) - 90.0)
     engine.registerMaterial(soil);
 
     this.cards = cropTexture();
-    const plant = this.plant = new THREE.MeshStandardMaterial({ map: this.cards, alphaTest: 0.36, side: THREE.DoubleSide, roughness: 0.78, metalness: 0, color: 0xdfe6bd });
+    const plant = this.plant = new THREE.MeshStandardMaterial({ map: this.cards, alphaTest: 0.36, side: THREE.DoubleSide, roughness: 0.78, metalness: 0, color: new THREE.Color(1.55, 1.75, 0.62) });      // the open sky would turn the leaves blue
     plant.name = 'field-plants';
-    plant.customProgramCacheKey = () => 'field-plants-1';
+    plant.customProgramCacheKey = () => 'field-plants-2';
     plant.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.uniforms);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>

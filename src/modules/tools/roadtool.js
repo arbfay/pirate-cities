@@ -210,7 +210,6 @@ export function createRoadTool(env) {
     const need = S.curve === 'bezier' ? 3 : 2;
     if (S.nodes.length + 1 < need) {
       S.nodes.push(p);
-      env.audio('click');
       return;
     }
     const pts = S.nodes.concat([p]);
@@ -279,7 +278,7 @@ export function createRoadTool(env) {
     if (drop) { const n = S.nodes.length; click(); if (held && n === 1 && S.nodes.length === 1 && !S.nodes[0].chained) S.nodes.length = 0; }    // refused: start afresh
     if (env.pressed('c')) S.curve = S.curve === 'bezier' ? 'straight' : 'bezier';
     if (env.click) click();
-    if (env.rightClick) { if (S.nodes.length) { S.nodes.pop(); env.audio('click'); } }
+    if (env.rightClick) S.nodes.pop();
     S.flash = Math.max(0, S.flash - env.dt * 2);
   }
 

@@ -52,7 +52,7 @@ export async function init(ctx) {
       publish();
       return made;
     },
-    /** Live vehicle records for audio / debug: { id, x, y, z, vx, vz, speed, type }. */
+    /** Live vehicle records: { id, x, y, z, yaw, v, type }. */
     getVehicles() { return sim.vehicles; },
     getPedestrians() { return sim.peds; },
     setEnabled(on) { enabled = !!on; if (renderer) renderer.group.visible = enabled; },

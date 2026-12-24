@@ -17,7 +17,7 @@ export const WEATHER_PRESETS = {
   // AERIAL PERSPECTIVE: CS2 daytime frames carry a far third 2.15x BRIGHTER than the near
   // third at 35-52 % of its local contrast. That needs ~50 % extinction at 1.5 km — an exp2 density near 6e-4, six
   // times the r3 value — and a height scale (fogH) tall enough to cover the mountains instead of stopping at 150 m.
-  clear:  { cover: 0.30, type: 0.88, cirrus: 0.26, fog: 0.000560, fogH: 620, fogFloor: 0.38, turbidity: 2.0, sun: 1.00, diffuse: 0.55, milk: 0.00, skyFog: 0.00, wind: 0.35, rain: 0, snow: 0, temp: 22, density: 0.04 },
+  clear:  { cover: 0.24, type: 0.88, cirrus: 0.12, fog: 0.000230, fogH: 700, fogFloor: 0.16, turbidity: 1.5, sun: 1.00, diffuse: 0.55, milk: 0.00, skyFog: 0.00, wind: 0.35, rain: 0, snow: 0, temp: 22, density: 0.04 },
   cloudy: { cover: 0.60, type: 0.72, cirrus: 0.45, fog: 0.000720, fogH: 560, fogFloor: 0.42, turbidity: 3.0, sun: 0.72, diffuse: 0.55, milk: 0.35, skyFog: 0.18, wind: 0.55, rain: 0, snow: 0, temp: 16, density: 0.042 },
   rain:   { cover: 0.96, type: 0.30, cirrus: 0.20, fog: 0.001050, fogH: 420, fogFloor: 0.46, turbidity: 5.0, sun: 0.08, diffuse: 0.38, milk: 0.60, skyFog: 0.55, wind: 0.85, rain: 1, snow: 0, temp: 12, density: 0.045 },
   fog:    { cover: 0.55, type: 0.35, cirrus: 0.00, fog: 0.002300, fogH: 150, fogFloor: 0.42, turbidity: 5.5, sun: 0.26, diffuse: 0.62, milk: 1.00, skyFog: 0.92, wind: 0.10, rain: 0, snow: 0, temp: 9,  density: 0.035 },

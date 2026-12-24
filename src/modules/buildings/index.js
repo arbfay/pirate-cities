@@ -28,6 +28,7 @@ import { constructionMass, constructionDetail } from './construction.js';
 import { portArchitecture } from './port.js';
 import { recipeFor } from './levelRecipe.js';
 import { USES, USE_IDS, SERVES, zoneOf } from '../../shared/zoneCatalog.js';
+import { gain } from '../../shared/palette.js';
 import { houseNeeds, lessOf, times } from '../../shared/materials.js';
 import { FACADE_UNIFORMS } from './facadeShader.js';
 import { fromLocal, holds, inRect, rectPoly } from '../../shared/plots.js';
@@ -82,6 +83,8 @@ let mats = null;
 let rng = null;
 let baseSeed = 0;
 let nextId = 1;
+/** The footing of a house on a slope. */
+const FOOT = gain(0x95897a);
 const entries = new Map(); // id → { b, lot, recipe, refs, detail, detailStep }
 const byLot = new Map(); // lotId → entry
 const grid = new Map(); // spatial hash "cx:cz" (64 m) → entries
@@ -242,7 +245,7 @@ function siteLevel(lot, main) {
     if (level) level(gentle ? plot : under, y - 0.04, gentle ? 3 : 5);
     if (!level || y - foot.lo > 0.9) {
       const depth = Math.max(0.5, y - foot.lo + 0.6);
-      plinth = { geo: 'box', mat: 'stone', x: main.x, y: -depth, z: main.z, w: main.w + 0.5, h: depth + 0.02, d: main.d + 0.5, p1: [3, 0, 0, 3], p2: [3, 0, 0, 2.6], color: [1.05, 1.0, 0.92] };
+      plinth = { geo: 'box', mat: 'stone', x: main.x, y: -depth, z: main.z, w: main.w + 0.5, h: depth + 0.02, d: main.d + 0.5, p1: [3, 0, 0, 3], p2: [3, 0, 0, 2.6], color: FOOT };
     }
   }
   return { y, plinth };
@@ -482,7 +485,7 @@ const saved = {
     for (const { extra: { duration, minCap, plinth, site, poly }, ...b } of list) {
       const lot = lots.get(b.lotId);
       if (!lot || !TYPES.includes(b.type)) { homeless++; continue; }
-      const e = { b, lot, site: { ...site, x: b.x, z: b.z, yaw: b.yaw, poly: poly || lot.poly }, recipe: null, refs: [], detail: null, detailStep: -1, plinth, duration, minCap };
+      const e = { b, lot, site: { ...site, x: b.x, z: b.z, yaw: b.yaw, poly: poly || lot.poly }, recipe: null, refs: [], detail: null, detailStep: -1, plinth: plinth && { ...plinth, color: FOOT }, duration, minCap };
       applyRecipe(e);
       entries.set(b.id, e);
       byLot.set(lot.id, e);

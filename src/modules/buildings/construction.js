@@ -2,14 +2,16 @@
  * A building site: the sawn frame of what is going up (`constructionMass`, static) and the scaffolding round it
  * (`constructionDetail`, streamed near the camera). Parts are in the building's own frame, as in port.js.
  */
-const WALLS = new Set(['planks', 'limewash', 'stone']);
+import { WOOD, gain } from '../../shared/palette.js';
+
+const WALLS = new Set(['planks', 'limewash', 'stone']), RAW = gain(WOOD.raw), POLE = gain(WOOD.drift);
 
 /** A house going up: sawn frames and floor joists that climb storey by storey. */
 export function constructionMass(recipe, progress) {
   const out = [];
   const p = Math.max(0.05, Math.min(1, progress));
   const top = Math.max(1.2, recipe.main.h * Math.min(1, p * 1.15));
-  const beam = (part, x, y, z, w, h, d, color = [3.4, 2.7, 1.9]) => {
+  const beam = (part, x, y, z, w, h, d, color = RAW) => {
     // offsets are in the part's own frame; walls are never turned, only the odd one leans
     out.push({ geo: 'box', mat: 'timber', x: part.x + x, y, z: part.z + z, w, h, d, color });
   };
@@ -25,7 +27,7 @@ export function constructionMass(recipe, progress) {
       beam(part, 0, y0, s * (hd - 0.1), part.w, 0.22, 0.26);
       if (h >= part.h - 0.05) beam(part, 0, y0 + h - 0.2, s * (hd - 0.1), part.w, 0.22, 0.24);
     }
-    beam(part, 0, y0 + 0.02, 0, part.w - 0.3, 0.12, part.d - 0.3, [2.6, 2.2, 1.6]);
+    beam(part, 0, y0 + 0.02, 0, part.w - 0.3, 0.12, part.d - 0.3);
   }
   return out;
 }
@@ -43,11 +45,11 @@ export function constructionDetail(b, recipe, progress, rng) {
     const ry = Math.atan2(x1 - x0, z1 - z0) + Math.PI / 2;
     for (let i = 0; i <= n; i++) {
       const t = i / n;
-      det.push({ geo: 'cylLow', mat: 'timber', x: x0 + (x1 - x0) * t, y: 0, z: z0 + (z1 - z0) * t, w: 0.09, h: curH + 1.6, d: 0.09, t: 1 });
+      det.push({ geo: 'cylLow', mat: 'timber', x: x0 + (x1 - x0) * t, y: 0, z: z0 + (z1 - z0) * t, w: 0.14, h: curH + 1.6, d: 0.14, color: POLE, t: 1 });
     }
     for (let l = 1; l <= levels; l++) {
-      det.push({ geo: 'box', mat: 'timber', x: (x0 + x1) / 2, y: l * 2.0, z: (z0 + z1) / 2, w: len, h: 0.06, d: 0.06, ry, t: 1 });
-      if (l % 2 === 0) det.push({ geo: 'box', mat: 'timber', x: (x0 + x1) / 2, y: l * 2.0 + 0.04, z: (z0 + z1) / 2, w: len, h: 0.05, d: 0.9, ry, color: [2.6, 2.3, 1.8], t: 1 });
+      det.push({ geo: 'box', mat: 'timber', x: (x0 + x1) / 2, y: l * 2.0, z: (z0 + z1) / 2, w: len, h: 0.1, d: 0.1, ry, color: POLE, t: 1 });
+      if (l % 2 === 0) det.push({ geo: 'box', mat: 'timber', x: (x0 + x1) / 2, y: l * 2.0 + 0.04, z: (z0 + z1) / 2, w: len, h: 0.05, d: 0.9, ry, color: RAW, t: 1 });
     }
   };
   along(m.x - sx, m.z - sz, m.x + sx, m.z - sz);

@@ -55,7 +55,7 @@ export function createZoneTool(env) {
     const a = api();
     if (!a || !cells.length) return 0;
     const n = env.act(type ? `${nameOf(type)} zoning` : 'Erased zoning', () => a.paint(cells, type, { at }));
-    if (n) env.audio(type ? 'zone' : 'bulldoze');
+    if (n && !type) env.audio('bulldoze');
     return n;
   }
 

@@ -501,12 +501,12 @@ export function update(dt, elapsed) {
     // the reference black floor is lum_p10 ≈ 0.010 and the ground shadow ratio ≈ 19:1.
     // Ours measured 0.158 / 4.4 — nothing reached black. The correction is contrast + a REAL crush, not
     // desaturation (row 14: at matched lightness our chroma is already on target).
-    u.uContrast.value = damp(u.uContrast.value, (1.52 - night * 0.26 - cloud * 0.05 - wet * 0.03 - snowing * 0.08 - snow * 0.06) * gm.contrast, L, dt);
+    u.uContrast.value = damp(u.uContrast.value, (1.22 - night * 0.26 - cloud * 0.05 - wet * 0.03 - snowing * 0.08 - snow * 0.06) * gm.contrast, L, dt);
     // Toe: -0.92 crushed a fifth to a third of every daytime frame to pure black. -0.58 keeps the filmic
     // shape; the black FLOOR is now bought by the soft black level and the exposure/ambient key instead.
-    u.uToe.value = damp(u.uToe.value, -0.58 * dayA * (1 - 0.15 * cloud) * (1 - 0.12 * wet) * (1 - 0.6 * snow) + 0.18 * night + 0.10 * snow * dayA, L, dt);
+    u.uToe.value = damp(u.uToe.value, -0.12 * dayA * (1 - 0.15 * cloud) * (1 - 0.12 * wet) * (1 - 0.6 * snow) + 0.18 * night + 0.10 * snow * dayA, L, dt);
     u.uShoulder.value = damp(u.uShoulder.value, 0.34 + snow * 0.06 + lowSun * 0.20, L, dt);
-    u.uBlack.value = damp(u.uBlack.value, 0.0072 * dayA * (1 - 0.15 * cloud) * (1 - snow * 0.7) + 0.0026 * night, L, dt);
+    u.uBlack.value = damp(u.uBlack.value, 0.0022 * dayA * (1 - 0.15 * cloud) * (1 - snow * 0.7) + 0.0026 * night, L, dt);
     // white-point anchoring: the bright percentile (p4 power mean) of the ungraded frame is gained so that
     // AFTER the S-curve it lands at ~2.6 linear pre-AgX (≈ 0.90 sRGB — real whites, CS2 p99 ≈ 0.93). The
     // pre-curve target is the inverse of the curve (contrast + shoulder). Nearly frozen at night.
@@ -533,24 +533,24 @@ export function update(dt, elapsed) {
       auto.set(wPre, 0.72 * dayA + 0.9 * night, gMax, S.enabled.autoExposure ? 0.5 + 0.2 * dayA : 0);
     }
     g.adaptRate = 1.5;
-    u.uExposure.value = damp(u.uExposure.value, gm.exposure, L, dt);
+    u.uExposure.value = damp(u.uExposure.value, gm.exposure * (1.14 - 0.34 * Math.max(snow, snowing)), L, dt);
     // saturation: ≥ 1 in clear weather (CS2 colour), desaturation reserved for rain / snow / night
     // chroma at matched lightness is ALREADY on target — the fix is lightness, not a
     // global desaturation. Saturation stays near 1; the highlight desaturation does the filmic work.
-    u.uSaturation.value = damp(u.uSaturation.value, (1.16 - night * 0.10 - wet * 0.08 - cloud * 0.03 - snowing * 0.06 - snow * 0.02 + lowSun * 0.03) * gm.saturation, L, dt);
+    u.uSaturation.value = damp(u.uSaturation.value, (1.42 - night * 0.10 - wet * 0.08 - cloud * 0.03 - snowing * 0.06 - snow * 0.12 - lowSun * 0.34) * gm.saturation, L, dt);
     u.uMidSat.value = damp(u.uMidSat.value, 0.17 * (1 - night * 0.6) * (1 - wet * 0.5) * (1 - snowing * 0.4), L, dt);
-    u.uHiDesat.value = damp(u.uHiDesat.value, 0.11 + lowSun * 0.06 + snowing * 0.06 + night * 0.05, L, dt);
+    u.uHiDesat.value = damp(u.uHiDesat.value, 0.04 + lowSun * 0.06 + snowing * 0.06 + night * 0.05, L, dt);
     // white balance: slightly cool nights and rain, warm low sun, neutral-grey when snowing
-    tmpV.set(1, 1, 1);
+    tmpV.set(1.03, 1.0, 0.955);
     tmpV.lerp(tmpT.set(0.96, 0.98, 1.04), night * 0.5);
-    tmpV.lerp(tmpT.set(1.06, 1.0, 0.93), lowSun * 0.6);
+    tmpV.lerp(tmpT.set(0.92, 1.05, 0.98), lowSun);                  // the last sun is red: gold is kinder to the painted town
     tmpV.lerp(tmpT.set(0.965, 0.985, 1.03), clamp01(wet * 0.8));
     tmpV.lerp(tmpT.set(0.985, 0.995, 1.025), snowing * 0.6);
     u.uTint.value.lerp(tmpV, k);
     // split tone: cool shadows / warm highlights by day, nearly neutral at night
     // CS2 shadows are 0.45-2.0 units bluer per unit luminance than lit surfaces
     // (ours measured 0.08). Warm key / cool fill is a grade-side split as well as a light-side one.
-    tmpV.set(0.85, 0.94, 1.20).lerp(tmpT.set(0.94, 0.97, 1.08), night).lerp(tmpT.set(0.85, 0.93, 1.20), snow * 0.7);
+    tmpV.set(0.92, 0.97, 1.12).lerp(tmpT.set(0.94, 0.97, 1.08), night).lerp(tmpT.set(0.85, 0.93, 1.20), snow * 0.7);
     u.uShadowTint.value.lerp(tmpV, k);
     tmpV.set(1.08, 1.0, 0.90).lerp(tmpT.set(1.04, 1.0, 0.96), night).lerp(tmpT.set(1.0, 1.0, 1.0), clamp01(wet + snowing));
     u.uHighlightTint.value.lerp(tmpV, k);

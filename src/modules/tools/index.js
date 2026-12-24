@@ -149,7 +149,6 @@ export async function init(ctx) {
     const sel = world.selection;
     if (sel && sel.id != null && lookup(world, sel.kind, sel.id) !== sel.entity) { world.selection = null; events.emit('entity:selected', null); }
     if (active && active.undone) active.undone();
-    env.audio('click');
   }));
 
   // --- keyboard -----------------------------------------------------------
@@ -160,7 +159,6 @@ export async function init(ctx) {
     if (active && active.name !== 'select' && callOff(active, ctxRef.input)) {
       e.stopPropagation();
       e.preventDefault();
-      env.audio('click');
     }
   };
   window.addEventListener('keydown', escHandler, true);
@@ -397,7 +395,7 @@ export const api = {
   /** Undo the last thing built, painted or pulled down; first drops a street that is only half drawn. */
   undo: () => {
     if (!ctxRef || !ctxRef.world.history || ctxRef.input.drag) return null;
-    if (active && active.back && active.back()) { env.audio('click'); return null; }
+    if (active && active.back && active.back()) return null;
     return ctxRef.world.history.undo();
   },
   redo: () => (ctxRef && ctxRef.world.history && !ctxRef.input.drag ? ctxRef.world.history.redo() : null),

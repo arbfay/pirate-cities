@@ -62,9 +62,12 @@ function kindRadius(parts) {
 const FOLIAGE_GAIN = 2.05;
 const GRASS_GAIN = 1.30;
 /** Night ambient floor for vegetation: a crown under a streetlight is dim, never a black cutout. */
-const NIGHT_FLOOR = 0.085;
+const NIGHT_FLOOR = 0.05;
 /** Peak linear radiance of a streetlamp's ground pool (MAX-blended, so this is a hard ceiling). */
 const POOL_PEAK = 0.15;
+
+/** Drawn larger than life [across, up], to go with the chunky houses. Whatever has to meet its neighbour, as a fence does, keeps its size. */
+const LARGER = [[/^palm/, 1.4, 1.18], [/^(tree|bush)/, 1.35, 1.25], [/^(barrel|crate|basket|bucket|chest|sacks|rope_coil|anchor|shot|cannon)/, 1.25, 1.25]];
 
 export class PropAssets {
   constructor(ctx) {
@@ -101,14 +104,14 @@ export class PropAssets {
   nightLit(material) {
     const prev = material.onBeforeCompile;
     const prevKey = material.customProgramCacheKey;
-    material.customProgramCacheKey = () => `${prevKey ? prevKey.call(material) : 'props'}-nl`;
+    material.customProgramCacheKey = () => `${prevKey ? prevKey.call(material) : 'props'}-nl2`;
     material.onBeforeCompile = (sh, renderer) => {
       if (prev) prev.call(material, sh, renderer);
       sh.uniforms.uNight = this.shared.uNight;
       sh.uniforms.uNightFloor = this.shared.uNightFloor;
       sh.fragmentShader = `uniform float uNight;\nuniform float uNightFloor;\n${sh.fragmentShader}`
         .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
-  totalEmissiveRadiance += diffuseColor.rgb * uNight * uNightFloor;`);
+  totalEmissiveRadiance += mix(diffuseColor.rgb, min(dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11)), 0.4) * vec3(0.60, 0.85, 0.95), 0.7) * uNight * uNightFloor;`);
     };
     return material;
   }
@@ -186,13 +189,13 @@ export class PropAssets {
 
     // timber: the same plank scan the houses use, so a barrow and a wall weather alike
     const timber = (r, g, b) => S({ ...planks, color: new THREE.Color().setRGB(r, g, b), roughness: 1, normalScale: new THREE.Vector2(1.4, 1.4) });
-    this.mat('wood', timber(1.75, 1.62, 1.45));
-    this.mat('paint', timber(3.4, 4.4, 6.2));                  // boat strakes: the scan bleached to grey, then tinted per instance
-    this.mat('canvas', S({ color: 0xffffff, roughness: 0.95, side: THREE.DoubleSide }));   // awnings, tinted per stall
-    this.mat('thatch', S({ ...reed, color: new THREE.Color(1.15, 1.0, 0.78), roughness: 1 }));
+    this.mat('wood', timber(0.50, 0.33, 0.19));
+    this.mat('paint', timber(0.92, 0.88, 0.82));               // boat strakes, tinted per instance
+    this.mat('canvas', S({ color: 0xd8d8d8, roughness: 0.95, side: THREE.DoubleSide }));   // awnings, tinted per stall
+    this.mat('thatch', S({ ...reed, color: new THREE.Color(0.82, 0.54, 0.24), roughness: 1 }));
     this.mat('leaf_dry', S({ color: 0x6f4a22, roughness: 0.92, side: THREE.DoubleSide }));   // tobacco hung up to cure
     this.mat('log', S({ map: bark, color: 0xb9a68c, roughness: 0.92 }));
-    this.mat('dyewood', S({ map: this.materials.get('wood').map, color: new THREE.Color(1.9, 0.72, 0.52), roughness: 0.8 }));   // heartwood of logwood
+    this.mat('dyewood', S({ map: this.materials.get('wood').map, color: new THREE.Color(0.47, 0.13, 0.065), roughness: 0.8 }));   // heartwood of logwood
     this.mat('block', S({ color: 0x8d8574, roughness: 0.94, flatShading: true }));
     this.mat('dark', new THREE.MeshBasicMaterial({ color: 0x060504 }));
     this.mat('ore', S({ color: 0x3f6b58, roughness: 0.78 }));       // copper, gone green
@@ -331,14 +334,15 @@ export class PropAssets {
     const K = (id, parts, opts = {}) => {
       const list = parts.filter((p) => p.geometry && p.material);
       if (!list.length) return null;
+      const [, wide, tall] = LARGER.find(([ids]) => ids.test(id)) || [null, 1, 1];
       const kind = {
-        id,
+        id, wide, tall,
         parts: list,
         lodParts: opts.lodParts || null,
         lodDist: (opts.lodDist || 90) * dd,
         maxDist: (opts.maxDist || 150) * dd,
         cap: Math.max(24, Math.round((opts.cap || 400) * dd)),
-        radius: kindRadius(list),
+        radius: kindRadius(list) * Math.max(wide, tall),
         tint: !!opts.tint,
         reflected: !!opts.reflected,
         noAo: !!opts.noAo,

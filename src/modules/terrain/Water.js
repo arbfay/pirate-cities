@@ -105,8 +105,8 @@ export class Water {
       uHorizonColor: { value: new THREE.Color(0.75, 0.82, 0.92) },
       uAmbient: { value: 0.6 },
       // multipliers on material.color (0x13535c): shallow = dark teal, deep = navy
-      uShallowColor: { value: new THREE.Color(1.70, 1.95, 1.26) },
-      uDeepColor: { value: new THREE.Color(0.42, 0.60, 0.95) },
+      uShallowColor: { value: new THREE.Color(1.5, 2.5, 1.75) },
+      uDeepColor: { value: new THREE.Color(0.24, 0.52, 0.84) },
       uReflection: { value: null },
       uReflectionMatrix: { value: this.textureMatrix },
       uReflectionStrength: { value: 0 },
@@ -136,7 +136,7 @@ export class Water {
     // teal→navy diffuse term and everything bright on the surface is *reflected sky*, not paint.
     const mat = new THREE.MeshPhysicalMaterial({
       name: 'water',
-      color: new THREE.Color(0x13535c),   // dark teal-navy body
+      color: new THREE.Color(0x127284),   // dark teal-navy body
       roughness: 0.04,
       metalness: 0.0,
       ior: 1.333,
@@ -187,7 +187,7 @@ if (uReflectionStrength > 0.0) {
 #endif
 // CS2's water measures OKLab chroma 0.028 — a desaturated slate, never a blue field. The reflected
 // sky is pulled towards its own luminance; the sun glitter is added later so it stays white.
-radiance = mix(radiance, vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), 0.46);`)
+radiance = mix(radiance, vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), 0.18);`)
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
 reflectedLight.directSpecular += gWGlitter;
 reflectedLight.indirectDiffuse += diffuseColor.rgb * uSkyFloor;
@@ -196,7 +196,7 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * uSkyFloor;
 reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, uSkyFloor * 1.35);
 reflectedLight.indirectSpecular += uNightSheen * (0.16 + 0.84 * pow(1.0 - gWNdotV, 3.0));`);
     };
-    mat.customProgramCacheKey = () => 'fable-water-pbr-v9';
+    mat.customProgramCacheKey = () => 'fable-water-pbr-v10';
     this.material = mat;
     if (engine && engine.registerMaterial) engine.registerMaterial(mat);
 
@@ -525,8 +525,7 @@ const WATER_BODY = /* glsl */`
   diffuseColor.rgb *= mix(uShallowColor, uDeepColor, absorb);
   // river bed shows through the first metre (sand / mud)
   float bedShow = exp(-depth * 2.4);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.058, 0.052, 0.040), bedShow * 0.45);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.30);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.058, 0.052, 0.040), bedShow * 0.20);
 
   // --- sun & moon glitter: a tight GGX lobe on the SHARP normal, added on top of three's own
   //     direct specular so the sun path breaks into sparks instead of one smooth smear.

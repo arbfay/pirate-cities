@@ -43,7 +43,7 @@ export class Gfx {
     await Promise.all(jobs);
 
     // the tint is a gain over the scan; the vertex colours vary it from board to board
-    this.timber = new THREE.MeshStandardMaterial({ ...tex, color: new THREE.Color().setRGB(1.55, 1.45, 1.32), roughness: 1, metalness: 0, vertexColors: true });
+    this.timber = new THREE.MeshStandardMaterial({ ...tex, color: new THREE.Color().setRGB(0.44, 0.30, 0.18), roughness: 1, metalness: 0, vertexColors: true });
     this.timber.normalScale.set(1.4, 1.4);
     this.timber.name = 'harbour-timber';
     engine.registerMaterial(this.timber);
@@ -55,7 +55,7 @@ export class Gfx {
       return m;
     };
     this.rigMats = {
-      wood: cloth('spars', { ...tex, color: new THREE.Color().setRGB(1.15, 0.98, 0.80), side: THREE.FrontSide }),
+      wood: cloth('spars', { ...tex, color: new THREE.Color().setRGB(0.29, 0.18, 0.10), side: THREE.FrontSide }),
       rope: cloth('rope', { color: 0x1d1712, side: THREE.FrontSide }),
       sail: cloth('sail', { map: makeSailTexture() }),
       pirates: cloth('sail-skull', { map: makeSailTexture('skull') }),

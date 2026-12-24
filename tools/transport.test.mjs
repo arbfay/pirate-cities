@@ -5,8 +5,6 @@ import { ROAD_TYPES as menu } from '../src/modules/ui/catalog.js';
 import { buildVehicleGeometry, VEHICLE_IDS, VEHICLE_SPECS } from '../src/modules/traffic/VehicleModels.js';
 import { buildVehicle } from '../src/modules/simulation/vehicles.js';
 import { makeRng } from '../src/shared/random.js';
-import { readVehicles } from '../src/modules/audio/TrafficEmitters.js';
-import { makeHoofbeats } from '../src/modules/audio/buffers.js';
 
 test('the road picker and the lane graph use the same port streets', () => {
   const types = publicTypes();
@@ -37,20 +35,5 @@ test('travellers fit the simulated gaps and have animated hooves at both distanc
     const [{ key, geo }] = buildVehicle(type, makeRng(123));
     assert.equal(key, 'stable');
     assert.equal(geo.attributes.color.count, geo.attributes.position.count);
-  }
-});
-
-test('horse traffic reaches the audio mixer and the hoofbeat loop has two distinct beats', () => {
-  const list = VEHICLE_IDS.map((type, id) => ({ type, id, x: id, z: 0, speed: 3 }));
-  assert.deepEqual(readVehicles({ traffic: { list } }, new Map(), 0.016).map(v => v.type), VEHICLE_IDS);
-  const ctx = { createBuffer: (_, length) => {
-    const data = new Float32Array(length);
-    return { getChannelData: () => data };
-  } };
-  const samples = makeHoofbeats(ctx, makeRng(831337)).getChannelData(0);
-  assert.ok(samples.every(s => Number.isFinite(s) && Math.abs(s) <= 1));
-  for (const i of [0, 8000]) {
-    assert.ok(samples.slice(i, i + 3000).some(s => Math.abs(s) > 0.25));
-    assert.ok(samples.slice(i + 3500, i + 8000).every(s => s === 0));
   }
 });

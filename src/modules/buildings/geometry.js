@@ -54,7 +54,7 @@ function wedgeGeometry() {
  * kick out. Ridge along x at y = 1, eaves at z = ±0.5, and the gable ends are open so the wall below shows its own
  * material. `round` swells the slope and softens the ridge for thatch.
  */
-function saggingRoofGeometry({ cols = 4, sag = 0.12, thick = 0.09, round = 0, kick = 0.05 } = {}) {
+function saggingRoofGeometry({ cols, sag, thick, kick, round = 0 }) {
   const pos = [], nrm = [], uv = [];
   const rows = round ? [0, 0.34, 0.72, 0.92, 1] : [0, 0.45, 1];
   const top = (i, r, s) => {
@@ -198,8 +198,8 @@ export function makeGeometries() {
     hip: hipGeometry(), wedge: wedgeGeometry(),
     // port town: roofs with age in them, a hull for a roof, ship frames and cooperage
     gableEnds: gableEndsGeometry(),
-    roofSag: saggingRoofGeometry({ cols: 3 }),
-    roofThatch: saggingRoofGeometry({ cols: 4, sag: 0.09, thick: 0.13, round: 0.035, kick: 0.03 }),
+    roofSag: saggingRoofGeometry({ cols: 6, sag: 0.22, thick: 0.13, kick: 0.07 }),
+    roofThatch: saggingRoofGeometry({ cols: 6, sag: 0.16, thick: 0.19, round: 0.07, kick: 0.05 }),
     hull: hullRoofGeometry(), rib: ribGeometry(), barrel: barrelGeometry(),
   };
 }
