@@ -105,7 +105,11 @@ export class Worked extends Areas {
   // ------------------------------------------------------------------ saved towns (see core/Save)
   save() { return { ...super.save(), hours: this._hours, left: this._left.save() }; }
   load({ hours, left, ...areas }) { this._hours = hours; this._left.load(left); super.load(areas); }
-  _opened(area) { this.onArea(area, 'opened'); }
+  _opened(area) {
+    const now = this.measure(area.region, area.use);
+    for (const k in now) if (!(k in area) || k === 'hands' || k === 'upkeep') area[k] = now[k];      // crew and cost go by today's catalogue
+    this.onArea(area, 'opened');
+  }
 
   // ------------------------------------------------------------------ undo (see core/History)
   _facts(area) { return { value: area[this.is.ground], size: area.area, at: this._hours }; }

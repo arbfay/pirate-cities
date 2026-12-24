@@ -212,6 +212,8 @@ export class ServicesModel {
     this._nextId = next;
     this.funding = funding;
     for (const rec of list) if (SERVICE_TYPES[rec.type]) {
+      const { radius, capacity, upkeep, workers } = SERVICE_TYPES[rec.type];
+      Object.assign(rec, { radius, capacity, upkeep, workers });     // what it does goes by today's catalogue
       this.world.land.claim(rec.id, { kind: 'service', poly: rec.plot.poly, entity: rec });
       this.list.push(rec);
       this._byId.set(rec.id, rec);

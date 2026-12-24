@@ -6,7 +6,21 @@
  *   packRuns(indices) → text           a rising list of whole numbers, as stretches of neighbours
  *   unpackRuns(text)  → [index…]
  *   packMask(bytes) / unpackMask(text, bytes)     zeros and ones, as the lengths of their stretches
+ *   takeOver(fresh, saved)                        a saved table over the one a new town starts with
  */
+/**
+ * What was saved, put over what a new town starts with: tables are filled in line by line, whatever else there is is replaced.
+ * So a line the game has got since the town was saved keeps its first value instead of going missing.
+ */
+export function takeOver(fresh, saved) {
+  const table = (v) => !!v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
+  for (const [k, v] of Object.entries(saved)) {
+    if (k === '__proto__') continue;                               // a file may come from anybody
+    if (table(v) && Object.hasOwn(fresh, k) && table(fresh[k])) takeOver(fresh[k], v); else fresh[k] = v;
+  }
+  return fresh;
+}
+
 export function pack(array) {
   const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
   let s = '';

@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { hash2, hashString, makeRng } from '../../shared/random.js';
 import { ZONE_BY_INDEX, zoneIndexOf } from './ZoneTypes.js';
 import { zoneOf } from '../../shared/zoneCatalog.js';
+import { packMask, unpackMask } from '../../shared/pack.js';
 import { buildable, polyArea, sharedArea } from '../../shared/plots.js';
 
 export const DEPTH = 4;
@@ -100,8 +101,12 @@ export class ZoneGrid {
     return type;
   }
 
-  /** `from`: the painted ground to take over, by world cell; undo brings its own, which is exact. */
-  rebuild(from = this.buckets, reach = TAKES_OVER) {
+  /**
+   * `from`: the painted ground to take over, by world cell; undo brings its own, which is exact.
+   * `stood`: which cells there were, one after the other, for a saved town. Houses have levelled ground and taken corners since
+   * the grid was last cut, so cutting it now could come out a little different.
+   */
+  rebuild(from = this.buckets, reach = TAKES_OVER, stood = null) {
     const t0 = performance.now();
     const world = this.world;
     const roads = world.roads;
@@ -124,9 +129,12 @@ export class ZoneGrid {
       this._stripsFor = roads.version;
       const candidates = [];
       for (const st of this.frames) for (const c of st.cells) if (c) candidates.push(c);
-      this._markHeld(candidates);
-      for (const c of candidates) if (this._blocked(c)) { c.blocked = true; this.stats.blocked++; }
-      this._resolveConflicts(candidates);
+      if (stood && stood.length === candidates.length) candidates.forEach((c, n) => { c.dropped = !stood[n]; });
+      else {
+        this._markHeld(candidates);
+        for (const c of candidates) if (this._blocked(c)) { c.blocked = true; this.stats.blocked++; }
+        this._resolveConflicts(candidates);
+      }
       // A cell only counts as zonable when the whole strip in front of it survived: a cell that
       // cannot reach its own road through its own frame would be zoned land no building could ever
       // face, and it is what turns a blocked junction corner into a hole instead of a clean notch.
@@ -503,13 +511,13 @@ export class ZoneGrid {
    * `since`: houses with a lower id stood here before what is being undone, and come first where plots meet;
    * `leaving`: houses about to go with it, which hold no ground any more.
    */
-  put({ paint, lots }, since, leaving = []) {
+  put({ paint, lots }, since, leaving = [], stood = null) {
     const painted = new Map();
     for (const p of paint) { const b = painted.get(p.key); if (b) b.push(p); else painted.set(p.key, [p]); }
     this._back = new Set(lots.map(({ lot, ...was }) => Object.assign(lot, was)));
     this._since = since;
     this.lots = [...this._back, ...this.lots.filter((l) => !this._back.has(l) && !leaving.includes(l.buildingId) && l._cells.every((c) => this._typeAt(painted, c.x, c.z, SAME) === zoneIndexOf(l.type)))];
-    this.rebuild(painted, SAME);
+    this.rebuild(painted, SAME, stood);
     this._back = null;
   }
 
@@ -519,13 +527,14 @@ export class ZoneGrid {
    */
   save() {
     this.ensure();
+    const stood = this.frames.flatMap((st) => st.cols.flatMap((col, i) => Array.from({ length: col.depth }, (_, k) => (st.cells[i * DEPTH + k] ? 1 : 0))));
     return {
-      next: this._nextLot,
+      next: this._nextLot, stood: [stood.length, packMask(stood)],
       paint: this.cells.filter((c) => c.type).map((c) => [c.x, c.z, ZONE_BY_INDEX[c.type].id]),
       lots: this.lots.map((l) => [l.id, l.type, l.depth, l.posts.flatMap((p) => [p.x, p.z]), l._cells.flatMap((c) => [c.x, c.z, c.k, c.yaw]), l.buildingId]),
     };
   }
-  load({ next, paint, lots }) {
+  load({ next, stood: [n, mask] = [0, ''], paint, lots }) {
     const key = (x, z) => { const { cx, cz } = this.world.toCell(x, z); return this.key(cx, cz); };
     const split = (list, n, make) => Array.from({ length: list.length / n }, (_, i) => make(...list.slice(i * n, i * n + n)));
     this._nextLot = next;
@@ -534,7 +543,7 @@ export class ZoneGrid {
       lots: lots.map(([id, type, depth, posts, cells, buildingId]) => ({
         lot: { id }, type, depth, buildingId, posts: split(posts, 2, (x, z) => ({ x, z })), _cells: split(cells, 4, (x, z, k, yaw) => ({ x, z, k, yaw, key: key(x, z) })),
       })),
-    }, Infinity);
+    }, Infinity, [], unpackMask(mask, new Uint8Array(n)));
   }
 
   // ------------------------------------------------------------------ queries

@@ -1,7 +1,7 @@
 // Saved towns (core/Save): what comes back is the same town to the last digit, and it lives on the way it would have. Real
 // streets, plots, public buildings, drawn land and economy; houses and trees are stand-ins that remember no less.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { EventBus } from '../src/core/EventBus.js';
 import { Saves, Unopened, VERSION } from '../src/core/Save.js';
@@ -10,7 +10,9 @@ import * as simulation from '../src/modules/simulation/index.js';
 import { savedGround } from '../src/modules/terrain/saved.js';
 import { landOf } from '../src/modules/terrain/Land.js';
 import { layOut } from '../src/modules/parks/layout.js';
-import { pack, packMask, packRuns, unpack, unpackMask, unpackRuns } from '../src/shared/pack.js';
+import { pack, packMask, packRuns, takeOver, unpack, unpackMask, unpackRuns } from '../src/shared/pack.js';
+import { FARM_USES } from '../src/shared/farmCatalog.js';
+import { SERVICE_TYPES } from '../src/shared/portServices.js';
 import { makeRng } from '../src/shared/random.js';
 import { capacityOf, isHome } from '../src/shared/zoneCatalog.js';
 import { town, CURVE } from './town.mjs';
@@ -135,7 +137,6 @@ function differences(a, b, path = '', out = []) {
 
 for (const [name, make, people] of [['a town', port, 300], ['a village', village, 40]]) test(`${name} comes back the same to the last digit, and lives on the way it would have`, async () => {
   const t = await make(), { world } = t;
-  t.grid.dirty = true;                                           // plots are cut anew when a town is opened, as after any change to a street
   const text = t.saves.write(), look = lookOf(t);
   assert.ok(world.economy.population > people && world.buildings.list.length > people / 6, `${world.economy.population} people in ${world.buildings.list.length} houses`);
   if (make === port) {
@@ -174,10 +175,55 @@ test('parts come back in their order, get a last word when everything stands, an
   assert.equal(heard.length, 3, 'from here on there is news again');
 });
 
+test('an older town goes through every step up to today, one after the other', () => {
+  const world = { size: 1, seed: 1, landing: null, env: { weather: 'clear' } }, got = [], was = JSON.stringify({ version: 1, seed: 1, size: 1, landing: null, weather: 'clear', parts: { roads: ['a'] } });
+  const updates = { 1: (t) => ({ ...t, parts: { roads: [...t.parts.roads, 'b'] } }), 2: (t) => { t.parts.roads.push('c'); return t; } };
+  const saves = new Saves(world, new EventBus(), { version: 3, updates });
+  saves.keep('roads', { save: () => 0, load: (r) => got.push(r) });
+  saves.read(was);
+  assert.deepEqual(got, [['a', 'b', 'c']]);
+  assert.equal(JSON.parse(saves.write()).version, 3);
+  assert.throws(() => saves.read({ ...JSON.parse(was), version: 4 }), Unopened);
+  assert.throws(() => saves.keep('casino', {}), /ORDER/);
+});
+
+test('what the game has got since a town was saved starts out there as in a new town', async () => {
+  const t = await village(), saved = JSON.parse(t.saves.write()), { town, books } = saved.parts.simulation.economy;
+  // as if all of this had only come later: a perk, a use, a line in the books, something ships do, and how fields are measured
+  delete town.perks.upkeep; delete town.taxRate.waterfront; delete town.trade.taughtFor; delete books._period.ships;
+  for (const table of [town.uses, town.demandByUse, books._demandTarget]) delete table.curing;
+  const back = await place();
+  back.saves.read(saved);
+  back.saves.start();
+  back.live(24 * 9);
+  const e = back.world.economy, bad = [];
+  const scan = (o, path) => { for (const [k, v] of Object.entries(o)) if (typeof v === 'number' ? !Number.isFinite(v) : v === undefined) bad.push(path + k); else if (v && typeof v === 'object') scan(v, `${path}${k}.`); };
+  scan(e, '');
+  assert.deepEqual(bad, []);
+  assert.deepEqual([e.taxRate.waterfront, e.trade.taughtFor, Number.isFinite(e.budget.ships)], [0.1, 0, true]);
+});
+
+test('prices and powers go by the catalogue of today, also for what stands already', async () => {
+  const t = await port(), saved = t.saves.write(), { hands, upkeep } = FARM_USES.tobacco, well = { ...SERVICE_TYPES.well };
+  Object.assign(FARM_USES.tobacco, { hands: hands * 2, upkeep: upkeep * 3 });
+  Object.assign(SERVICE_TYPES.well, { capacity: well.capacity * 2, upkeep: well.upkeep + 7 });
+  try {
+    const back = await place(), was = t.farms.list[0];
+    back.saves.read(saved);
+    const field = back.farms.get(was.id), dug = back.services.list.find((s) => s.type === 'well');
+    assert.deepEqual([field.upkeep, field.soil, field.worn], [Math.round(was.area / 1000 * upkeep * 3), was.soil, was.worn], 'but the soil is what it was');
+    assert.ok(field.hands >= was.hands * 2 - 1 && field.hands > was.hands);
+    assert.deepEqual([dug.capacity, dug.upkeep], [well.capacity * 2, well.upkeep + 7]);
+  } finally { Object.assign(FARM_USES.tobacco, { hands, upkeep }); Object.assign(SERVICE_TYPES.well, well); }
+});
+
 test('a town saved long ago still opens', async () => {
-  // Never write this file anew. When what a part holds changes, raise VERSION, teach UPDATES in core/Save.js to read the old
-  // way, and put a town of the version you leave behind next to it.
-  for (let v = 1; v <= VERSION; v++) {
+  // Never write these files anew. When what a part holds changes its meaning, raise VERSION, teach UPDATES in core/Save.js to
+  // read the old way, and put a town of the version you leave behind next to them, if there is none yet.
+  const at = new URL('./', import.meta.url), kept = readdirSync(at).map((f) => /^saved-town\.v(\d+)\.json$/.exec(f)).filter(Boolean).map((m) => +m[1]);
+  for (let v = 1; v < VERSION; v++) assert.ok(kept.includes(v), `a town of version ${v}`);
+  assert.ok(kept.length);
+  for (const v of kept) {
     const t = await place(), { world } = t;
     t.saves.read(readFileSync(new URL(`./saved-town.v${v}.json`, import.meta.url), 'utf8'));
     t.saves.start();
@@ -230,19 +276,20 @@ function ground({ seed = 1, step = 9 } = {}) {
   for (let z = -180; z < 180; z += step) for (let x = -180; x < 180; x += step) trees.push({ x, z, alive: 1, size: 1, horizon: 0 });
   trees.push({ x: 0, z: 0, alive: 1, size: 1, horizon: 1 });
   const maskN = 96, vegetation = { trees, clearMask: new Uint8Array(maskN * maskN), mark: `${seed}:${step}`, isCleared: (x, z) => vegetation.clearMask[Math.floor((z + half) / 4) * maskN + Math.floor((x + half) / 4)] === 1 };
-  const moved = [], part = savedGround({ world: { coast: { distance: () => 0 } }, hm, vegetation, changed: (tile, ...box) => moved.push([tile, ...box]) });
+  const moved = [], chunks = [{ fine: false }, { fine: false }, { fine: false }], part = savedGround({ world: { coast: { distance: () => 0 } }, hm, vegetation, chunks, changed: (tile, ...box) => moved.push([tile, ...box]) });
   const clear = (x0, z0, x1, z1) => { for (const t of trees) if (!t.horizon && t.x >= x0 && t.x <= x1 && t.z >= z0 && t.z <= z1) t.alive = 0; for (let j = 0; j < maskN; j++) for (let i = 0; i < maskN; i++) { const x = i * 4 - half + 2, z = j * 4 - half + 2; if (x > x0 - 2 && x < x1 + 2 && z > z0 - 2 && z < z1 + 2) vegetation.clearMask[j * maskN + i] = 1; } };
-  return { hm, vegetation, trees, part, moved, clear };
+  return { hm, vegetation, trees, part, moved, clear, chunks };
 }
 test('levelled ground, cleared land and every single tree come back', () => {
   const a = ground(), dig = [5, 6, 7, 193 * 80 + 40, 193 * 80 + 41, 193 * 192 + 192];
   dig.forEach((k, n) => { a.hm.data[k] = n * 1.7 - 3; });
   a.clear(-60, -60, 40, 20);
-  a.trees[3].size = 0; a.trees[9].size = 0.37;
+  a.trees[3].size = 0; a.trees[9].size = 0.37; a.chunks[1].fine = true;
   const was = JSON.parse(JSON.stringify(a.part.save())), b = ground();
   b.part.load(was);
   assert.deepEqual(b.hm.data, a.hm.data);
   for (const k of dig) { const x = (k % 193) * 2 - 192, z = Math.floor(k / 193) * 2 - 192; assert.ok(b.moved.some(([, x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1), 'and the land is drawn again there'); }
+  assert.deepEqual(b.chunks, a.chunks);
   b.clear(100, 100, 150, 150);                                   // what putting up the town clears on the way
   b.part.finish(was);
   assert.deepEqual(b.trees.map((t) => [t.alive, Math.fround(t.size)]), a.trees.map((t) => [t.alive, Math.fround(t.size)]));
@@ -253,6 +300,16 @@ test('levelled ground, cleared land and every single tree come back', () => {
   assert.ok(c.trees.every((t) => t.horizon || t.alive === (c.vegetation.isCleared(t.x, t.z) ? 0 : 1)));
   assert.ok(c.trees.filter((t) => !t.alive).length > 100);
   assert.throws(() => ground({ seed: 2 }).part.load(was), /map/, 'on another map it would hang in the air');
+});
+
+test('a saved table goes over the one a new town starts with, line by line', () => {
+  const inner = { a: 1, b: 2 }, fresh = { inner, list: [1, 2, 3], none: null, n: 1, late: 7 };
+  const out = takeOver(fresh, JSON.parse('{"inner":{"b":5,"c":6},"list":[9],"none":{"x":1},"n":null,"__proto__":{"evil":1},"inner2":{"__proto__":{"evil":1}}}'));
+  assert.equal(out, fresh);
+  assert.equal(out.inner, inner, 'whoever holds the table still does');
+  assert.deepEqual([out.inner, out.list, out.none, out.n, out.late], [{ a: 1, b: 5, c: 6 }, [9], { x: 1 }, null, 7]);
+  assert.equal({}.evil, undefined);
+  assert.equal(out.evil, undefined);
 });
 
 test('lists of numbers survive being written as text', () => {

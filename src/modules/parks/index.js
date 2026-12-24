@@ -85,7 +85,8 @@ export async function init(c) {
     after: () => { if (model.decor.length) model.tidy(); },        // a house may stand by now where an ornament did
   });
 
-  if (world.saves) world.saves.keep('parks', model);
+  // the streets have just come back, but none of them is new: nothing makes way for them (likewise in farms and works)
+  if (world.saves) world.saves.keep('parks', { save: () => model.save(), load: (part) => model.load(part), finish: () => { reshape = 0; } });
 
   offs = [
     events.on('roads:changed', () => { reshape = 2; }),

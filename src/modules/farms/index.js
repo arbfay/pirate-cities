@@ -68,7 +68,7 @@ export async function init(c) {
 
   if (world.history) world.history.keep('farms', { ...model.keeper(), settle: () => { if (reshape) { reshape = 0; if (model.list.length) model.reshape(); } } });
 
-  if (world.saves) world.saves.keep('farms', model);
+  if (world.saves) world.saves.keep('farms', { save: () => model.save(), load: (part) => model.load(part), finish: () => { reshape = 0; } });
 
   offs = [
     events.on('roads:changed', () => { reshape = 2; }),

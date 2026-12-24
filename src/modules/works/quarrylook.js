@@ -82,11 +82,7 @@ export class QuarryLook {
   }
 
   /** A saved town's quarry: its benches are in the ground already. */
-  dug(region) {
-    const { api } = this.ctx.world.terrain;
-    this.cut.set(region, true);
-    if (api && api.keepFine) api.keepFine(region.bounds);
-  }
+  dug(region) { this.cut.set(region, true); }
 
   build(quarry) {
     this.drop(quarry.id);

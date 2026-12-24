@@ -253,11 +253,9 @@ export async function init(ctx) {
     /** Cut benches into a hillside, `rise` metres each (Heightmap.terrace). */
     terrace: (b, rise, depth, wander) => {
       const m = 8;
-      terrain.api.keepFine(b);
+      chunks.keepFine(b.x0 - m, b.z0 - m, b.x1 + m, b.z1 + m);
       pushDirty(hm.terrace(b, rise, depth, wander), b.x0 - m, b.z0 - m, b.x1 + m, b.z1 + m);
     },
-    /** Draw the ground in these bounds one step finer than the rest: benches are too narrow for the usual grid. */
-    keepFine: (b, m = 8) => chunks.keepFine(b.x0 - m, b.z0 - m, b.x1 + m, b.z1 + m),
     /** Fell trees, or let them grow: fn(tree, index) → its size 0..1, or null to leave it alone. → how many changed */
     resizeTrees: (bounds, fn) => vegetation.resize(bounds, fn),
     /**
@@ -335,7 +333,7 @@ export async function init(ctx) {
   };
 
   if (world.history) world.history.keep('ground', groundKeeper({ world, hm, vegetation, changed: pushDirty }));
-  if (world.saves) world.saves.keep('ground', savedGround({ world, hm, vegetation, changed: pushDirty }));
+  if (world.saves) world.saves.keep('ground', savedGround({ world, hm, vegetation, chunks: chunks.chunks, changed: pushDirty }));
 
   // --- keep vegetation out of roads, lots, buildings and service pads built by other modules ---
   events.on('roads:changed', () => {

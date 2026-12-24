@@ -39,6 +39,7 @@ import { FARM_USES, RAW_LEAF, CURES } from '../../shared/farmCatalog.js';
 import { SAWS, houseNeeds, nothing } from '../../shared/materials.js';
 import { SERVICE_TYPES } from '../../shared/portServices.js';
 import { GOODS, PLAIN, SMOKES, noGoods } from '../../shared/trade.js';
+import { takeOver } from '../../shared/pack.js';
 import { Yard } from './yard.js';
 import { MONTHS } from './clock.js';
 import { roadUpkeep } from '../../shared/roadPrices.js';
@@ -220,10 +221,10 @@ export class Economy {
     };
   }
   load({ town, rng, due, handed, books, homes }) {
-    Object.assign(this.world.economy, town);
-    Object.assign(this, books);
+    takeOver(this.world.economy, town);
+    takeOver(this, books);
     this.rng.state = rng;
-    this.yard._due = due; this.yard._handed = handed;
+    this.yard._due = due; takeOver(this.yard._handed, handed);
     this._occ = new Map(homes.map(([id, home]) => [id, { ...home, cov: Float32Array.from(LOCAL_IDS, (k) => this.services.rawCoverageAt(home.x, home.z, k)), covVersion: this.services.version }]));
   }
 

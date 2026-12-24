@@ -176,7 +176,7 @@ export class Areas {
     const { kind, key, types } = this.is;
     this._next = next;
     for (const { ground, ...own } of list) if (types[own[key]]) {
-      const region = unpackRegion(this.world, ground), area = { ...own, kind, region, area: region.area, x: region.x, z: region.z, bounds: region.bounds, outline: region.outline };
+      const region = unpackRegion(this.world, ground), area = { ...this._new({}), ...own, kind, region, area: region.area, x: region.x, z: region.z, bounds: region.bounds, outline: region.outline };
       this.list.push(area);
       this._byId.set(area.id, area);
       this.world.land.claim(area.id, { kind, cells: region.cells, entity: area });

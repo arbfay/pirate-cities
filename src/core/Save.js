@@ -15,33 +15,38 @@
  * shape of the maps: a town is only at home on the map it was built on (terrain/saved.js refuses any other).
  */
 export const VERSION = 1;
-/** version → (town) => the same town as the next version writes it */
+/** version → (town) => the same town the way the next version writes it. Its number is seen to here. */
 const UPDATES = {};
 
 const ORDER = ['ground', 'roads', 'services', 'parks', 'farms', 'woods', 'quarries', 'zones', 'buildings', 'harbour', 'simulation', 'messages', 'view'];
 
 /** Why a town cannot be opened, in words for the player; null if it can. */
-export function trouble(town) {
+export function trouble(town, version = VERSION) {
   if (!town || typeof town !== 'object' || !Number.isInteger(town.version) || !town.parts) return 'This is not a saved town.';
-  return town.version > VERSION ? 'It was saved by a newer version of the game. Reload the page and try again.' : null;
+  return town.version > version ? 'It was saved by a newer version of the game. Reload the page and try again.' : null;
 }
 
 /** The player is told `message`; any other error on the way is the game's own business. */
 export class Unopened extends Error {}
 
 export class Saves {
-  constructor(world, events) {
+  /** `version` and `updates` are the game's own, except in a test. */
+  constructor(world, events, { version = VERSION, updates = UPDATES } = {}) {
+    Object.assign(this, { version, updates });
     this.world = world;
     this.events = events;
     this.parts = {};
     this._opened = null;
   }
-  keep(name, part) { this.parts[name] = part; }
+  keep(name, part) {
+    if (!ORDER.includes(name)) throw new Error(`[saves] "${name}" has no place in ORDER`);
+    this.parts[name] = part;
+  }
 
   write() {
     const { world, parts } = this, { history, landing, seed, size, env } = world;
     if (history) history.settle();
-    const town = { version: VERSION, seed, size, landing, weather: env.weather, parts: {} };
+    const town = { version: this.version, seed, size, landing, weather: env.weather, parts: {} };
     for (const n of ORDER) if (parts[n]) town.parts[n] = parts[n].save();
     return JSON.stringify(town);
   }
@@ -49,9 +54,9 @@ export class Saves {
   /** Throws when the town cannot be opened; the world is then of no use any more. */
   read(text) {
     let town = typeof text === 'string' ? JSON.parse(text) : text;
-    const why = trouble(town);
+    const why = trouble(town, this.version);
     if (why) throw new Unopened(why);
-    while (town.version < VERSION) town = UPDATES[town.version](town);
+    for (let v = town.version; v < this.version; v++) town = { ...this.updates[v](town), version: v + 1 };
     // a town without its fields, because their module is out of order today, would soon be saved that way
     if (Object.keys(town.parts).some((n) => !this.parts[n])) throw new Unopened('Part of the game did not start. Reload the page and try again.');
     const { world, events } = this, unmute = events.mute(['notification', 'audio:sfx']);

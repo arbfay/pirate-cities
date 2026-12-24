@@ -26,6 +26,7 @@ const PARTS = { galleon: [{ w: 44, d: 11, height: 11 }, { w: 30, d: 4.5, height:
 const DRIFTED = 150;            // the town has moved this far before ships look for other moorings
 let ctx = null, gfx = null, berths = [], centre = null, water = null, dirty = true, timer = 0, quayside = '', laid = 0, wreckAt = null, wreckNear = null;
 const afloat = new Map();       // ship id → what is drawn of her
+let asLeft = new Map();         // ship id → how far on her way she was when the town was saved, while it is opened
 const piers = [];               // { spot, mesh, owner }
 const offs = [];
 
@@ -42,15 +43,20 @@ export async function init(c) {
   for (const kind of Object.keys(SIZE)) for (const side of ['crown', 'pirates']) { const g = gfx.ship(kind, side); if (g) { g.position.set(0, -400, 0); models.push(g); } }
   offs.push(events.on('game:ready', () => { for (const g of models) gfx.group.remove(g); }));
   events.on('game:ready', placeWreck);
-  // jetties, moorings and the wreck stay where they were put, wherever the town has grown to since
+  // jetties, moorings, ships and the wreck are where they were, wherever the town has grown to since
   if (world.saves) world.saves.keep('harbour', {
-    save: () => ({ wreckNear, centre, berths, laid, piers: piers.map(({ spot, n }) => ({ spot, n })) }),
+    save: () => ({ wreckNear, centre, berths, laid, piers: piers.map(({ spot, n }) => ({ spot, n })), ships: [...afloat].filter(([, a]) => !a.gone).map(([id, { p, out }]) => [id, { p, out }]) }),
     load(was) {
       ({ wreckNear, centre, berths } = was);
-      if (centre) water = soundings(world);
       for (const { spot, n } of was.piers) putUp(spot, n);
       laid = was.laid;
+      asLeft = new Map(was.ships || []);
+      if (!centre) return;
+      water = soundings(world);
+      // the bank of a new street can cut a mooring off: ships that lay there never noticed, but nobody could sail in today
+      if (berths.some((b) => !course(world, b, { water }))) chart(centre);
     },
+    finish: () => { asLeft = new Map(); },                          // by now the simulation is back, and has sent them all out
   });
   sync();
 }
@@ -83,16 +89,21 @@ function sync() {
 /** What ships keep clear of besides each other: the heads of the jetties, and the wreck. */
 const inTheWay = () => [...piers.map(({ spot }) => ({ x: spot.x + Math.sin(spot.yaw) * spot.length, z: spot.z + Math.cos(spot.yaw) * spot.length, r: 14 })), ...(wreckAt ? [{ x: wreckAt.x, z: wreckAt.z, r: 26 }] : [])];
 
+/** Look for moorings near a spot, in the water as it is today. */
+function chart(at) { centre = at; water = soundings(ctx.world); berths = moorings(ctx.world, at, { water, avoid: inTheWay() }); }
+
 function launch(ship) {
-  if (ship.state === 'leaving') return;                      // gone before anybody saw her
-  const at = heart(), { world } = ctx;
-  if (!centre || (Math.hypot(at.x - centre.x, at.z - centre.z) > DRIFTED && !afloat.size)) { centre = at; water = soundings(world); berths = moorings(world, at, { water, avoid: inTheWay() }); }
+  const left = asLeft.get(ship.id), at = heart(), { world } = ctx;
+  if (ship.state === 'leaving' && !left) return;             // gone before anybody saw her
+  if (!centre || (Math.hypot(at.x - centre.x, at.z - centre.z) > DRIFTED && !afloat.size && !left)) chart(at);
   const berth = berths[ship.mooring] || berths[berths.length - 1], hull = berth && gfx.ship(ship.hull, ship.side);
   if (!hull) return;
-  const side = hash2(ship.mooring + 3, ship.id.length + ship.name.length) % 2 ? 1 : -1, here = ship.state === 'anchored';
+  const side = hash2(ship.mooring + 3, ship.id.length + ship.name.length) % 2 ? 1 : -1;
+  const { p, out } = left || { p: ship.state === 'anchored' ? 1 : 0, out: false }, here = !out && p >= 1;
   const way = course(world, berth, { side, water, avoid: [...inTheWay(), ...berths.map(({ x, z }) => ({ x, z, r: 34 }))] });
-  afloat.set(ship.id, { ship, hull, berth, way, p: here ? 1 : 0, s: here ? 0 : way.length, out: false, gone: false, phase: berth.x * 0.37, quiet: here });
-  const from = sailing(way, here ? 0 : way.length, false);
+  if (!way) return;                                          // no way in from the sea: better unseen than aground
+  const s = way.length * (out ? p * p : (1 - p) * (1 - p)), from = sailing(way, s, out);
+  afloat.set(ship.id, { ship, hull, berth, way, p, s, out, gone: false, phase: berth.x * 0.37, quiet: here });
   hull.position.set(from.x, level(), from.z); hull.rotation.y = from.yaw;
   if (here) moor(afloat.get(ship.id));
 }

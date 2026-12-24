@@ -46,11 +46,12 @@ export class ParksModel extends Areas {
   // ------------------------------------------------------------------ laying out
   _laid(park, change) {
     park.layout = layOut(this.world, park.region, { style: park.style, seed: park.seed });
-    park.upkeep = Math.round(park.area / 100 * PARK_STYLES[park.style].upkeep);
+    park.upkeep = this._upkeep(park);
     for (const d of this.decor) if (this.at(d.x, d.z) === park) d.park = park.id; else if (d.park === park.id) d.park = null;
     this.onArea(park, 'laid');
     this._bump(change, park);
   }
+  _upkeep({ area, style }) { return Math.round(area / 100 * PARK_STYLES[style].upkeep); }
   _gone(park) { this.onArea(park, 'gone'); }
   _spared(park) { if (park.layout.gates.length < 2) this._laid(park, 'changed'); }       // a new street may be a new way in
 
@@ -186,6 +187,7 @@ export class ParksModel extends Areas {
     const { style, seed, as } = park;
     delete park.as;
     park.layout = layOut(this.world, park.region, { style, seed, as });
+    park.upkeep = this._upkeep(park);
     this.onArea(park, 'opened');
   }
   save() { return { ...super.save(), decor: this.decor }; }

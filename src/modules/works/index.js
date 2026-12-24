@@ -82,6 +82,7 @@ export async function init(c) {
     world.saves.keep('woods', {
       save: () => ({ ...woods.save(), trees: woodLook.save() }),
       load: ({ trees, ...saved }) => { woodLook.load(trees); woods.load(saved); woodLook.settle(); },
+      finish: () => { reshape = 0; },
     });
     world.saves.keep('quarries', quarries);
   }
