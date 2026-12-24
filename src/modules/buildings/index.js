@@ -43,7 +43,7 @@ const DAY = 86400;
  *
  * Construction time per use is `hours` in shared/zoneCatalog.js (× level factor). Builders' yards shorten it by up to
  * BUILDERS. Kept around 1 h or more so a single bulk growth step (see LIVE_STEP / BULK_STEP) rarely takes a lot from
- * empty to finished — that is what leaves live scaffolding standing at the end of the demo city's final fast-forward.
+ * empty to finished — that is what leaves scaffolding standing in the demo port's last block.
  */
 const BUILDERS = SERVES.builders;
 /** Another use for a house that already stands takes this share of building it anew. */

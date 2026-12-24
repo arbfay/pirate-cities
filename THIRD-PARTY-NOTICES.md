@@ -22,12 +22,6 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FO
 DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-## Draco decoder
-
-The glTF loader is configured to fetch the Draco decoder from Google's CDN at runtime
-(`https://www.gstatic.com/draco/versioned/decoders/`). It is not bundled. Draco is licensed
-under Apache-2.0 — https://github.com/google/draco
-
 ## Fonts
 
 Cinzel and Alegreya Sans are used under the SIL Open Font License 1.1. The licences are at

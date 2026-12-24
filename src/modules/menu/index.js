@@ -254,8 +254,8 @@ function applyQuality(q, ctx) {
 function enterLoading(mode, seed, cityName, landing) {
   root.dataset.phase = 'loading';
   els.loadName.textContent = cityName;
-  els.loadMeta.textContent = mode === 'demo' ? `Demo city · seed ${seed}` : `${landing ? landing.name : 'Empty map'} · seed ${seed}`;
-  progress = { target: 0.03, shown: 0, text: mode === 'demo' ? 'Waking the city' : 'Shaping the land', stamp: performance.now(), timer: 0 };
+  els.loadMeta.textContent = mode === 'demo' ? `Demo port · seed ${seed}` : `${landing ? landing.name : 'Empty map'} · seed ${seed}`;
+  progress = { target: 0.03, shown: 0, text: mode === 'demo' ? 'Waking the port' : 'Shaping the land', stamp: performance.now(), timer: 0 };
   paintProgress();
   progress.timer = setInterval(tickProgress, 180);
   if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur();
@@ -387,7 +387,7 @@ function markup(seed, suggested, cityName, quality) {
       </button>
       <button class="fm-choice" id="fm-demo" type="button">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 21h26l-5 6H8zM15 21V3l7 2-7 2M12 7 5 18h7zM19 9l8 9h-8z"/></svg>
-        Explore demo city
+        Explore demo port
       </button>
       <fieldset class="fm-quality">
         <legend>Graphics quality</legend>

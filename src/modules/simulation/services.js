@@ -13,7 +13,6 @@ export function falloff(dist, radius) {
 const SETBACK = 2.5;      // metres of forecourt between the street and the front wall
 const MAX_FALL = 8;       // metres the ground may drop across a plot before it counts as a cliff
 const CELL = 8;
-const HOLDER = { landmark: 'this ground is taken' };
 
 export class ServicesModel {
   constructor(world, events, economyRef) {
@@ -134,7 +133,7 @@ export class ServicesModel {
     if (land.water) return no('cannot build on water');
     if (land.claims.length) {
       const c = land.claims[0];
-      return no(HOLDER[c.kind] || (isArea(c.kind) && AREA_KINDS[c.kind].blocks) || `${c.entity && c.entity.name ? 'the ' + c.entity.name.toLowerCase() : 'another building'} stands here`);
+      return no((isArea(c.kind) && AREA_KINDS[c.kind].blocks) || `${c.entity && c.entity.name ? 'the ' + c.entity.name.toLowerCase() : 'another building'} stands here`);
     }
     if (land.road && !opts.ignoreRoads) return no('a street runs through it');
     if (land.hi - land.lo > MAX_FALL) return no('the ground is too steep');

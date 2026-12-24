@@ -1,19 +1,17 @@
-# Fable Cities — Architecture & Module Contract
+# Pirate Cities: architecture and module contract
 
-A browser-based city builder in **Three.js (r185) + Vite**, plain ES modules (no TypeScript).
-Read this whole file before touching code. It is the contract that lets a dozen builders work in parallel.
+A browser-based port builder in **Three.js (r185) + Vite**, plain ES modules (no TypeScript).
+Read this before touching code: it says who owns what, and what modules may count on.
 
-## 1. Layout & ownership
+## 1. Layout
 
 ```
-index.html, vite.config.js, package.json      integrator only
-src/main.js, src/core/**                       integrator only  (Engine, Config, World, Input, CameraController, AssetLoader, DebugAPI)
-src/shared/**                                  shared utils (random.js, math.js, noise.js). You may ADD files, never modify existing ones.
-src/modules/<name>/**                          owned by that module's builder. Never edit another module's folder.
-src/demo/**                                    demo-city builder (integrator maintains DemoCity.js)
-public/assets/<module>/**                      module-owned assets; public/assets/shared/** for shared PBR sets (see §8)
-tools/**                                       verification tooling (shot.mjs, check.mjs, assets/*)
-docs/requests/<module>.md                      if you need a change in core, write it here (what + why). Do not edit core.
+src/main.js, src/core/**                       start-up, Engine, Config, World, Input, CameraController, AssetLoader, DebugAPI
+src/shared/**                                  helpers and the catalogues several modules read (uses, parks, fields, works, prices)
+src/modules/<name>/**                          one module each. Modules talk through `world.*.api` and events, never through each other's files
+src/demo/**                                    the demo port: site.js finds the place, DemoCity.js lays it out, Harbour.js adds ships and jetties
+public/assets/**                               CC0 pictures and models. CREDITS.md lists every one and what it is for; nothing unused stays
+tools/**                                       tests (*.test.mjs) and checks in a real browser (shot.mjs, check.mjs, playtest.mjs)
 ```
 
 Modules (init order): `terrain → environment → roads → zoning → buildings → props → parks → farms → works → traffic → effects → simulation → tools → ui → audio`, then `demo`.
@@ -55,7 +53,7 @@ A module that throws at import/init is isolated (recorded in `window.__game.modu
 - **Quality knobs:** `engine.quality` = `{ name, pixelRatio, shadowMapSize, cascades, shadowDistance, gtao, bloom, smaa, anisotropy, drawDistance, density (vegetation/scatter), propDensity (street furniture only), particles, reflections, textureSize, lightBudget }`.
 - If your material has its own `onBeforeCompile`, set `material.customProgramCacheKey = () => 'mymodule-v1'` BEFORE `engine.registerMaterial` so distinct programs stay distinct.
 - Custom shaders: `ShaderMaterial` with `lights: true` and the standard `#include <lights_fragment_begin>` chunks is CSM-compatible; pure unlit shaders are fine for sky/effects. Prefer `onBeforeCompile` patches of `MeshStandardMaterial` (e.g. wind sway, splat maps) — `registerMaterial` preserves your `onBeforeCompile`.
-- Performance budget @1080p, quality=high, on Apple Silicon, with the demo city: **≥ 50 fps, ≤ 2500 draw calls, ≤ 8 M triangles** as reported by `__game.stats()` — these numbers are ACCUMULATED over all passes of a frame (4 shadow cascades + GTAO pre-pass + water reflection + main pass). Use `InstancedMesh`/`BatchedMesh`, merged geometry, LOD, frustum culling. Scale detail with `engine.quality` (`density`, `drawDistance`, `textureSize`, `particles`).
+- Performance budget @1080p, quality=high, on Apple Silicon, on the densest scene, `?showcase=buildings`: **≥ 50 fps, ≤ 2500 draw calls, ≤ 8 M triangles** as reported by `__game.stats()` — these numbers are ACCUMULATED over all passes of a frame (4 shadow cascades + GTAO pre-pass + water reflection + main pass). Use `InstancedMesh`/`BatchedMesh`, merged geometry, LOD, frustum culling. Scale detail with `engine.quality` (`density`, `drawDistance`, `textureSize`, `particles`).
 
 ## 4. World contract (who writes what)
 
@@ -72,7 +70,7 @@ A module that throws at import/init is isolated (recorded in `window.__game.modu
 | `parks` | parks | `version, list, decor, api` (see §5a) — emit `parks:changed { type, entity, version }` |
 | `farms` | farms | `version, list, api` (see §5a) — emit `farms:changed { type, entity, version }` |
 | `woods`, `quarries` | works | `version, list, api` (see §5a) — emit `woods:changed`, `quarries:changed { type, entity, version }` |
-| `landing` | core | where the settlers came ashore, `{ x, z, name }`; null in the demo town (see §5b) |
+| `landing` | core | where the settlers came ashore, `{ x, z, name }`; null in the demo port (see §5b) |
 | `props` | props | `api:{ refresh(), place(kind, items), placeSet(owner, items), removeSet(owner) }` — `placeSet` replaces everything one owner has standing about, at once and without a re-scatter (parks, yards, decorations); `place` pins set dressing that another module owns (`items`: `{x, z, yaw?, y?, s?}`); it survives `refresh()` |
 | `traffic` | traffic | `api:{ setDensity(f) }, vehicles, pedestrians` |
 | `services` | simulation | `{ api, list, types, version }` (World seeds `list: []`, `version: 0` so readers never see `undefined`) — `api.place(type,x,z)`, `coverageAt(x,z)`, `setInfoView(view)`; records `{ id, type, name, x, y, z, yaw, w, d, height, radius, capacity, upkeep, workers, state, siteFactor, efficiency, plot:{ poly, front, back, cols, depth, w, d } }`; `api.canPlace(type,x,z,opts)` → `{ ok, reason, site, clears }`; events `service:added`, `service:removed`, `services:changed`. Service buildings are rendered by simulation (visuals.js) |
@@ -86,9 +84,9 @@ A module that throws at import/init is isolated (recorded in `window.__game.modu
 
 **roads.api**
 ```js
-build(points /* [{x,z},…] world coords */, typeId /* 'local'|'avenue'|'highway'|'path' */, { curve: 'straight'|'bezier' }) → { segments:[id], nodes:[id] }
+build(points /* [{x,z},…] world coords */, typeId /* 'local'|'avenue'|'path' */, { curve: 'straight'|'bezier' }) → { segments:[id], nodes:[id] }
 remove(segmentId)
-types                              // { local:{ width:12, lanes:2, speed:50 }, avenue:{ width:24, lanes:4 }, highway:{…}, path:{…} }
+types                              // { local:{ width:12, lanes:2, speed:11 }, avenue:{ width:24, lanes:4, speed:15 }, path:{ width:3 } }  metres, metres a second
 snap(x, z, radius)                 // → { x, z, nodeId?, segmentId?, t? } for tools
 nearest(x, z, maxDist)             // → { segment, t, point:{x,y,z}, tangent:{x,z}, distance } | null
 sampleEdge(segmentId, t, side /* -1 left | +1 right */) → { x, y, z, nx, nz }   // road edge (sidewalk outer edge), normal pointing away from road
@@ -112,9 +110,9 @@ Zoning creates cells only within 4 cells (32 m) of a road, oriented to the road,
 
 **buildings.api**
 ```js
-spawn(lot, { level, seed }) → building     // called by growth logic; demo uses it directly
+spawn(lot, { level, seed, built }) → building   // called by growth; the demo places finished houses with it
 remove(id)
-fastForward(gameSeconds)                   // instantly grow according to demand (demo start)
+fastForward(gameSeconds)                   // instantly grow according to demand
 building = { id, lotId, prints:[{ x, z, w, d, yaw }] (each house and shed, for collisions), type, level(1-5), x, y, z, yaw, w, d, height, floors, residents, jobs, state:'construction'|'built', progress }
 ```
 
@@ -131,12 +129,12 @@ building = { id, lotId, prints:[{ x, z, w, d, yaw }] (each house and shed, for c
 Everything that stands on the ground agrees on whose ground it is through `world.land`, a 1 m raster of the map.
 
 ```js
-land.claim(id, { kind:'service'|'park'|'farm'|'wood'|'quarry'|'landmark', poly | cells, entity })   land.release(id)
+land.claim(id, { kind:'service'|'park'|'farm'|'wood'|'quarry', poly | cells, entity })   land.release(id)
 land.at(x, z) → claim | null       land.isRoad(x, z)     land.nearRoad(x, z, pad)
 land.survey(poly) → { road, water, outside, claims, lo, hi }                 land.onChange(fn)
 ```
 
-Streets are read from the network and never claimed. Zoning drops cells on a claim; zoned lots are not claims, so they give way to a public building, or any area the player draws, but areas flow round a lot somebody has built on. Public buildings are refused on any claim, streets are refused through public buildings and landmarks, and a street through an area trims it or cuts it in two. What each kind of area is called, and what it says when it is in the way, is in `src/shared/areaKinds.js`: ask `isArea(kind)` rather than listing kinds.
+Streets are read from the network and never claimed. Zoning drops cells on a claim; zoned lots are not claims, so they give way to a public building, or any area the player draws, but areas flow round a lot somebody has built on. Public buildings are refused on any claim, streets are refused through public buildings, and a street through an area trims it or cuts it in two. What each kind of area is called, and what it says when it is in the way, is in `src/shared/areaKinds.js`: ask `isArea(kind)` rather than listing kinds.
 
 **What the land is good for** is `world.terrain.api.land` (`src/modules/terrain/Land.js`), all pure functions of the seed:
 
@@ -194,7 +192,7 @@ Uses are `'timber' | 'dyewood'` and `'stone' | 'ore'`, all figures in `src/share
 The game boots into one of two worlds, chosen by the player before anything is generated:
 
 - **New city** — an empty map built from the player's seed. No roads, no zones, no buildings. The player chooses where to land on a second page (`menu/landing.js`), finds a camp there (`src/shared/camp.js`) and lays the first road with the road tool.
-- **Demo city** — `src/demo/DemoCity.js` runs and grows a port of six to seven thousand people.
+- **Demo port** — `src/demo/DemoCity.js` builds a small working port, 110 to 150 houses and up to a thousand people, one or two of everything (see §7).
 
 `src/modules/menu/index.js` is imported **directly by `src/main.js` before the module loop**, because the
 player's seed has to reach the terrain generator. Its `init()` is therefore a no-op. Contract:
@@ -214,7 +212,7 @@ present — so every screenshot, showcase and check URL in §7 keeps working unc
 `?menu=0` off. Without it a new town starts at the first of the map's landing places, or at `?land=x,z`. Never make the start screen a precondition for a URL that tooling uses.
 
 A module that must behave differently in an empty world reads `world.buildings.list.length === 0` or listens
-for `game:start`; it must not assume a demo city exists.
+for `game:start`; it must not assume the demo port exists.
 
 ## 5c. Undo and redo
 `world.history` undoes what the player builds, paints and pulls down, last thing first, 40 steps deep. The town goes on living between an action and its undo, so an entry holds only the difference that one action made: undoing a street takes back the street, its price, its cuttings and the houses along it, while taxes earned and houses built elsewhere in the meantime stay. Undoing is itself recorded, and that entry is the redo.
@@ -223,7 +221,7 @@ for `game:start`; it must not assume a demo city exists.
 - **Modules** that own something the player can change hand in a *keeper* with `world.history.keep(name, { look, diff, put, settle?, after? })`: `look()` notes references before an action, `diff(before)` says what has changed since, `put(diff, entry)` puts it back. `settle()` does at once what the module would leave for the next frame, so that everything an action causes belongs to it. The nine keepers run in the order streets, public buildings, parks, fields, woods, quarries, plots, houses, ground. An entry also remembers the timber and stone it used: undo puts them back in the yard, and redo buys what the yard no longer has.
 - Put back the same objects under the same ids. Plots know their streets, and houses their plots, by id.
 - Houses shape the ground too, whenever they go up. The ground keeper (`terrain/undo.js`) enters that in the step before, so it is levelled back when the house goes, and leaves the ground alone round a newer house that stays.
-- Changes made through the module APIs directly (scripts, the demo city) are not recorded. If streets or public buildings change that way, the history forgets everything rather than undo onto a town it does not know.
+- Changes made through the module APIs directly (scripts, the demo port) are not recorded. If streets or public buildings change that way, the history forgets everything rather than undo onto a town it does not know.
 
 ## 5d. Zones and their uses
 
@@ -263,22 +261,22 @@ Painting another use of the **same** zone over a built plot converts it: `ZoneGr
 
 ## 6. Events
 
-`terrain:ready`, `roads:changed`, `zones:changed`, `building:added`, `building:removed`, `sim:tick` (once per game minute), `economy:changed`, `time:tick` (every frame with `{hour, day}`), `time:set`, `time:speed`, `weather:set`, `tool:select (tool, options)`, `tool:changed`, `entity:selected` — payload `{ kind:'building'|'road'|'lot'|'service'|'park'|'farm'|'wood'|'quarry', id, entity }` or `null` on deselect (tools MUST include `entity`), `infoview:changed { view:'traffic'|'landvalue'|'pollution'|'happiness'|'power'|'water'|'zoning'|'land'|null, buildings, terrain }` (emitted by ui; roads/buildings/terrain tint accordingly), `notification` `{ kind, title, text }`, `service:added`, `services:changed`, `parks:changed`, `farms:changed`, `history:changed { undo, redo, did }` (labels or null; `did` is `'undo'`, `'redo'` or null), `audio:*` (see §4), `assets:progress`, `engine:resize`, `modules:ready`, `game:ready`.
-`events.listenerCount(name)` tells you whether anyone handles an event. `events.mute(name|names)` drops an event until the returned fn is called — for scripted world-building only (the demo city fabricates nine weeks of history and must not emit nine weeks of `notification` toasts); never in steady state.
+`terrain:ready`, `roads:changed`, `zones:changed`, `building:added`, `building:removed`, `sim:tick` (once per game minute), `economy:changed`, `time:tick` (every frame with `{hour, day}`), `time:set`, `time:speed`, `weather:set`, `tool:select (tool, options)`, `tool:changed`, `entity:selected` — payload `{ kind:'building'|'road'|'lot'|'service'|'park'|'farm'|'wood'|'quarry', id, entity }` or `null` on deselect (tools MUST include `entity`), `infoview:changed { view:'land'|'landvalue'|'happiness'|'zoning'|a service id|null, buildings, terrain }` (emitted by ui; buildings and terrain tint accordingly), `notification` `{ kind, title, text }`, `service:added`, `services:changed`, `parks:changed`, `farms:changed`, `history:changed { undo, redo, did }` (labels or null; `did` is `'undo'`, `'redo'` or null), `audio:*` (see §4), `assets:progress`, `engine:resize`, `modules:ready`, `game:ready`.
+`events.listenerCount(name)` tells you whether anyone handles an event. `events.mute(name|names)` drops an event until the returned fn is called — for scripted world-building only (the demo port runs ten weeks forward and must not emit ten weeks of `notification` toasts); never in steady state.
 
-## 6b. Showcase (mandatory)
+## 6b. Showcases
 
-Every module ships `src/modules/<name>/showcase.js`:
+A module may ship `src/modules/<name>/showcase.js`, a scene of its own that runs after start-up when the address has `?showcase=<name>` (the demo port then stays away unless `demo=1`):
 ```js
-export async function showcase(ctx) { /* build a representative scene for THIS module using its own api, register camera presets */ 
-  window.__game.presets.roads_hero = { target: { x: 0, z: 0 }, distance: 120, yaw: 0.6, pitch: 0.35 };
+export async function showcase(ctx) { /* build the scene with the module's own api, register camera presets */
+  window.__game.presets.farms = { target: { x: 0, z: 0 }, distance: 120, yaw: 0.6, pitch: 0.35 };
 }
 ```
-It runs after all modules initialised when the URL has `?showcase=<name>` (which also disables the demo city unless `demo=1`). Critics review modules through their showcase plus the full demo city, so make the showcase honest and representative — no cherry-picked angles.
+There are three: `buildings` (a full grid of every use, and the heaviest scene there is: measure speed on it), `farms` and `works`. Write one when a module is hard to look at in the demo port, and delete it when nobody opens it any more.
 
-## 7. Verification (mandatory before you report done)
+## 7. Verification
 
-The dev server runs at **http://127.0.0.1:5180** (integrator starts it; if it is down: `npm run dev &`). Do not start a second server on 5180.
+The dev server runs at **http://127.0.0.1:5180** (`npm run dev`).
 
 ```bash
 node tools/shot.mjs --out shots/<module>/name.png --preset city,street,aerial --time 13,20.5   # writes PNGs + name.log.json
@@ -287,19 +285,19 @@ node tools/check.mjs --url 'http://127.0.0.1:5180/?demo=1&quality=low' --frames 
 ```
 For performance comparisons, use `measuredFps` and `p95FrameMs` from the check script. They measure elapsed time between game frames. The older `fpsEstimate` uses CPU time alone and can miss GPU stalls. Keep the camera, seed, viewport and hardware constant, and record `stats.size` for the internal render resolution. Low caps the 3D scene at 1280 × 720 pixels by area and Medium at 1920 × 1080. The interface uses the full viewport. Omit `--cpu 4` for normal speed. The flag slows the browser CPU during gameplay and leaves the GPU unchanged.
 
-Then **Read the PNG(s)** and inspect the `.log.json` (GPU string, errors, draw calls, fps). URL params: `?seed=…&time=…&cam=…&quality=…&weather=…&demo=0&focus=terrain,environment`. `--eval "__game.setTool('zone')"` runs JS before the shot; `--view '{"target":{"x":..,"z":..},"distance":..,"yaw":..,"pitch":..}'` sets a raw camera. `window.__game` exposes `world, scene, camera, setCamera, setTime, setWeather, setTool, stats(), sceneSummary(), presets`. A preset may carry `time` (`{ target, distance, yaw, pitch, time: 16.2 }`) and `setCamera` applies it; an explicit `--time` still wins. Demo/other code can add presets (`__game.presets.downtown = {...}`).
-The demo city (`src/demo/DemoCity.js`, `?demo=1`) places the eight port services through the same API used by the build menu. They take plots on the street and the houses fill the rest of the block. Its parks, fields, woods and quarries go through their own APIs as well.
+Then **Read the PNG(s)** and inspect the `.log.json` (GPU string, errors, draw calls, fps). URL params: `?seed=…&time=…&cam=…&quality=…&weather=…&demo=0&focus=terrain,environment`. `--eval "__game.setTool('zone')"` runs JS before the shot; `--view '{"target":{"x":..,"z":..},"distance":..,"yaw":..,"pitch":..}'` sets a raw camera. `window.__game` exposes `world, scene, camera, setCamera, setTime, setWeather, setTool, stats(), sceneSummary(), presets`. A preset may carry `time` (`{ target, distance, yaw, pitch, time: 16.2 }`) and `setCamera` applies it; an explicit `--time` still wins. Demo/other code can add presets (`__game.presets.mine = {...}`).
+The demo port (`?demo=1`) is the quickest way to see everything at once. `src/demo/site.js` picks a level stretch of coast from the land alone, with soil, woods and rock a lane can reach (`node --test tools/demo.test.mjs`). `DemoCity.js` then lays out streets, all eight uses, the eight public buildings, four kinds of park, fields, woods and a quarry through the same APIs the player's tools use, places finished houses and runs ten weeks forward. Only the ships and jetties are extra. Its views: `harbour`, `city`, `street`, `closeup`, `skyline`, `aerial`, `top`, `night`, `ship`, `field`, `wood`, `quarry`.
 
 The catalogue in `src/shared/portServices.js` supplies prices, footprints, capacities and units to the simulation and HUD. Seven services have local coverage. Water wells and granaries support settlement, churches reduce departures, and pubs earn excise. A pub's trade ranges from 40% to 100% according to well coverage at its site. Adding or removing a well refreshes the affected trade and pub coverage before the next hourly update. Watch patrols reduce disorder and theft. Customs coverage is weighted by the jobs in the market, workshops and waterfront. The guild trains apprentices over time and raises duties through the economy's skill variable (`education`).
 
 Treasure hides pool storage across the port. Hidden gold stays spendable. Only exposed gold incurs theft losses. The weekly report separates theft, pub excise and customs duties. Run `node --test tools/services.test.mjs` for the service and treasury tests.
 
-Zero console errors, all modules `ok`, fps within budget, and a screenshot you would be proud to put next to Cities: Skylines II.
+Before a change is done: zero console errors, all modules `ok`, frame rate within budget, and pictures of it by day, at night and in rain.
 
 ## 8. Assets
 
-Only **CC0** assets: Poly Haven (`node tools/assets/polyhaven.mjs <id> --res 1k --fmt jpg|hdr|gltf`), ambientCG (`node tools/assets/ambientcg.mjs Asphalt012 1K JPG`), Kenney, Quaternius, or procedurally generated. Every download appends to `public/assets/CREDITS.md`. Keep textures ≤ 2K, models ≤ 5 MB, total `public/assets` under ~250 MB. Load via `ctx.assets.loadTexture / loadPBR / loadGLTF / loadHDR`. Shared PBR sets live in `public/assets/shared/<name>/` — if a set you need already exists, reuse it.
+Only **CC0** assets: Poly Haven (`node tools/assets/polyhaven.mjs <id> --res 1k --fmt jpg|gltf`), ambientCG (`node tools/assets/ambientcg.mjs Asphalt012 1K JPG`) or made in code. Both tools add a line to `public/assets/CREDITS.md`; move it into the tables there, say what the asset is for, and delete the files the game doesn't load. Keep textures ≤ 2K and models ≤ 2 MB, plain or with `KHR_mesh_quantization` (there is no Draco decoder). Load through `ctx.assets.loadTexture / loadPBR / loadGLTF`. If a set you need is in `public/assets/shared/` already, use that one.
 
 ## 9. Quality bar
 
-The reference is **Cities: Skylines II**: photographic PBR materials with visible micro-detail, physically plausible sun/sky/shadows with soft contact shadows, atmospheric depth (fog, haze, sky gradient), night with thousands of warm window lights and street lighting, lively traffic, believable road geometry with markings, curbs, sidewalks and intersections, varied building silhouettes with rooftop detail, dense vegetation, subtle post effects (AO, bloom, colour grading) — never flat colours, never plastic-looking, never "programmer art".
+The bar is a believable port of 1680 with the materials and light of a modern city builder: photographic PBR surfaces with visible detail, soft contact shadows, haze in the distance, warm windows and lanterns at night, busy streets of mud, cobble and boards, houses that differ from their neighbours, dense woods. Never flat colours, never plastic-looking, and nothing from after 1700.

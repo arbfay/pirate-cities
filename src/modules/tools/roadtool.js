@@ -73,7 +73,7 @@ export function createRoadTool(env) {
     return Math.hypot(pts[1].x - pts[0].x, pts[1].z - pts[0].z);
   }
 
-  /** A public building or landmark whose plot the street would cut into. Parks, fields and houses give way instead. */
+  /** A public building whose plot the street would cut into. Parks, fields and houses give way instead. */
   function holder(a, b, type) {
     const l = Math.hypot(b.x - a.x, b.z - a.z) || 1, half = Math.max(0, widthOf(type) / 2 - 1), nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l;
     for (const k of half ? [-half, 0, half] : [0]) {

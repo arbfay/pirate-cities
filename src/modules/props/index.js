@@ -11,7 +11,7 @@
  * gathers. Each lays a warm pool on the ground and hangs a halo on its flame; the ones nearest the
  * camera (up to ~14) also get a real PointLight.
  *
- * `world.props.api.place(kind, items)` pins set dressing that other modules own (landmarks, the
+ * `world.props.api.place(kind, items)` pins set dressing that other modules own (jetties, the
  * waterfront). It stays put when `refresh()` re-scatters after the network changes.
  * `placeSet(owner, items)` / `removeSet(owner)` do the same for things that come and go: parks, yards
  * and the player's own decorations.

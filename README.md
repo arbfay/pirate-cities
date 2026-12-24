@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Open [Pirate Cities](http://127.0.0.1:5180/) and choose **Found a city** for a map of your own or **Explore demo city** to take over a busy port.
+Open [Pirate Cities](http://127.0.0.1:5180/) and choose **Found a city** for a map of your own or **Explore demo port** to look round a small town that is already up and running.
 
 With the development server running, these links skip the menu.
 
