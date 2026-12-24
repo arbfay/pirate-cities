@@ -596,6 +596,7 @@
 .fc-choice .head { display: flex; align-items: center; gap: 8px; }
 .fc-choice .head .name { flex: 1; } .fc-choice .head b { font-size: 12.5px; }
 .fc-choice.is-locked .head, .fc-choice.is-locked .says { opacity: 0.74; }
+.fc-harbour .fc-ship, .fc-harbour .fc-charter { scroll-margin: 74px 0 10px; }
 .fc-harbour .fc-set-head { position: sticky; top: 0; z-index: 2; background: #122a30; }
 .fc-hud .fc-note { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border-radius: 7px; font-size: 12.5px; font-weight: 650; text-align: left; color: #ffe3a1; background: rgba(255, 217, 138, 0.09); border: 1px solid rgba(255, 217, 138, 0.3); cursor: pointer; }
 .fc-hud .fc-note:hover { background: rgba(255, 217, 138, 0.17); }
