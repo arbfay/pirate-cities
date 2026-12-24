@@ -7,7 +7,7 @@
  * it with a number. Timber and stone, which ships also ask for, lie in the town's yard (shared/materials.js).
  */
 export const GOODS = {
-  provisions: { name: 'Smoked provisions', of: 'casks of provisions', icon: 'smokehouse', color: '#e08a3c', price: 35, from: 'Curing sheds' },
+  provisions: { name: 'Smoked provisions', of: 'casks of provisions', icon: 'fish', color: '#e08a3c', price: 35, from: 'Curing sheds' },
   tobacco: { name: 'Tobacco', of: 'hogsheads of tobacco', icon: 'tobacco', color: '#86a83a', price: 60, from: 'Tobacco fields and curing sheds' },
   dyewood: { name: 'Dye-wood', of: 'loads of dye-wood', icon: 'dyewood', color: '#a8433a', price: 45, from: 'Woods cut for dye-wood' },
   copper: { name: 'Copper', of: 'loads of copper', icon: 'ore', color: '#4f9e86', price: 80, from: 'Quarries on a vein of copper' },

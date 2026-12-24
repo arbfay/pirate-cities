@@ -211,7 +211,7 @@ export const SHORTCUTS = [
   { group: 'Simulation', keys: [['Shift', '1-3']], chord: true, desc: 'Speed steps 1 · 2 · 3' },
   { group: 'Interface', keys: [['G']], desc: 'Show / hide the 8 m grid (road points snap to it)' },
   { group: 'Interface', keys: [['H']], desc: 'Hide / show the HUD (cinematic)' },
-  { group: 'Interface', keys: [['8'], ['B']], desc: 'Harbour: ships, standing and charters' },
+  { group: 'Interface', keys: [['8'], ['B']], desc: 'Harbour: ships, standing and warehouses' },
   { group: 'Interface', keys: [['T']], desc: 'Treasury and taxes' },
   { group: 'Interface', keys: [['O']], desc: 'Settings, saving' },
   { group: 'Interface', keys: [['Ctrl', 'S']], chord: true, desc: 'Save now (the town saves itself every two minutes)' },

@@ -36,6 +36,10 @@ takes any paint (`src/shared/palette.js`). They are `coral_stone_wall`, `damaged
 | `roof_slates_02` | shingle roofs | [Poly Haven Roof Slates 02](https://polyhaven.com/a/roof_slates_02) |
 | `weathered_brown_planks` | plank walls | [Poly Haven Weathered Brown Planks](https://polyhaven.com/a/weathered_brown_planks) |
 
+## Pictures on the cards: `cards/*.webp`
+
+Taken inside the game by `tools/cards.mjs`: its own port, ships and people, with the assets listed on this page.
+
 ## Models: `shared/models/<folder>/<folder>.glb`
 
 Reduced from the originals (fewer triangles, smaller textures, quantised attributes): read them through

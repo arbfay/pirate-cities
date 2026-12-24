@@ -165,7 +165,7 @@ export function createSelectTool(env) {
         if (box.height > 1.5) drawCage(about(box), box, PAL.accentHi, { walls: true, wallAlpha: 0.11, width: 2.8 });
       }
     }
-    const info = describe(sel, world);
+    const info = sel.kind === 'ship' ? null : describe(sel, world);         // the bubble over her mast says more
     if (info) {
       const box = sel.kind === 'road' ? null : footprintOf(sel, world);
       const anchor = box ? null : midOf(sel, env);

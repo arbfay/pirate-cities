@@ -9,6 +9,7 @@
  * The simulation module owns the clock (world.time) — the HUD only reads it.
  */
 import './ui.css';
+import './cards.css';
 import { h } from './dom.js';
 import { createTooltip } from './tooltip.js';
 import { createToasts } from './toasts.js';
@@ -19,6 +20,9 @@ import { createInfoView } from './infoview.js';
 import { createSettings } from './settings.js';
 import { createTreasury } from './treasury.js';
 import { createHarbour } from './harbour.js';
+import { createMasts } from './masts.js';
+import { createShipCard } from './shipcard.js';
+import { createCharters } from './charters.js';
 import { createCheer } from './cheer.js';
 import { createShortcuts } from './shortcuts.js';
 import { createOnboarding } from './onboarding.js';
@@ -85,9 +89,17 @@ export async function init(ctx) {
   hud.focusOn = ({ x, z, size = 40 }) => {
     ctx.cameraController.setView({ target: { x, z }, distance: Math.max(45, size * 2.6), pitch: 0.42 }, false);
   };
+  /** Everything in `list` at once, `size` metres round the middle at least; `[right, up]` leaves room for a panel, in shares of the distance. A narrow screen needs a step back. */
+  hud.lookAt = (list, size, [right, up]) => {
+    const x = list.reduce((n, o) => n + o.x, 0) / list.length, z = list.reduce((n, o) => n + o.z, 0) / list.length, reach = Math.max(...list.map((o) => Math.hypot(o.x - x, o.z - z)));
+    const { yaw } = ctx.cameraController, { fov, aspect } = ctx.camera, half = Math.tan(fov * Math.PI / 360) * Math.min(1, aspect), far = Math.min(900, Math.max(size * 2.6, (reach + 20) * 1.15 / half)), dx = right * far, dz = -up * far;
+    ctx.cameraController.setView({ target: { x: x + Math.cos(yaw) * dx + Math.sin(yaw) * dz, z: z - Math.sin(yaw) * dx + Math.cos(yaw) * dz }, distance: far, pitch: 0.42 }, false);
+  };
   hud.escape = () => {
     hud.tooltip.hide();
     if (hud.shortcuts.isOpen) return hud.shortcuts.close();
+    if (hud.charters.isOpen) return hud.charters.close();
+    if (hud.card.isOpen) return hud.card.close();
     if (hud.settings.isOpen) return hud.settings.close();
     if (hud.treasury.isOpen) return hud.treasury.close();
     if (hud.harbour.isOpen) return hud.harbour.close();
@@ -107,7 +119,10 @@ export async function init(ctx) {
   hud.infoview = createInfoView(hud);
   hud.settings = createSettings(hud);
   hud.treasury = createTreasury(hud);
+  hud.masts = createMasts(hud);
+  hud.card = createShipCard(hud);
   hud.harbour = createHarbour(hud);
+  hud.charters = createCharters(hud);
   hud.shortcuts = createShortcuts(hud);
   hud.cheer = createCheer(hud);
   hud.onboarding = createOnboarding(hud); // after top + toolbar: it rings their buttons
@@ -131,14 +146,23 @@ export async function init(ctx) {
     else hud.infoview.hide();
   });
   events.on('entity:selected', (sel) => {
-    if (sel == null) { hud.info.hide(); return; }
-    if (sel.kind === 'ship') { hud.info.hide(); hud.harbour.open(sel.id); return; }       // what a ship wants is read in the harbour panel
+    if (sel == null) { hud.info.hide(); hud.card.close(); return; }
+    if (sel.kind === 'ship') { hud.info.hide(); hud.harbour.open(sel.id); return; }       // what a ship wants is on her card
+    hud.card.close();
     hud.info.show(sel);
   });
   events.on('notification', (a, b, c) => {
     const n = typeof a === 'string' ? { kind: a, title: b, text: c } : a;
-    hud.toasts.push(hud.cheer.isOpen && n.kind === 'milestone' && n.ship === 'charter' ? { ...n, filed: true } : n);      // the banner is saying so already
+    const said = (hud.cheer.isOpen && n.kind === 'milestone' && n.ship === 'charter') || (n.urgent && turnTo(n.ship));      // by the banner, or by her card
+    hud.toasts.push(said ? { ...n, filed: true } : n);
   });
+  /** Those who take silence for an answer show their card by themselves, unless the player has his hands full. */
+  const turnTo = (id) => {
+    const input = ctx.input, busy = [hud.card, hud.charters, hud.harbour, hud.settings, hud.treasury, hud.toasts.centre, hud.shortcuts, hud.cheer].some((p) => p.isOpen) || (input && input.drag) || world.tool.active !== 'select' || !hud.masts.spot(id);
+    if (busy || !hud.visible) return false;
+    hud.harbour.open(id);
+    return true;
+  };
   // Undoing something is often out of sight, so say what it was. The buttons live in the toolbar.
   events.on('history:changed', (p) => {
     hud.toolbar.refreshHistory(p);
@@ -165,6 +189,7 @@ export async function init(ctx) {
     }
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
     const code = e.code || e.key;
+    if (hud.charters.isOpen && code !== 'Escape' && code !== 'KeyH') return;           // nothing else is going on behind it
     let handled = true;
     switch (code) {
       case 'Escape': hud.escape(); break;
@@ -227,6 +252,7 @@ export function update(dt) {
   hud.top.refreshTime();
   hud.tooltip.tick();
   hud.onboarding.tick(dt);
+  hud.masts.place();
   statTimer += dt;
   if (statTimer > 0.5) {
     statTimer = 0;
