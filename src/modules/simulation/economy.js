@@ -79,6 +79,7 @@ const FED_AT_MOST = 0.6;           // nobody lives on fish alone
 const WANTED = { shop: 1 / SERVES.shop, trade: 0.09, craft: 0.08, curing: 0.13, fishing: FED_AT_MOST / SERVES.fishing };
 const DOCKHANDS = 0.4;             // warehouse workers it takes to ship what one merchant or curer turns over
 const EXPORTS = ['trade', 'curing'];
+const TAUGHT = 0.15;               // what old sailors add to the training of the crews while they go round with them
 const BRAWLS = 0.06;               // happiness lost while crews ashore turn the town upside down
 const COMPANY = 0.08;              // settled families lift the mood by this much, a town of lodgers lowers it
 const SUPPLIES = 0.25;             // happiness between a town without shops and one that lacks nothing
@@ -208,14 +209,15 @@ export class Economy {
     return this._occ.get(id) || null;
   }
 
-  /** Places for people in finished homes that nobody has taken. */
-  freeBeds() { let n = 0; for (const st of this._occ.values()) if (st.cls === 'homes' && st.hh < st.homes) n += Math.max(0, Math.floor(st.cap - st.occ)); return n; }
-  /** Put up to `n` newcomers in empty homes, family by family → how many found a place. */
+  /** Places in finished homes that newcomers can take: families of three at most, where they would fill the last rooms. */
+  _beds(st) { return st.cls === 'homes' ? Math.max(0, Math.min(Math.floor(st.cap - st.occ), (st.homes - st.hh) * 3)) : 0; }
+  freeBeds() { let n = 0; for (const st of this._occ.values()) n += this._beds(st); return n; }
+  /** Put `n` newcomers in empty homes, family by family → how many found a place: all of them, up to freeBeds(). */
   settle(n) {
     let left = n;
-    for (const st of this._occ.values()) while (left > 0 && st.cls === 'homes' && st.hh < st.homes && st.cap - st.occ >= 1) {
-      const size = Math.min(left, Math.floor(st.cap - st.occ), HOUSEHOLD_SIZES[(this.rng() * HOUSEHOLD_SIZES.length) | 0]);
-      st.hh++; st.occ += size; left -= size;
+    for (const st of this._occ.values()) for (let room = this._beds(st); room > 0 && left > 0;) {
+      const size = Math.min(left, room, Math.max(Math.ceil(room / (st.homes - st.hh)), HOUSEHOLD_SIZES[(this.rng() * HOUSEHOLD_SIZES.length) | 0]));
+      st.hh++; st.occ += size; left -= size; room -= size;
     }
     this.world.economy.population += n - left;
     return n - left;
@@ -403,13 +405,13 @@ export class Economy {
     const exporting = EXPORTS.reduce((sum, u) => sum + crew(u), 0) + (fields.tobacco.hands + dyewood.hands + ore.hands) * e.jobFill;
     const logs = timber.gives * e.jobFill, blocks = stone.gives * e.jobFill;       // loads a week, before anybody saws them
     const enough = (needed, have) => (have > 0 ? clamp01(needed / have) : 1);
-    const customers = crew('shop') * SERVES.shop * perks.shops, catches = crew('fishing') * SERVES.fishing * perks.harvest;
+    const customers = crew('shop') * SERVES.shop, catches = crew('fishing') * SERVES.fishing;     // what charters add to it is a gift, nobody stands idle for that
     e.busy = { shop: enough(pop, customers), craft: enough(WANTED.craft * pop + 4 + (logs + blocks) / SAWS, crew('craft')), fishing: enough(FED_AT_MOST * pop, catches), wharf: enough(exporting * DOCKHANDS, crew('wharf')) };
     // the catch is eaten first, it does not keep; the fields fill what is left
     const harvest = fields.crops.good * FARM_USES.crops.feeds * e.jobFill * perks.harvest, leaf = fields.tobacco.good * e.jobFill;
-    const fish = inhabited ? Math.min(FED_AT_MOST, catches / pop) : 0, crops = inhabited ? Math.min(1 - fish, harvest / pop) : 0;
+    const fish = inhabited ? Math.min(FED_AT_MOST, catches * perks.harvest / pop) : 0, crops = inhabited ? Math.min(1 - fish, harvest / pop) : 0;
     e.needs = {
-      supplied: inhabited ? clamp01(customers / pop) : 0,
+      supplied: inhabited ? clamp01(customers * perks.shops / pop) : 0,
       fed: fish + crops, fish, crops,
       builders: clamp01(crew('craft') * perks.builders / (WANTED.craft * pop + 4)),
       cargo: exporting > 0 ? clamp01(crew('wharf') / (exporting * DOCKHANDS)) : 0,
@@ -483,7 +485,7 @@ export class Economy {
     }
     e.amenity = this._averageAmenity(pop);
     if (inhabited) {
-      e.education = damp(e.education, Math.min(1, 0.1 + perks.school + 0.85 * cov.guild), 0.08, 1);
+      e.education = damp(e.education, Math.min(1, 0.1 + perks.school + (this.trade && this.trade.state.taughtFor > 0 ? TAUGHT : 0) + 0.85 * cov.guild), 0.08, 1);
       e.landValue = clamp01(0.25 + 0.3 * e.happiness + 0.25 * (cov.watch * 0.5 + cov.church * 0.3 + cov.guild * 0.2) + PARK_VALUE * e.amenity - 0.35 * e.pollution);
     }
     // Local land value: the city formula above evaluated with the coverage and industry found at one

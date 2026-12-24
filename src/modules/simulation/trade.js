@@ -10,7 +10,7 @@
  *   standing             { crown, pirates }, 0..100. It drifts to where the town itself puts it (shared/trade.js, homeOf)
  *   store, room, made    goods waiting in the warehouses, room for each kind, loads a week that are made of each
  *   ships                { id, name, captain, side, hull, state: 'arriving'|'anchored'|'leaving', at, until, mooring, over, offer }
- *   grainFor, closedFor, rowdyFor, robbedFor, blockedFor, seen     hours that something still lasts (`seen`: that the Crown has heard of a deal with pirates)
+ *   grainFor, closedFor, rowdyFor, robbedFor, blockedFor, taughtFor, seen     hours that something still lasts (`seen`: that the Crown has heard of a deal with pirates)
  *   trouble              0..1, what crews ashore add to disorder and theft
  *   deals                [{ hour, side, pay }] of the last week
  *   charters             { signed: [id], pending: [rank] }
@@ -46,7 +46,7 @@ export class Trade {
     this.state = world.economy.trade = {
       hours: 0, standing: { crown: START_STANDING, pirates: START_STANDING }, store: noGoods(), room: STORE, made: noGoods(), hands: 0,
       ships: [], calls: 0, next: 0, last: { side: null, kinds: [] }, moorings: 2,
-      grainFor: 0, closedFor: 0, rowdyFor: 0, robbedFor: 0, blockedFor: 0, seen: 0, trouble: 0,
+      grainFor: 0, closedFor: 0, rowdyFor: 0, robbedFor: 0, blockedFor: 0, taughtFor: 0, seen: 0, trouble: 0,
       deals: [], charters: { signed: [], pending: [] },
     };
     world.economy.perks = { ...PLAIN };
@@ -87,28 +87,36 @@ export class Trade {
   hour() {
     const t = this.state, e = this.world.economy;
     t.hours++;
-    for (const k of ['grainFor', 'closedFor', 'rowdyFor', 'robbedFor', 'blockedFor', 'seen']) t[k] = Math.max(0, t[k] - 1);
+    for (const k of ['grainFor', 'closedFor', 'rowdyFor', 'robbedFor', 'blockedFor', 'taughtFor', 'seen']) t[k] = Math.max(0, t[k] - 1);
     t.deals = t.deals.filter((d) => t.hours - d.hour < WEEK);
     for (const side of SIDE_IDS) this._move(side, (clamp(homeOf[side](e), 0, 100) - t.standing[side]) * DRIFT);
 
     for (const ship of [...t.ships]) {
-      if (ship.state === 'arriving' && t.hours >= ship.at) this._anchor(ship);
+      if (ship.state === 'arriving' && t.hours >= ship.at) { if (this._barred(ship)) this._sail(ship); else this._anchor(ship); }
       else if (ship.state === 'anchored' && t.hours >= ship.until) {
         const kind = OFFERS[ship.offer.kind];
-        if (!ship.over && kind.lapse) this._regard(kind.lapse(ship.offer, this._town()));
-        this._sail(ship);
+        const left = !ship.over && kind.lapse ? kind.lapse(ship.offer, this._town()) : null;
+        if (left) this._regard(left);
+        if (left && left.stay) { ship.over = true; ship.until = t.hours + left.stay; this._changed(ship); } else this._sail(ship);
       } else if (ship.state === 'leaving' && t.hours >= ship.at) { t.ships.splice(t.ships.indexOf(ship), 1); this._changed(ship); }
     }
     const crews = t.ships.filter((s) => s.side === 'pirates' && s.state === 'anchored').length;
     t.trouble = clamp01((0.3 * crews + (t.rowdyFor > 0 ? 0.6 : 0)) * (1 - 0.7 * e.coverage.watch) * e.perks.trouble);
     t.moorings = Math.min(4, 2 + (t.hands >= 60 ? 1 : 0) + e.perks.moorings);
-    e.perks = perksOf(t.charters.signed, t.standing);
-    if (t.blockedFor > 0) e.perks.exports *= 0.3;
+    this._perks();
 
     if (e.population >= FIRST && t.hours >= t.next && t.blockedFor <= 0 && t.ships.filter((s) => s.state !== 'leaving').length < t.moorings) {
       this.call();
       t.next = t.hours + this._wait();
     }
+  }
+  /** Is the harbour closed to her? A frigate across its mouth stops everybody, the player's word to the Governor only pirates. */
+  _barred(ship) { return this.state.blockedFor > 0 || (ship.side === 'pirates' && this.state.closedFor > 0); }
+  /** What charters, standing and a blockade come to. */
+  _perks() {
+    const { charters, standing, blockedFor } = this.state, perks = perksOf(charters.signed, standing);
+    if (blockedFor > 0) perks.exports *= 0.3;
+    this.world.economy.perks = perks;
   }
   _wait() {
     const { crown, pirates } = this._odds(), { perks } = this.world.economy, all = crown + pirates, busy = all > 0 ? (crown * perks.crownCalls + pirates * perks.pirateCalls) / all : 1;
@@ -168,6 +176,8 @@ export class Trade {
     this._regard(r);
     if (ship.side === 'pirates' && !OFFERS[ship.offer.kind].unasked) t.seen = Math.max(t.seen, SEEN);      // somebody always tells
     if (r.over) { ship.over = true; ship.until = t.hours + (r.stay || AFTER); }
+    if (t.closedFor > 0) for (const s of [...t.ships]) if (s.side === 'pirates' && s.state === 'anchored') this._sail(s);
+    this._perks();
     this._changed(ship);
     this.events.emit('economy:changed', this.world.economy);
     return { pay };
@@ -206,7 +216,7 @@ export class Trade {
     charters.signed.push(id);
     this.economy.deal(c.grant);
     this._regard(SIGNED[c.lean]);
-    this.world.economy.perks = perksOf(charters.signed, standing);
+    this._perks();
     this._tell({ kind: 'milestone', title: `${c.name} signed`, text: `${c.says} ƒ${fmt(c.grant)} goes into the treasury.` });
     this.economy.recomputeRates();
     this._changed();

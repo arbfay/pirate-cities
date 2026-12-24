@@ -143,7 +143,7 @@ export class ServicesModel {
   }
 
   /** What its timber and stone come to: from the yard, or bought. */
-  billFor(def) { return bill(this.economy.stock, def); }
+  billFor(def) { return bill(this.economy.stock, def, this.economy.perks ? this.economy.perks.freight : 1); }
 
   /**
    * Place a service building: takes its plot, pulls down the houses on it, levels the ground and deducts the

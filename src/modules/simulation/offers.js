@@ -50,9 +50,9 @@ export const OFFERS = {
   },
   masts: {
     side: 'crown', odds: (s) => (s.e.stock.timber > 120 || s.e.stock.stone > 90 ? 2 : 0),
-    make: (s) => { const good = s.e.stock.stone > 90 && (s.e.stock.timber <= 120 || s.rng() < 0.4) ? 'stone' : 'timber'; return { good, want: five(Math.min(160, s.e.stock[good] * s.between(0.3, 0.7))), got: 0, price: masts.price(s, good) }; },
+    make: (s) => { const good = s.e.stock.stone > 90 && (s.e.stock.timber <= 120 || s.rng() < 0.4) ? 'stone' : 'timber'; return { good, want: five(Math.min(160, s.e.stock[good] * s.between(0.3, 0.7))), got: 0, price: masts.price(s, good), costs: Math.round(valueOf(good) * s.perks.freight) }; },
     title: (o) => (o.good === 'stone' ? 'Stone for the Crown’s fort' : 'Masts for the fleet'),
-    says: (o) => `The yard at the capital asks for ${o.want} ${goodsName(o.good)}, at ƒ${o.price} each. By ship they cost you ƒ${valueOf(o.good)}.`,
+    says: (o) => `The yard at the capital asks for ${o.want} ${goodsName(o.good)}, at ƒ${o.price} each. By ship they cost you ƒ${o.costs}.`,
     answers: masts.answers, take: masts.take,
   },
   grain: {
@@ -68,25 +68,25 @@ export const OFFERS = {
     make: (s) => ({ people: Math.min(s.free, Math.round(12 + s.pop * s.between(0.03, 0.07))) }),
     title: () => 'Families from home',
     says: (o) => `${o.people} people with their chests and children ask for a place to live. There are empty homes for them.`,
-    answers: (o, s) => [{ id: 'land', label: 'Let them land', pay: 0, ok: s.free >= 4, why: 'No empty homes left' }],
+    answers: (o, s) => [{ id: 'land', label: s.free >= o.people || s.free < 4 ? 'Let them land' : `Let ${s.free} of them land`, pay: 0, ok: s.free >= 4, why: 'No empty homes left' }],
     take: (o, s) => { s.settle(o.people); return { pay: 0, crown: 3, pirates: 0, over: true }; },
   },
   closed: {
-    side: 'crown', odds: (s) => (s.trade.standing.pirates > 25 && s.trade.closedFor <= 0 ? 1 : 0),
+    side: 'crown', odds: (s) => (s.trade.standing.pirates > Math.max(25, s.perks.floor + 5) && s.trade.closedFor <= 0 ? 1 : 0),     // not where they cannot take it amiss
     make: (s) => ({ days: 7, pay: hundreds(1500 + s.pop * 3) }),
     title: () => 'No black flags for a week',
-    says: (o) => `The Governor pays ƒ${fmt(o.pay)} if you turn every pirate away for ${o.days} days. They will not forget it.`,
+    says: (o) => `The Governor pays ƒ${fmt(o.pay)} if you turn every pirate away for ${o.days} days, also those who lie here now. They will not forget it.`,
     answers: (o) => [{ id: 'close', label: 'Close the harbour to them', pay: o.pay, ok: true }],
     take: (o, s) => { s.trade.closedFor = o.days * 24; return { pay: o.pay, crown: 8, pirates: -10, over: true }; },
   },
   inspection: {
     side: 'crown', brief: true, unasked: true, odds: (s) => (s.trade.seen > 0 ? 1.5 + (40 - Math.min(40, s.trade.standing.crown)) / 8 : 0),
-    make: (s) => ({ fine: hundreds(800 + s.pop * 2.5), closes: s.trade.standing.crown < 20 }),
+    make: (s) => ({ fine: hundreds(500 + s.pop * 1.5), closes: s.trade.standing.crown < 20 }),
     title: () => 'Inspection',
-    says: (o) => `“This town trades with pirates.” The captain wants a fine of ƒ${fmt(o.fine)}, or ${o.closes ? 'he lies across the harbour mouth for four days, and nothing goes in or out' : 'he writes to the Governor'}.`,
+    says: (o) => `“This town trades with pirates.” The captain wants a fine of ƒ${fmt(o.fine)}, or ${o.closes ? 'he lies across the harbour mouth for four days: no other captain gets in, and most of what you make stays on the quay' : 'he writes to the Governor'}.`,
     answers: (o, s) => [{ id: 'pay', label: 'Pay the fine', pay: -o.fine, ok: s.e.money >= o.fine, why: 'Not enough gold' }, { id: 'refuse', label: o.closes ? 'Let him try' : 'Let him write', pay: 0, ok: true }],
-    take: (o, s, id) => { s.trade.seen = 0; if (id === 'pay') return { pay: -o.fine, crown: 2, pirates: -1, over: true }; if (o.closes) s.trade.blockedFor = 96; return { pay: 0, crown: -8, pirates: 4, over: true, stay: o.closes ? 96 : 0 }; },
-    lapse: (o, s) => { s.trade.seen = 0; if (o.closes) s.trade.blockedFor = 96; return { crown: -8, pirates: 2 }; },
+    take: (o, s, id) => { s.trade.seen = 0; if (id === 'pay') return { pay: -o.fine, crown: 2, pirates: -1, over: true }; if (o.closes) s.trade.blockedFor = 96; return { pay: 0, crown: -12, pirates: 4, over: true, stay: o.closes ? 96 : 0 }; },
+    lapse: (o, s) => { s.trade.seen = 0; if (o.closes) s.trade.blockedFor = 96; return { crown: -12, pirates: 2, stay: o.closes ? 96 : 0 }; },
   },
   pardon: {
     side: 'crown', odds: (s) => (s.trade.standing.crown < 15 && s.pop > 60 ? 3 : 0),
@@ -115,13 +115,14 @@ export const OFFERS = {
     side: 'pirates', odds: (s) => (GOOD_IDS.some((g) => roomFor(s, g) >= 10) ? 3 : 0),
     make: (s) => {
       const goods = [...GOOD_IDS.filter((g) => roomFor(s, g) >= 10), ...['timber', 'stone'].filter((m) => roomFor(s, m) >= 40)], good = goods[Math.floor(s.rng() * goods.length)], bulk = !GOODS[good];
-      return { good, left: five(Math.min(roomFor(s, good), bulk ? s.between(40, 120) : s.trade.room * s.between(0.3, 0.8))), price: Math.max(1, Math.round(valueOf(good) * 0.45 * s.perks.plunder)) };
+      const all = five(Math.min(roomFor(s, good), bulk ? s.between(40, 120) : s.trade.room * s.between(0.3, 0.8)));
+      return { good, all, left: all, price: Math.max(1, Math.round(valueOf(good) * 0.45 * s.perks.plunder)) };
     },
     title: () => 'Cargo that fell off a ship',
     says: (o) => `${o.left} ${goodsName(o.good)}, at ƒ${o.price} each. Merchants pay ƒ${valueOf(o.good)}, and the navy more. Best not to ask whose it was.`,
     answers: (o, s) => { const n = Math.min(o.left, roomFor(s, o.good), Math.floor(Math.max(0, s.e.money) / o.price)); return [{ id: 'buy', label: n > 0 ? `Buy ${n}` : 'Buy', pay: -n * o.price, ok: n > 0, why: s.e.money < o.price ? 'Not enough gold' : 'No room to store it' }]; },
     take: (o, s) => {
-      const n = Math.min(o.left, roomFor(s, o.good), Math.floor(Math.max(0, s.e.money) / o.price)), share = n / o.left;
+      const n = Math.min(o.left, roomFor(s, o.good), Math.floor(Math.max(0, s.e.money) / o.price)), share = n / o.all;
       shelf(s, o.good)[o.good] += n; o.left -= n;
       return { pay: -n * o.price, crown: -3 * share, pirates: 4 * share, over: o.left <= 0 };
     },
@@ -146,12 +147,12 @@ export const OFFERS = {
     side: 'pirates', odds: (s) => (s.free >= 12 && s.pop > 80 ? 1.5 : 0),
     make: (s) => ({ people: Math.min(s.free, Math.round(s.between(10, 24))) }),
     title: () => 'Tired of the sea',
-    says: (o) => `${o.people} sailors want to leave the trade and settle. They know every current on this coast, and your crews would learn from them. Some have deserted from the navy.`,
-    answers: (o, s) => [{ id: 'land', label: 'Take them in', pay: 0, ok: s.free >= 4, why: 'No empty homes left' }],
-    take: (o, s) => { s.settle(o.people); s.e.education = Math.min(1, s.e.education + 0.06); return { pay: 0, crown: -4, pirates: 2, over: true }; },
+    says: (o) => `${o.people} sailors want to leave the trade and settle. They know every current on this coast, and for four weeks your crews would learn from them. Some have deserted from the navy.`,
+    answers: (o, s) => [{ id: 'land', label: s.free >= o.people || s.free < 4 ? 'Take them in' : `Take ${s.free} of them in`, pay: 0, ok: s.free >= 4, why: 'No empty homes left' }],
+    take: (o, s) => { s.settle(o.people); s.trade.taughtFor = 24 * 28; return { pay: 0, crown: -4, pirates: 2, over: true }; },
   },
   tribute: {
-    side: 'pirates', brief: true, unasked: true, odds: (s) => (s.trade.standing.pirates < 18 && s.pop > 100 && !s.perks.guarded ? 5 : 0),
+    side: 'pirates', brief: true, unasked: true, odds: (s) => (s.trade.standing.pirates < 12 && s.pop > 100 && !s.perks.guarded ? 5 : 0),
     make: (s) => ({ sum: hundreds(1200 + s.pop * 3) }),
     title: () => 'Tribute',
     says: (o) => `“ƒ${fmt(o.sum)}, and we sail on. Otherwise things go missing.” Refuse, and thieves take three times as much for a week.`,

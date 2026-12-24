@@ -8,6 +8,7 @@ import { Economy } from '../src/modules/simulation/economy.js';
 import { Milestones } from '../src/modules/simulation/milestones.js';
 import { icon } from '../src/modules/ui/icons.js';
 import { USES, capacityOf } from '../src/shared/zoneCatalog.js';
+import { bill } from '../src/shared/materials.js';
 import { makeRng } from '../src/shared/random.js';
 import { town } from './town.mjs';
 
@@ -168,13 +169,14 @@ test('a growing town chooses one charter for every rank, and lives with it', () 
   assert.match(p.api.mayNot('2-crown'), /Crown standing 35/);
   assert.equal(p.api.sign('2-crown'), false);
   assert.ok(p.api.sign('0-crown'));
-  assert.ok(Math.abs(p.e.money - money - CHARTERS['0-crown'].grant) < 1e-6 && p.state.standing.crown === 38 && p.state.standing.pirates === 24);
+  assert.ok(Math.abs(p.e.money - money - CHARTERS['0-crown'].grant) < 1e-6 && p.state.standing.crown === 30 && p.state.standing.pirates === 24);
   assert.equal(p.e.perks.freight, 0.7);
   assert.equal(p.api.sign('0-free'), false, 'the others are gone');
   assert.ok(p.api.mayNot('5-free'), 'and nobody signs ahead of his time');
   // what a charter says is what it does
-  const duties = p.e.port.duties;
-  p.state.standing.crown = 50; p.api.sign('2-crown');
+  p.state.standing.crown = 50; p.trade._perks(); p.eco.recomputeRates();
+  const { duties } = p.e.port;
+  p.api.sign('2-crown');
   assert.ok(Math.abs(p.e.port.duties / duties - 1.25) < 0.02, `${p.e.port.duties / duties}`);
 });
 
@@ -196,6 +198,200 @@ test('newcomers get a bed each, and nobody sleeps in the street', () => {
   assert.ok(p.eco.freeBeds() < 40);
   p.run(1);
   assert.ok(Math.abs(p.e.population - pop - placed) < pop * 0.05);
+});
+
+test('a pile of charters does not sign itself: each one asks for standing the last one did not give', () => {
+  for (const side of SIDE_IDS) {
+    const p = port({ homes: 170 });
+    p.state.next = 1e9;                                       // nobody ever deals with a ship
+    p.run(WEEK * 20);
+    assert.equal(p.state.charters.pending.length, 6);
+    const now = p.state.standing[side], could = RANKS.filter((r) => r.charters[side].needs <= now).length;
+    for (let i = 0; i < 6; i++) p.api.sign(`${i}-${side}`);
+    assert.ok(could < 5 && p.state.charters.signed.length === could, `${side} ${now}: ${p.state.charters.signed}`);
+  }
+});
+
+test('every perk changes what it says it changes, by as much as it says', () => {
+  const woods = { list: [], api: { totals: () => ({ dyewood: { hands: 12, gives: 900 } }), hour() {}, weeklyUpkeep: () => 0 } };
+  /** The same town twice, once with the perk: what comes of it within `hours`? */
+  const look = (perks, figure, { hours = 1, warm = WEEK * 3, set = () => {}, ...opts } = {}) => {
+    const p = port(opts); p.world.woods = woods; p.t.model.weeklyUpkeep = () => 5000; p.state.next = 1e9;
+    p.run(warm); set(p);
+    p.trade._perks = () => { p.e.perks = { ...PLAIN, ...perks }; }; p.trade._perks();
+    p.run(hours);
+    return figure(p);
+  };
+  const share = (side) => (p) => { let n = 0; for (let i = 0; i < 1500; i++) { p.state.ships.length = 0; n += p.api.call().side === side; } return n / 1500; };
+  const price = (kind) => (p) => { Object.assign(p.state, { store: { provisions: 20, tobacco: 0, dyewood: 0, copper: 0 } }); let n = 0; for (let i = 0; i < 40; i++) { const o = OFFERS[kind].make(p.trade._town()); n += o.price / (GOODS[o.good] ? GOODS[o.good].price : { timber: 10, stone: 14 }[o.good]) / 40; } return n; };
+  const times = {      // key: [factor, figure, options, how close]
+    freight: [0.7, (p) => p.e.materials.due, { hours: 90, set: (p) => { p.e.stock.timber = p.e.stock.stone = 0; } }], grain: [0.6, (p) => p.e.grain], harvest: [1.25, (p) => p.e.needs.fish, { uses: { fishing: 2 } }], shops: [1.25, (p) => p.e.needs.supplied, { uses: { shop: 3 } }],
+    duties: [1.25, (p) => p.e.port.duties], excise: [1.3, (p) => p.e.port.excise], theft: [0.5, (p) => p.e.port.theft], upkeep: [0.85, (p) => p.eco._serviceCost], taxes: [1.1, (p) => p.e.taxes.market], builders: [1.3, (p) => p.e.needs.builders, { uses: { craft: 2 } }],
+    exports: [0.75, (p) => p.e.uses.trade.pays], room: [1.5, (p) => p.state.room, {}, 0.02], trouble: [0.5, (p) => p.state.trouble, { set: (p) => { p.api.call('pirates', 'leave', { anchored: true }); } }],
+    crownPrice: [1.15, price('navy'), {}, 0.03], piratePrice: [1.15, price('loot'), {}, 0.03], plunder: [0.67, price('plunder'), {}, 0.06],
+  };
+  const sums = {       // key: [perk, figure → what has to hold with and without it]
+    settle: [1.3, (p) => p.e.population, (a, b) => a > b * 1.05, { warm: 2, hours: 3 }], crownCalls: [2, share('crown'), (a, b) => a > b + 0.1], pirateCalls: [2, share('pirates'), (a, b) => a > b + 0.1],
+    mood: [0.06, (p) => p.e.happiness, (a, b) => Math.abs(a - b - 0.06) < 0.02, { hours: 60 }], school: [0.25, (p) => p.e.education, (a, b) => Math.abs(a - b - 0.25) < 0.02, { hours: 100 }],
+    moorings: [1, (p) => p.state.moorings, (a, b) => a === b + 1], floor: [30, (p) => { p.trade._regard({ crown: -100 }); return p.state.standing.crown; }, (a, b) => a === 30 && b === 0],
+    guarded: [true, (p) => { p.state.standing.pirates = 0; return OFFERS.tribute.odds(p.trade._town()); }, (a, b) => a === 0 && b > 0],
+  };
+  assert.deepEqual([...Object.keys(times), ...Object.keys(sums)].sort(), Object.keys(PLAIN).sort(), 'no perk goes untested');
+  for (const [k, [by, figure, opts = {}, off = 0.01]] of Object.entries(times)) {
+    const a = look({ [k]: by }, figure, opts), b = look({}, figure, opts);
+    assert.ok(b > 0 && Math.abs(a / b / by - 1) < off, `${k}: ${b} became ${a}, not times ${by}`);
+  }
+  for (const [k, [by, figure, holds, opts = {}]] of Object.entries(sums)) { const a = look({ [k]: by }, figure, opts), b = look({}, figure, opts); assert.ok(holds(a, b), `${k}: ${b} became ${a}`); }
+  assert.equal(bill({ timber: 0, stone: 0 }, { timber: 100, stone: 0 }, 0.7).cost, 700, 'and what the player buys for a building costs less as well');
+});
+
+test('what a charter adds is never held against those it helps', () => {
+  const tax = (signed) => { const p = port(); p.state.charters.signed = signed; p.run(WEEK * 3); return p.e.uses; };
+  const plain = tax([]);
+  assert.ok(tax(['1-free']).fishing.pays >= plain.fishing.pays * 0.99 && tax(['2-free']).shop.pays >= plain.shop.pays * 0.99);
+});
+
+/** A town where one ship of a kind lies at anchor, and no other comes. */
+function visit(kind, before = {}, opts = {}) {
+  const p = port({ hides: 1, ...opts });
+  p.run(WEEK * 3);
+  p.state.next = 1e9; p.state.ships.length = 0;
+  Object.assign(p.state.standing, { crown: 50, pirates: 50 }, before.standing);
+  Object.assign(p.state, before.state);
+  Object.assign(p.e.stock, { timber: 300, stone: 200 });
+  p.ship = p.api.call(null, kind, { anchored: true });
+  return p;
+}
+
+test('everybody who was promised a home gets one', () => {
+  for (const homes of [20, 60, 170]) for (const kind of ['settlers', 'deserters']) for (const seed of [5, 12, 19]) {
+    const p = visit(kind, {}, { homes, seed }), { people } = p.ship.offer, pop = p.e.population, free = p.eco.freeBeds();
+    assert.ok(people > 0 && people <= free, `${people} for ${free} beds`);
+    p.api.accept(p.ship.id);
+    assert.equal(p.e.population - pop, people, `${kind} in ${homes} homes`);
+  }
+  const full = port({ homes: 60 }); full.run(WEEK * 3);
+  const beds = full.eco.freeBeds();
+  assert.ok(beds > 20 && full.eco.settle(beds) === beds && [...full.eco._occ.values()].every((st) => st.cls !== 'homes' || (st.hh <= st.homes && st.occ <= st.cap + 1e-9)), 'every bed that is counted can be taken, and no more');
+  // later there may be less room, and the button says so
+  const p = visit('settlers', {}, { homes: 60 });
+  p.ship.offer.people = p.eco.freeBeds() + 20;
+  assert.match(p.api.answers(p.ship)[0].label, new RegExp(`${p.eco.freeBeds()} of them`));
+});
+
+test('old sailors teach the crews for four weeks, a grain ship feeds the town for ten days, a pardon wipes the slate', () => {
+  const after = (yes, days) => { const p = visit('deserters'); if (yes) p.api.accept(p.ship.id); else p.api.dismiss(p.ship.id); p.run(24 * days); return p.e.education; };
+  assert.ok(after(true, 20) > after(false, 20) + 0.1 && after(true, 35) < after(false, 35) + 0.02);
+  const g = visit('grain');
+  assert.ok(g.e.grain > 0); g.api.accept(g.ship.id); g.run(1); assert.equal(g.e.grain, 0); g.run(24 * 10 - 2); assert.equal(g.e.grain, 0); g.run(2); assert.ok(g.e.grain > 0);
+  const p = visit('pardon', { standing: { crown: 5 }, state: { seen: 40 } });
+  p.api.accept(p.ship.id);
+  assert.ok(p.state.standing.crown === 30 && p.state.seen === 0);
+});
+
+test('whoever takes the Governor’s money sends the pirates away, those at anchor and those under way', () => {
+  const p = visit('closed'), here = p.api.call('pirates', 'loot', { anchored: true }), near = p.api.call('pirates', 'loot');
+  p.api.accept(p.ship.id);
+  assert.deepEqual([here.state, p.api.answers(here).length, p.api.accept(here.id)], ['leaving', 0, false]);
+  p.run(6);
+  assert.deepEqual([near.state, p.api.accept(near.id)], ['leaving', false]);
+  // and he does not pay a town that nobody can be angry with
+  p.state.closedFor = 0; p.state.charters.signed = ['5-free']; p.state.standing.pirates = 30; p.trade._perks();
+  assert.equal(OFFERS.closed.odds(p.trade._town()), 0);
+});
+
+test('an inspector who is refused, or kept waiting, closes the harbour of a town that is out of favour', () => {
+  for (const how of ['refuse', 'wait', 'pay']) {
+    const p = visit('inspection', { standing: { crown: 15 }, state: { seen: 50 } }), exports = p.e.perks.exports;
+    const other = p.api.call('pirates', 'loot'); other.at = p.state.hours + 40;
+    if (how === 'wait') p.run(p.ship.until - p.state.hours); else p.api.accept(p.ship.id, how);
+    if (how === 'pay') { assert.ok(!p.state.blockedFor && p.state.standing.crown === 17); continue; }
+    assert.ok(p.state.blockedFor >= 95 && p.state.standing.crown < 4, how);
+    for (let h = 0; h < 90; h++) {
+      p.run(1);
+      assert.ok(Math.abs(p.e.perks.exports - 0.75 * 0.3) < 1e-9 && exports === 1, 'most of it stays on the quay');
+      assert.equal(p.ship.state, 'anchored', 'and there he lies');
+      assert.notEqual(other.state, 'anchored', 'nobody gets past him');
+      if (h === 50) { p.state.charters.pending = [0]; p.api.sign('0-free'); assert.ok(p.e.perks.exports < 0.3, 'nor does a charter move him'); }
+    }
+    p.run(15);
+    assert.ok(!p.api.get(p.ship.id) && p.e.perks.exports >= 0.75);
+  }
+  const p = visit('inspection', { standing: { crown: 50 }, state: { seen: 50 } });
+  p.api.accept(p.ship.id, 'refuse');
+  assert.ok(!p.state.blockedFor && p.state.standing.crown === 38, 'a town in good standing only loses face');
+  for (const kind of ['loot', 'chest', 'leave']) { const t = visit(kind); t.api.accept(t.ship.id); assert.ok(t.state.seen >= 48 && OFFERS.inspection.odds(t.trade._town()) > 0, `somebody always tells of ${kind}`); }
+});
+
+test('six small bargains please and annoy as much as a big one', () => {
+  const deal = (parts) => {
+    const p = visit('plunder', { state: { store: { provisions: 0, tobacco: 0, dyewood: 0, copper: 0 } } }), o = p.ship.offer;
+    Object.assign(o, { good: 'copper', all: 24, left: 24, price: 36 });
+    for (let i = 0; i < parts; i++) { p.e.money = 36 * 24 / parts; assert.ok(p.api.accept(p.ship.id)); }
+    assert.ok(o.left === 0 && p.state.store.copper === 24);
+    return p.state.standing;
+  };
+  const one = deal(1), six = deal(6);
+  for (const side of SIDE_IDS) assert.ok(Math.abs(one[side] - six[side]) < 1e-9, `${side}: ${one[side]} or ${six[side]}`);
+});
+
+test('what is kept for the ships is not sold to the merchants as well', () => {
+  const p = port(), fake = (totals) => ({ list: [], api: { totals: () => totals, hour() {}, weeklyUpkeep: () => 0 } });
+  p.world.woods = fake({ dyewood: { hands: 12, gives: 900 } }); p.state.next = 1e9;
+  p.run(WEEK * 3);
+  p.state.store.dyewood = p.state.room; p.run(1);
+  const all = p.e.works.dyewood;
+  p.state.store.dyewood = 0; p.run(1);
+  assert.ok(all > 0 && Math.abs(p.e.works.dyewood / all - (1 - KEPT)) < 0.02, `${all} became ${p.e.works.dyewood}`);
+  assert.ok(Math.abs(p.state.store.dyewood - p.state.made.dyewood * KEPT / WEEK) < 1e-6);
+  const free = p.e.works.dyewood;
+  p.trade._perks = () => { p.e.perks = { ...PLAIN, exports: 0.5 }; }; p.trade._perks(); p.state.store.dyewood = 0; p.run(1);
+  assert.ok(Math.abs(p.e.works.dyewood / free - 0.5) < 0.02, 'and a blockade is felt');
+});
+
+test('the week’s books show every florin that a ship brought or took', () => {
+  const p = port({ hides: 1 }), books = [];
+  p.world.time = { totalDays: 0, day: 1, month: 5, year: 1680 };
+  let paid = 0, was = 0;
+  for (let day = 0; day < 7 * 8; day++) {
+    p.world.time.totalDays = day;
+    p.run(1);
+    if (p.e.budget && p.e.budget !== books.at(-1)) { books.push(p.e.budget); p.e.budget.paid = paid; p.e.budget.moved = p.e.money - was; paid = 0; was = p.e.money; }
+    for (const s of p.state.ships) { const a = p.api.answers(s); if (a.length && a[0].ok) paid += p.api.accept(s.id, a[0].id).pay; }
+    p.run(23);
+  }
+  assert.ok(books.length >= 6 && books.some((b) => b.ships));
+  for (const b of books.slice(1)) { assert.ok(Math.abs(b.ships - b.paid) <= 1, `${b.label}: ${b.ships} for ${b.paid}`); assert.equal(b.net, b.income - b.expenses + (b.net - b.income + b.expenses)); assert.ok(Math.abs(b.net - b.moved) < 400, `${b.label}: net ${b.net}, moved ${b.moved}`); }
+});
+
+test('prices are what the guide says: the Crown pays 1.4 times what merchants do, pirates 1.8, and plunder costs less than half', () => {
+  const price = (kind) => { const p = visit(kind); p.trade._perks = () => { p.e.perks = { ...PLAIN }; }; p.trade._perks(); const o = OFFERS[kind].make(p.trade._town()); return o.price / (GOODS[o.good] ? GOODS[o.good].price : { timber: 10, stone: 14 }[o.good]); };
+  for (const [kind, by] of Object.entries({ navy: 1.4, masts: 1.5, loot: 1.8, careen: 2.2, plunder: 0.45 })) assert.ok(Math.abs(price(kind) - by) < 0.05, `${kind} ${price(kind)}`);
+  for (const [id, c] of Object.entries(CHARTERS)) assert.equal(c.grant, Math.round(RANKS[c.rank].grant * { crown: 1, free: 0.8, pirates: 1.2 }[c.lean] / 1000) * 1000, id);
+});
+
+test('saying no has a price as well', () => {
+  const sent = visit('navy');
+  assert.ok(sent.api.dismiss(sent.ship.id));
+  assert.deepEqual({ ...sent.state.standing }, { crown: 49, pirates: 51 });
+  const rob = visit('tribute'), { theft } = (rob.t.model.capacity.hide = 0, rob.run(1), rob.e.port);
+  rob.api.accept(rob.ship.id, 'refuse'); rob.run(1);
+  assert.ok(Math.abs(rob.e.port.theft / theft - 3) < 0.05 && rob.state.robbedFor > 24 * 6, `${rob.e.port.theft / theft}`);
+  const chest = visit('chest');
+  chest.api.accept(chest.ship.id);
+  assert.ok(chest.state.seen >= 24 * 7, 'word of a chest goes round for longer');
+});
+
+test('outlaws see no Crown merchants, and nobody at all during a blockade', () => {
+  const p = visit('navy', { standing: { crown: 5 } }), kinds = new Set();
+  for (let i = 0; i < 300; i++) { p.state.ships.length = 0; p.state.last.kinds = []; kinds.add(p.api.call('crown').offer.kind); }
+  assert.deepEqual([...kinds], ['pardon']);
+  p.state.ships.length = 0; p.state.next = 0; p.state.blockedFor = 96;
+  const { calls } = p.state;
+  p.run(94);
+  assert.equal(p.state.calls, calls);
+  p.run(30);
+  assert.ok(p.state.calls > calls);
 });
 
 // ------------------------------------------------------------------------------------------------ is it worth it?

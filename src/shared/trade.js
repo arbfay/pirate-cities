@@ -72,23 +72,23 @@ export const RANKS = [
     pirates: { name: 'Articles of the Brethren', says: 'Captains call more often, and sell their plunder a quarter cheaper.', perks: { pirateCalls: 1.4, plunder: 0.75 } },
   } },
   { name: 'Fishing Village', population: 120, grant: 45000, asks: 'Who feeds the town?', charters: {
-    crown: { name: 'Victualling Contract', needs: 20, says: 'The navy’s own grain fleet calls: grain from abroad costs 30 % less.', perks: { grain: 0.7 } },
-    free: { name: 'Right of Common', says: 'Fields and fishermen feed a fifth more people.', perks: { harvest: 1.2 } },
-    pirates: { name: 'Open Taverns', needs: 20, says: 'No closing time. Pubs bring in 60 % more excise, and crews ashore make a fifth more trouble.', perks: { excise: 1.6, trouble: 1.2 } },
+    crown: { name: 'Victualling Contract', needs: 20, says: 'The navy’s own grain fleet calls: grain from abroad costs 40 % less.', perks: { grain: 0.6 } },
+    free: { name: 'Right of Common', says: 'Fields and fishermen feed a quarter more people.', perks: { harvest: 1.25 } },
+    pirates: { name: 'Open Taverns', needs: 20, says: 'No closing time. Pubs bring in 30 % more excise, and crews ashore make a fifth more trouble.', perks: { excise: 1.3, trouble: 1.2 } },
   } },
   { name: 'Trading Post', population: 300, grant: 80000, asks: 'Who may trade here?', charters: {
     crown: { name: 'Licensed Port', needs: 35, says: 'Customs duties bring in 25 % more, and Crown buyers pay 10 % more.', perks: { duties: 1.25, crownPrice: 1.1 } },
-    free: { name: 'Free Market', says: 'Shops keep a quarter more people supplied, and warehouses hold half as much again.', perks: { shops: 1.25, room: 1.5 } },
-    pirates: { name: 'Open Harbour', needs: 35, says: 'One more ship can lie at anchor, and pirates pay 10 % more.', perks: { moorings: 1, piratePrice: 1.1 } },
+    free: { name: 'Free Market', says: 'Shops keep a quarter more people supplied, and warehouses hold a quarter more.', perks: { shops: 1.25, room: 1.25 } },
+    pirates: { name: 'Open Harbour', needs: 35, says: 'Anybody may drop anchor. There is room for one more ship, pirates call a fifth more often, and they pay 10 % more.', perks: { moorings: 1, pirateCalls: 1.2, piratePrice: 1.1 } },
   } },
   { name: 'Harbour Town', population: 700, grant: 130000, asks: 'Who keeps order?', charters: {
-    crown: { name: 'Garrison', needs: 45, says: 'Soldiers at the gate. Theft, and trouble with crews ashore, fall by half.', perks: { theft: 0.5, trouble: 0.5 } },
+    crown: { name: 'Garrison', needs: 45, says: 'Soldiers at the gate. Theft, and trouble with crews ashore, fall by half, and customs duties bring in 15 % more.', perks: { theft: 0.5, trouble: 0.5, duties: 1.15 } },
     free: { name: 'Town Militia', says: 'Neighbours stand watch and mend what is broken. Public buildings cost 15 % less to keep, and crews make a fifth less trouble.', perks: { upkeep: 0.85, trouble: 0.8 } },
-    pirates: { name: 'Captain’s Word', needs: 45, says: 'Nobody steals from the captains’ friends: theft falls by four fifths.', perks: { theft: 0.2 } },
+    pirates: { name: 'Captain’s Word', needs: 45, says: 'Nobody steals from the captains’ friends: theft falls by four fifths. Word gets round, and they call a fifth more often.', perks: { theft: 0.2, pirateCalls: 1.2 } },
   } },
   { name: 'Merchant Port', population: 1500, grant: 220000, asks: 'What is the port known for?', charters: {
     crown: { name: 'Navigation Charter', needs: 55, says: 'Trading houses, curing sheds, tobacco, dye-wood and copper all earn 15 % more.', perks: { exports: 1.15 } },
-    free: { name: 'Guild Charter', says: 'Masters and apprentices come from far away. Crews are better trained, and builders get 30 % more done.', perks: { school: 0.25, builders: 1.3 } },
+    free: { name: 'Guild Charter', says: 'Masters and apprentices come from far away. Crews are better trained, builders get 30 % more done, and customs duties bring in 10 % more.', perks: { school: 0.25, builders: 1.3, duties: 1.1 } },
     pirates: { name: 'Prize Court', needs: 55, says: 'Captured cargo is sold here. Plunder costs a third less, and pirates pay 15 % more.', perks: { plunder: 0.67, piratePrice: 1.15 } },
   } },
   { name: 'Free Port', population: 3000, grant: 350000, asks: 'Whose flag flies over it?', charters: {
@@ -100,5 +100,5 @@ export const RANKS = [
 /** Every charter by id: { id, rank, lean, grant, name, says, needs, perks }. */
 export const CHARTERS = {};
 RANKS.forEach((rank, i) => { for (const [lean, c] of Object.entries(rank.charters)) { const id = `${i}-${lean}`; CHARTERS[id] = Object.assign(c, { id, rank: i, lean, needs: c.needs || 0, grant: Math.round(rank.grant * { crown: 1, free: 0.8, pirates: 1.2 }[lean] / 1000) * 1000 }); } });
-/** How signing one goes down with either side. */
-export const SIGNED = { crown: { crown: 8, pirates: -6 }, free: { crown: 0, pirates: 0 }, pirates: { crown: -6, pirates: 8 } };
+/** How signing one goes down with either side. The one it leans to does not think more of the town for it, or a row of charters would open the door for each other. */
+export const SIGNED = { crown: { crown: 0, pirates: -6 }, free: { crown: 0, pirates: 0 }, pirates: { crown: -6, pirates: 0 } };
