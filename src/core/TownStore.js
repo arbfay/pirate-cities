@@ -49,7 +49,7 @@ export const fileName = ({ name, date }) => `${`${name} ${date}`.replace(/[^\p{L
 /** Somebody else may have written the file: what is shown of it has to be what it says it is. */
 export async function fromFile(file) {
   let data = null;
-  try { data = JSON.parse(await file.text()); } catch { /* no saved town, whatever it is */ }
+  if (file.size < 5e7) try { data = JSON.parse(await file.text()); } catch { /* no saved town, whatever it is */ }
   const why = !data || data.game !== GAME ? 'This file is not a town saved by the game.' : trouble(data.town);
   if (why) throw new Error(why);
   const { info: i = {}, town } = data, words = (v, or) => (typeof v === 'string' && v ? v.slice(0, 60) : or), number = (v) => (Number.isFinite(v) ? v : 0);

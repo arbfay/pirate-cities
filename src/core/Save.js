@@ -52,6 +52,8 @@ export class Saves {
     const why = trouble(town);
     if (why) throw new Unopened(why);
     while (town.version < VERSION) town = UPDATES[town.version](town);
+    // a town without its fields, because their module is out of order today, would soon be saved that way
+    if (Object.keys(town.parts).some((n) => !this.parts[n])) throw new Unopened('Part of the game did not start. Reload the page and try again.');
     const { world, events } = this, unmute = events.mute(['notification', 'audio:sfx']);
     try {
       world.landing = town.landing;

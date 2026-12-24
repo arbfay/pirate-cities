@@ -27,6 +27,9 @@ const setLoading = (fraction, text) => {
   try { menuModule?.setProgress?.(fraction, text); } catch (_) { /* the menu must never block boot */ }
 };
 
+/** What a promise comes to, or null if it fails or takes too long: a browser that stores nothing must still start the game. */
+const soon = (promise, ms) => Promise.race([promise, new Promise((ok) => setTimeout(ok, ms, null))]).catch(() => null);
+
 async function boot() {
   const canvas = document.getElementById('game');
   const config = new Config();
@@ -63,12 +66,12 @@ async function boot() {
   engine.onAfterRender(() => input.endFrame());
 
   // --- a saved town: asked for before the page was loaded again, or chosen on the start screen ---
-  let saved = config.showcase || config.headless ? null : await towns.asked().catch(() => null);
+  let saved = config.showcase || config.headless ? null : await soon(towns.asked(), 20000);
 
   // --- start screen: runs BEFORE module init so it can choose the seed the world is built from ---
   if (config.menu && !saved) {
     try {
-      ctx.towns = await towns.list().catch(() => []);
+      ctx.towns = (await soon(towns.list(), 3000)) || [];
       const menu = await import('./modules/menu/index.js');
       ctx.modules.menu = menu;
       menuModule = menu;
@@ -172,7 +175,6 @@ async function boot() {
   if (saved) {
     setLoading(0.92, 'Everybody back to their places');
     try {
-      if (Object.values(ctx.moduleStatus).some((s) => !s.ok)) throw new Unopened('The game itself did not start properly. Reload the page and try again.');
       world.saves.read(saved.town);
     } catch (err) { sorry(saved, err); return; }
     saved.town = saved.text = null;

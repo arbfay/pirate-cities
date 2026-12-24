@@ -3,8 +3,8 @@
  *
  * The game saves by itself: every EVERY seconds if anything has happened, when the player looks away from the page, and before
  * it is loaded again. A town has one place for that, so there is always one, up to date. `copy()` puts one beside it that stays as it
- * is; going on from a copy starts a place of its own. Nothing is saved before the player has done something: a visit to the demo
- * port leaves no trace.
+ * is; going on from a copy starts a place of its own. Nothing is saved unasked before the player has done something, so a look at the
+ * demo port leaves no trace.
  *
  *   now({ quiet }) → true or false      copy()      file()      leave() to the start screen      again(url) the page anew, same town
  *   state → { at, busy, why }           `why` it is not being saved, in words
@@ -92,7 +92,7 @@ async function put(town, text) {
 /** Calls while a save is under way wait for that one, and then see whether anything is left to do. */
 async function now({ quiet = false } = {}) {
   if (!live) return false;
-  if (working) { await working; if (sign() === seen) return !state.why; }
+  while (working) { await working; if (sign() === seen) return !state.why; }
   const work = async () => {
     state.busy = true;
     await look();
@@ -134,7 +134,7 @@ async function file() {
 
 /** Back to the start screen. If the town could not be saved the player has been told, and stays. */
 async function leave() {
-  if (!(await now({ quiet: true }))) return false;
+  if (touched && !(await now({ quiet: true }))) return false;
   const url = new URL(window.location.href), quality = url.searchParams.get('quality');
   live = false;
   window.location.assign(url.pathname + (quality ? `?quality=${quality}` : ''));
