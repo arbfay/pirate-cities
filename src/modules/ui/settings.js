@@ -23,17 +23,17 @@ export function createSettings(hud) {
     tooltip.attach(b, { icon: ic, title: label, desc });
     townRow.appendChild(b);
   }
-  const leaveBtn = h('button.fc-btn.danger', { onClick: () => keep().leave({ anyway: true }) }, svg(icon('ship')), 'Leave without saving');
-  const townSection = h('div.fc-set-section', h('div.fc-set-label', 'Your town', savedLabel), townRow, savedHint, leaveBtn);
+  const leaveRow = h('div.fc-set-row', h('button.fc-btn.danger', { onClick: () => keep().leave({ anyway: true }) }, svg(icon('ship')), 'Leave without saving'));
+  const townSection = h('div.fc-set-section', h('div.fc-set-label', 'Your town', savedLabel), townRow, savedHint, leaveRow);
   function ago(at) {
     const min = Math.floor((Date.now() - at) / 60000), [n, one, many] = min < 60 ? [min, 'a minute', 'minutes'] : min < 2880 ? [Math.floor(min / 60), 'an hour', 'hours'] : [Math.floor(min / 1440), 'a day', 'days'];
-    return n < 1 ? 'Saved just now' : `Saved ${n === 1 ? one : `${n} ${many}`} ago`;
+    return n < 1 ? 'just now' : `${n === 1 ? one : `${n} ${many}`} ago`;
   }
   function refreshTown() {
     const s = keep() && keep().state;
     if (!s) { townSection.style.display = 'none'; return; }
-    setText(savedLabel, s.busy ? 'Saving …' : s.at ? ago(s.at) : 'Not saved yet');
-    leaveBtn.style.display = s.stuck ? '' : 'none';
+    setText(savedLabel, s.busy ? 'Saving …' : s.at ? `${s.why ? 'Last saved' : 'Saved'} ${ago(s.at)}` : 'Not saved yet');
+    leaveRow.style.display = s.stuck ? '' : 'none';
     setText(savedHint, s.why ? `${s.why} ${s.help}` : 'Towns are kept in this browser. Clearing its data clears them too.');
     setClass(savedHint, 'is-bad', !!s.why);
   }

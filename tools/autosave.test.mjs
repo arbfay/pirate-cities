@@ -111,6 +111,17 @@ test('a full disk: told once while playing, every time the player wants to leave
   assert.equal(t.api.state.why, null); assert.equal(t.api.state.stuck, false);
 });
 
+test('whoever saves a town untouched wants to keep it', async () => {
+  fresh();
+  const t = await town();
+  shelves.full = true;
+  assert.equal(await t.api.now(), false);
+  assert.equal(await t.api.leave(), false);
+  shelves.full = false;
+  page.hide(); await wait();
+  assert.deepEqual(await t.kept(), ['Port']);
+});
+
 test('a part of the game that cannot be saved is no secret', async () => {
   fresh();
   const t = await town();

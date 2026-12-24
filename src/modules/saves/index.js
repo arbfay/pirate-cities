@@ -19,7 +19,7 @@ import { fmtDate } from '../ui/dom.js';
 export const name = 'saves';
 
 const EVERY = 120, FIRST = 20, PICTURE = [320, 180];       // seconds on the wall: a slow computer counts fewer in the game
-const FILE = 'You can still save it to a file, from the settings.', AGAIN = 'What was saved before is safe: load the page again to go on from there.';
+const FILE = 'You can still save it to a file, from the settings.';
 let ctx = null, info = null, touched = false, seen = '', acts = 0, last = 0, picture = null, wanted = [], warned = false, working = null, live = false, alone = false;
 const state = { at: 0, busy: false, why: null, help: '', stuck: false };
 
@@ -94,11 +94,13 @@ async function put(more) {
     return { town, what };
   } catch (err) {
     state.why = !text ? 'Something in the game has gone wrong.' : err && err.name === 'QuotaExceededError' ? 'The browser has no room left for it.' : 'The browser does not let the game store anything.';
-    state.help = text ? FILE : AGAIN;
+    state.help = text ? FILE : goBack();
     console.warn('[saves]', err);
     return null;
   }
 }
+/** What to do when the town cannot even be written down. */
+const goBack = () => (state.at ? 'What was saved before is safe: load the page again to go on from there.' : 'None of it is saved yet.');
 const tell = (kind, title, text, more) => ctx.events.emit('notification', { kind, title, text, ...more });
 
 /**
@@ -107,6 +109,7 @@ const tell = (kind, title, text, more) => ctx.events.emit('notification', { kind
  */
 async function now({ quiet = false, leaving = false } = {}) {
   if (!live) return false;
+  if (!quiet) touched = true;                                      // whoever asks for it wants to keep it
   while (working) { await working; if (sign() === seen) return !state.why; }
   const work = async () => {
     state.busy = true;
@@ -146,7 +149,7 @@ async function file() {
   let town = null, blob = null;
   try { town = describe(); blob = store.toFile(town, ctx.world.saves.write()); } catch (err) {
     console.warn('[saves]', err);
-    tell('warning', 'No file was made', `Something in the game has gone wrong. ${AGAIN}`);
+    tell('warning', 'No file was made', `Something in the game has gone wrong. ${goBack()}`);
     return false;
   }
   const a = document.createElement('a'), url = URL.createObjectURL(blob);
