@@ -600,6 +600,7 @@
 .fc-harbour-btn { overflow: visible; }
 .fc-harbour-btn .fc-badge { position: absolute; top: 6px; left: calc(50% + 9px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; color: #13272b; background: #ffd98a; transform: scale(0); transition: transform 0.2s var(--fc-ease); }
 .fc-harbour-btn.has-ships .fc-badge { transform: scale(1); }
+.fc-harbour-btn.has-ships .fc-key { visibility: hidden; }
 
 /* =====================================================================
    SHORTCUTS OVERLAY

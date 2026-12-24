@@ -36,7 +36,7 @@ Poly Haven sets are `color`, `normal` and `arm` (red = ambient occlusion, green 
 
 Reduced from the originals (fewer triangles, smaller textures, quantised attributes): read them through
 `src/shared/bakeModel.js`, which widens the attributes and merges the primitives. The ships are hulls only; masts and
-sails come from `src/demo/rig.js`.
+sails come from `src/modules/harbour/rig.js`.
 
 | Folder | Used for | Source |
 |---|---|---|
