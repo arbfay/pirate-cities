@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { game, reopen } from './game.mjs';
+import { plantField } from '../src/modules/farms/layout.js';
+import { yardOf } from '../src/modules/works/layout.js';
 
 /** Where two pieces of plain data part, the first few places. */
 function differences(a, b, path = '', out = []) {
@@ -14,8 +16,25 @@ function differences(a, b, path = '', out = []) {
 const same = (a, b, what) => assert.deepEqual(differences(a, b), [], what);
 const parts = (g) => JSON.parse(g.world.saves.write()).parts;
 const ships = ({ world }) => world.harbour.api.ships().map((s) => [s.id, s.ship.state, Math.round(s.x * 10), Math.round(s.z * 10), Math.round(s.yaw * 100)]);
+/**
+ * What is drawn, group by group: how many shapes, their corners, and how high these lie. The ground to the letter; what lies on it
+ * is laid afresh when a town is opened, on ground that may have been levelled next door since, so it only has to be about right.
+ */
+function drawn({ scene }) {
+  const groups = new Map();
+  for (const top of scene.children) top.traverse((m) => {
+    const p = m.isMesh && m.geometry.attributes.position;
+    if (!p) return;
+    let high = 0;
+    for (let i = 0; i < p.count; i++) high += p.getY(i);
+    const name = `${top.name}/${m.name}`, g = groups.get(name) || [0, 0, 0];
+    groups.set(name, [g[0] + 1, g[1] + p.count, g[2] + high]);
+  });
+  return Object.fromEntries([...groups].sort().map(([name, [n, corners, high]]) => [name, [n, corners, Math.round(name.startsWith('terrain') ? high : high / corners)]]));
+}
 /** The town seen from outside: nothing in here asks what gets saved. */
-const look = ({ world: w, sets }) => ({
+const look = (g, { world: w, sets } = g) => ({
+  drawn: drawn(g), yards: [w.farms, w.woods, w.quarries].flatMap(({ list }) => list.map(({ id, yard: { x, z, yaw } }) => [id, x, z, yaw])),
   ground: Array.from(w.terrain.api.heightmap.data), trees: w.terrain.api.trees.map((t) => t.alive * Math.fround(t.size)), cleared: Array.from(w.terrain.api.vegetation.clearMask), fine: w.terrain.api.chunks.chunks.map((c) => !!c.fine),
   houses: w.buildings.list.map(({ id, type, level, state, x, y, z, height, floors, residents, jobs, prints, stacks }) => ({ id, type, level, state, x, y, z, height, floors, residents, jobs, prints, stacks })),
   plots: w.zones.api.lotsFor().map((l) => [l.id, l.type, l.buildingId, l.poly]), cells: w.zones.api.cellsInRect(-900, -900, 900, 900).map((c) => [c.x, c.z, c.type, c.lotId]),
@@ -38,9 +57,9 @@ async function settle() {
   does('work', () => w.zones.api.paintRect(L.x + 20, L.z - 130, L.x + 170, L.z + 130, 'craft'));
   does('quay', () => w.zones.api.paintRect(L.x - 170, L.z - 130, L.x + 170, L.z + 130, 'wharf'));
   does('well', () => w.services.api.place('well', L.x - 40, L.z + 20, silent));
-  /** Draw on the closest ground that will do. */
-  const draw = (api, use, size, free = { ...silent, free: true }) => {
-    for (let r = 40; r < 700; r += 20) for (let a = 0; a < 6.2; a += 0.35) {
+  /** Draw on the closest ground that will do, `from` metres away at least. */
+  const draw = (api, use, size, from = 40, free = { ...silent, free: true }) => {
+    for (let r = from; r < 900; r += 20) for (let a = 0; a < 6.2; a += 0.35) {
       const x = L.x + Math.cos(a) * r, z = L.z + Math.sin(a) * r, shape = { a: { x, z }, b: { x: x + size, z: z + size } };
       const s = dry(x, z) && api.survey(shape, use, { free: true });
       if (s && s.ok && s.reached !== false) return does(use, () => api.create(shape, use, free));
@@ -48,8 +67,12 @@ async function settle() {
     return null;
   };
   live(24 * 6);
-  const drawn = [draw(w.farms.api, 'tobacco', 50), draw(w.woods.api, 'timber', 90), draw(w.woods.api, 'dyewood', 50), draw(w.quarries.api, 'stone', 60), draw(w.quarries.api, 'stone', 45), draw(w.parks.api, 'grove', 30)];
-  assert.ok(drawn.every(Boolean), `every kind of land is drawn: ${drawn.map((d) => d && d.id)}`);
+  const drawn = [draw(w.farms.api, 'tobacco', 50), draw(w.woods.api, 'timber', 90), draw(w.woods.api, 'dyewood', 50), draw(w.quarries.api, 'stone', 60), draw(w.quarries.api, 'stone', 45, 200), draw(w.parks.api, 'grove', 30)];
+  assert.equal(new Set(drawn.map((d) => d.id)).size, 6, `every kind of land is drawn: ${drawn.map((d) => d && d.id)}`);
+  for (const { region: { bounds: b }, yard, x, z } of [drawn[0], drawn[1]]) {                                 // along the far side of the field and the wood
+    const side = yard.x > x ? b.x0 - 15 : b.x1 + 15;
+    does('street', () => w.roads.api.build([{ x: side, z: z - 30 }, { x: side, z: z + 30 }], 'local'));
+  }
   let benches = 0;
   for (const b of w.buildings.list) for (let i = 0; i < 4; i++) { const u = (i % 2 - 0.5) * b.w * 0.6, v = (i < 2 ? 0.36 : -0.36) * b.d, s = Math.sin(b.yaw), c = Math.cos(b.yaw); if (w.parks.api.decorate('bench', b.x + u * c + v * s, b.z - u * s + v * c, { free: true, silent: true })) benches++; }
   live(24 * 14);
@@ -66,6 +89,8 @@ test('the real town comes back as it was, stays that way, and lives on the same'
   const t = await settled(), { world: w } = t, text = w.saves.write(), was = JSON.parse(text).parts, seen = look(t);
   assert.ok(w.buildings.list.length > 25 && w.buildings.list.some((b) => b.level > 1) && w.buildings.list.some((b) => b.type === 'wharf'), 'houses, better houses and warehouses');
   assert.ok(t.benches > 20 && w.harbour.api.jetties.length && w.woods.list[0].stand < 0.8 && w.woods.api.groundAt(...t.left) < 0.99, 'benches, jetties, felled trees, and ground that remembers them');
+  const [wood] = w.woods.list, [field] = w.farms.list;
+  for (const [{ yard }, today] of [[wood, yardOf(w, wood, 9)], [field, plantField(w, { ...field, yard: null }).yard]]) assert.ok(Math.hypot(yard.x - today.x, yard.z - today.z) > 4, 'a new crew would put its yard somewhere else by now');
   const back = await reopen(text);
   same(seen, look(back), 'it looks the same');
   same(was, parts(back), 'and it is the same');
@@ -82,6 +107,14 @@ test('the real town comes back as it was, stays that way, and lives on the same'
   assert.equal(back.world.history.undo(), 'street');
   same(before.ground, Array.from(back.world.terrain.api.heightmap.data));
   same(before.houses.map((b) => b.id).sort(), back.world.buildings.list.map((b) => b.id).sort());
+
+  // the page may be closed in the very frame a street goes through a wood
+  const { x, area, region: { bounds } } = back.world.woods.list[0], z = bounds.z0 + 4;
+  back.world.history.run('street', () => back.world.roads.api.build([{ x: x - 45, z }, { x: x + 45, z }], 'local'));
+  const three = (p) => ({ woods: p.woods, farms: p.farms, parks: p.parks }), at = three(parts(back));
+  back.frames(5);
+  assert.ok(back.world.woods.list[0].area < area - 50, 'the street takes its share of the wood');
+  same(at, three(parts(back)));
 });
 
 test('other trees are planted for another graphics setting, and the town makes room for them', async () => {
@@ -98,7 +131,10 @@ test('other trees are planted for another graphics setting, and the town makes r
 test('a house or two may be lost on the way, and the player hears of it; a town without its houses is not opened at all', async () => {
   const saved = JSON.parse((await settled()).world.saves.write()), { list } = saved.parts.buildings, all = list.length;
   list[2].lotId = 'lot9999'; list[5].type = 'casino';
+  const { yaw, x, z, id, extra } = list[7], [s, c] = [Math.sin(yaw), Math.cos(yaw)], { w, d } = extra.site;
+  extra.poly = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(([u, v]) => ({ x: x + u * w * c + v * d * s, z: z - u * w * s + v * d * c }));      // its plot has changed since it was built
   const back = await reopen(JSON.stringify(saved));
+  same(extra.poly, parts(back).buildings.list.find((b) => b.id === id).extra.poly, 'it remembers what it was laid out on');
   assert.equal(back.world.buildings.list.length, all - 2);
   assert.deepEqual(back.notes.map((n) => n.title), ['2 houses are gone']);
   assert.ok(back.world.zones.api.lotsFor().every((l) => l.buildingId == null || back.world.buildings.api.get(l.buildingId)), 'their plots are free');

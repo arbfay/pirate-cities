@@ -33,13 +33,16 @@ export function createTopBar(hud) {
   cityName.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); cityName.blur(); }
     if (e.key === 'Escape') { cityName.textContent = eco.cityName; cityName.blur(); }
-    e.stopPropagation();
+    if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
   });
-  cityName.addEventListener('blur', () => {
+  const rename = () => {
     const v = cityName.textContent.trim().slice(0, 32) || eco.cityName;
-    cityName.textContent = v;
     if (v !== eco.cityName) { eco.cityName = v; events.emit('city:renamed', v); }
-  });
+    return v;
+  };
+  cityName.addEventListener('blur', () => { cityName.textContent = rename(); });
+  // a name half typed counts when the page is left, before the town is saved
+  for (const going of ['visibilitychange', 'pagehide']) window.addEventListener(going, () => { if (document.activeElement === cityName) rename(); }, true);
   const tierEl = h('b', milestoneName(eco));
   const msFill = h('i');
   const brandSub = h('div.fc-brand-sub', h('span.fc-ms-badge', svg(icon('trophy')), tierEl), h('div.fc-ms-progress', msFill));

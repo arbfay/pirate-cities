@@ -4,11 +4,13 @@
  * The game saves by itself: every EVERY seconds if anything has happened (a new town after FIRST), when the player looks away
  * from the page, and before it is loaded again. A town has one place for that, always up to date. `copy()` puts one beside it that
  * stays as it is; going on from a copy starts a place of its own. Nothing is saved unasked before the player has done something, so
- * a look at the demo port leaves no trace.
+ * a look at the demo port or at a copy leaves no trace.
  *
- *   now({ quiet }) → true or false      copy()      file()      leave() to the start screen      again(url) the page anew, same town
- *   state → { at, busy, why }           `why` it is not being saved, in words
+ *   now({ quiet, leaving }) → true or false      copy()      file()      again(url) the page anew, same town
+ *   leave({ anyway }) to the start screen        state → { at, busy, why, help, stuck }
+ *       `why` it is not being saved and what `help`s, in words; `stuck`: the player wanted to leave and could not
  *
+ * Whatever a player does that cannot be undone says so with `player:acted`; the rest is told by the history.
  * Events: town:saved { at, why }.
  */
 import * as store from '../../core/TownStore.js';
@@ -16,27 +18,35 @@ import { fmtDate } from '../ui/dom.js';
 
 export const name = 'saves';
 
-const EVERY = 120, FIRST = 20, PICTURE = [320, 180];
-let ctx = null, info = null, touched = false, seen = '', calls = 0, timer = 0, picture = null, wanted = [], warned = false, working = null, live = false;
-const state = { at: 0, busy: false, why: null };
+const EVERY = 120, FIRST = 20, PICTURE = [320, 180];       // seconds on the wall: a slow computer counts fewer in the game
+const FILE = 'You can still save it to a file, from the settings.', AGAIN = 'What was saved before is safe: load the page again to go on from there.';
+let ctx = null, info = null, touched = false, seen = '', acts = 0, last = 0, picture = null, wanted = [], warned = false, working = null, live = false, alone = false;
+const state = { at: 0, busy: false, why: null, help: '', stuck: false };
 
 export async function init(c) {
   ctx = c;
-  const { world, events, engine, cameraController, opened } = ctx;
-  info = opened ? { ...opened, copy: false, id: opened.copy ? store.newId() : opened.id } : { id: store.newId(), copy: false, demo: ctx.config.demo };
+  const { world, events, engine, cameraController, config, opened } = ctx, kept = !!opened && !(opened.info.copy || opened.taken || opened.file);
+  info = opened ? { ...opened.info, copy: false, id: kept ? opened.info.id : store.newId() } : { id: store.newId(), copy: false, demo: config.demo };
   picture = info.picture || null;
-  if (opened && !opened.copy) state.at = opened.savedAt;
-  touched = !!opened;
+  if (kept) state.at = info.savedAt;
+  touched = kept || !!(opened && opened.file);
+  alone = !config.headless && !config.showcase;            // pages made for pictures and tests save only when told to
   store.ready();
+  store.claim(info.id);
   Object.assign(world.saves, { api: { now, copy, file, leave, again, state } });
   world.saves.keep('view', {
     save: () => { const { target: { x, y, z }, distance, yaw, pitch } = cameraController.getView(), game = window.__game; return { at: { target: { x, y, z }, distance, yaw, pitch }, presets: info.demo && game ? game.presets : null }; },
     load: ({ at, presets }) => { cameraController.setView(at, true); if (presets && window.__game) Object.assign(window.__game.presets, presets); },
   });
-  events.on('history:changed', (p) => { if (p.undo || p.did) touched = true; });
-  events.on('city:renamed', () => { touched = true; });
-  events.on('trade:changed', () => { calls++; });
-  events.on('game:ready', () => { live = true; hold(); });
+  const acted = () => { acts++; if (live) touched = true; };       // the demo port is built the way a player would
+  events.on('history:changed', (p) => { if (p.undo || p.did) acted(); });
+  events.on('city:renamed', acted);
+  events.on('player:acted', acted);
+  events.on('trade:changed', () => { acts++; });
+  events.on('game:ready', () => {
+    live = true; last = performance.now();
+    if (opened && opened.taken) events.emit('notification', { kind: 'info', title: 'Open in two places', text: 'This town is open in another window as well. From here on they are two towns, each saved on its own.' });
+  });
   engine.onAfterRender(() => { if (wanted.length && engine.renderEnabled) { picture = paint(engine.renderer.domElement) || picture; for (const go of wanted.splice(0)) go(); } });
   document.addEventListener('visibilitychange', away);
   window.addEventListener('pagehide', away);
@@ -44,28 +54,17 @@ export async function init(c) {
   window.addEventListener('pageshow', (e) => { if (e.persisted) window.location.reload(); });
 }
 
-/** Nobody else may write over this town: if it is open in another tab as well, this one goes on beside it. */
-function hold() {
-  if (!navigator.locks) return;
-  navigator.locks.request(`pirate-cities.${info.id}`, { ifAvailable: true }, (lock) => {
-    if (lock) return new Promise(() => {});                        // held until the page goes
-    info.id = store.newId(); state.at = 0;
-    ctx.events.emit('notification', { kind: 'info', title: 'Open in two places', text: 'This town is open in another tab as well. From here on they are two towns, each saved on its own.' });
-    return hold();
-  }).catch(() => {});
-}
-
-export function update(dt) {
-  timer += dt;
-  if (!live || timer < (state.at ? EVERY : FIRST) || ctx.input.drag) return;
-  timer = 0;
+export function update() {
+  const t = performance.now();
+  if (!live || !alone || t - last < (state.at ? EVERY : FIRST) * 1000 || ctx.input.drag) return;
+  last = t;
   if (touched && sign() !== seen) now({ quiet: true });
 }
 
 /** Changes whenever there is something new to save. */
 function sign() {
   const { world: w } = ctx, e = w.economy;
-  return [calls, w.time.elapsedGameSeconds, w.time.hour, w.env.weather, e.money, e.cityName, w.roads.version, w.zones.version, w.services.version, w.parks.version, w.farms.version, w.woods.version, w.quarries.version, Object.values(e.taxRate)].join('|');
+  return [acts, w.time.elapsedGameSeconds, w.time.hour, w.env.weather, e.money, e.cityName, w.roads.version, w.zones.version, w.buildings.version, w.services.version, w.parks.version, w.farms.version, w.woods.version, w.quarries.version, Object.values(e.taxRate)].join('|');
 }
 
 function describe(more) {
@@ -83,69 +82,97 @@ function paint(canvas) {
 /** The canvas can only be read right after it was drawn on. */
 const look = () => new Promise((go) => { wanted.push(go); setTimeout(go, 500); });
 
-async function put(town, text) {
-  try { await store.put(town, text); state.why = null; } catch (err) {
-    state.why = err && err.name === 'QuotaExceededError' ? 'The browser has no room left for it.' : 'The browser does not let the game store anything.';
+/** Puts the town away as it is this moment, all in one go: the page may be closing. → { town, what } or null, and then `state.why` */
+async function put(more) {
+  let text = null;
+  try {
+    const town = describe(more);
+    text = ctx.world.saves.write();
+    const what = sign();
+    await store.put(town, text);
+    Object.assign(state, { why: null, help: '', stuck: false });
+    return { town, what };
+  } catch (err) {
+    state.why = !text ? 'Something in the game has gone wrong.' : err && err.name === 'QuotaExceededError' ? 'The browser has no room left for it.' : 'The browser does not let the game store anything.';
+    state.help = text ? FILE : AGAIN;
     console.warn('[saves]', err);
+    return null;
   }
-  return !state.why;
 }
+const tell = (kind, title, text, more) => ctx.events.emit('notification', { kind, title, text, ...more });
 
-/** Calls while a save is under way wait for that one, and then see whether anything is left to do. */
-async function now({ quiet = false } = {}) {
+/**
+ * `quiet` when the game saves by itself: then only trouble is told, and once. `leaving` when the player is on the way out.
+ * Calls while a save is under way wait for that one, and then see whether anything is left to do.
+ */
+async function now({ quiet = false, leaving = false } = {}) {
   if (!live) return false;
   while (working) { await working; if (sign() === seen) return !state.why; }
   const work = async () => {
     state.busy = true;
     await look();
-    const town = describe(), text = ctx.world.saves.write(), what = sign(), ok = await put(town, text);
+    const done = await put();
     state.busy = false;
-    if (ok) { state.at = town.savedAt; seen = what; warned = false; touched = true; timer = 0; }
+    last = performance.now();
+    if (done) { state.at = done.town.savedAt; seen = done.what; warned = false; touched = true; }
     ctx.events.emit('town:saved', { at: state.at, why: state.why });
-    if (ok && !quiet) ctx.events.emit('notification', { kind: 'success', title: `${town.name} is saved`, life: 2600, quiet: true });
-    if (!ok && (!quiet || !warned)) { warned = true; ctx.events.emit('notification', { kind: 'warning', title: 'The town is not being saved', text: `${state.why} You can still save it to a file, from the settings.` }); }
-    return ok;
+    if (done && !quiet && !leaving) tell('success', `${done.town.name} is saved`, '', { life: 2600, quiet: true });
+    if (!done && !(quiet && warned)) { warned = true; tell('warning', leaving ? 'Still here: the town could not be saved' : 'The town is not being saved', `${state.why} ${state.help}`); }
+    return !!done;
   };
   working = work();
   try { return await working; } finally { working = null; state.busy = false; }
 }
 
 /** The player looks away, perhaps for good: no time for a new picture, or for anything else that has to wait. */
-function away() {
-  if (!live || !touched || document.visibilityState !== 'hidden' || sign() === seen) return;
-  const town = describe(), text = ctx.world.saves.write();
+function away(e) {
+  if (!live || !alone || !touched || (e.type !== 'pagehide' && document.visibilityState !== 'hidden') || sign() === seen) return;
+  const going = put();
   seen = sign();
-  put(town, text).then((ok) => { if (ok) state.at = town.savedAt; else seen = ''; ctx.events.emit('town:saved', { at: state.at, why: state.why }); });
+  going.then((done) => { if (done) state.at = done.town.savedAt; else seen = ''; ctx.events.emit('town:saved', { at: state.at, why: state.why }); });
 }
 
 async function copy() {
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});     // somebody means to keep this
   await look();
-  const town = describe({ id: store.newId(), copy: true }), ok = await put(town, ctx.world.saves.write());
-  ctx.events.emit('notification', ok ? { kind: 'success', title: 'A copy is put aside', text: `${town.name} on ${town.date}. You find it on the start screen, under your towns.` } : { kind: 'warning', title: 'No copy was made', text: state.why });
-  return ok;
+  const done = await put({ id: store.newId(), copy: true });
+  if (done) tell('success', 'A copy is put aside', `${done.town.name} on ${done.town.date}. You find it on the start screen, under your towns.`);
+  else tell('warning', 'No copy was made', `${state.why} ${state.help}`);
+  return !!done;
 }
 
 async function file() {
   await look();
-  const town = describe(), a = document.createElement('a'), url = URL.createObjectURL(store.toFile(town, ctx.world.saves.write()));
+  let town = null, blob = null;
+  try { town = describe(); blob = store.toFile(town, ctx.world.saves.write()); } catch (err) {
+    console.warn('[saves]', err);
+    tell('warning', 'No file was made', `Something in the game has gone wrong. ${AGAIN}`);
+    return false;
+  }
+  const a = document.createElement('a'), url = URL.createObjectURL(blob);
   a.href = url; a.download = store.fileName(town);
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
 }
 
-/** Back to the start screen. If the town could not be saved the player has been told, and stays. */
-async function leave() {
-  if (touched && !(await now({ quiet: true }))) return false;
+/**
+ * Back to the start screen. If the town cannot be saved the player is told, and stays, unless it is to be `anyway`.
+ * Until the page has really gone the town lives on, and `away` sees to whatever still happens in it.
+ */
+async function leave({ anyway = false } = {}) {
+  if (touched && !anyway && !(await now({ leaving: true }))) { state.stuck = true; return false; }
   const url = new URL(window.location.href), quality = url.searchParams.get('quality');
-  live = false;
   window.location.assign(url.pathname + (quality ? `?quality=${quality}` : ''));
   return true;
 }
-/** Load the page again under another address and go on with this town. */
+/** Load the page again under another address and go on with this town, or with the copy it was a look at. */
 async function again(url) {
-  if (await now({ quiet: true })) { store.askFor(info.id); live = false; window.location.assign(url); return true; }
-  return false;
+  const look = !touched && ctx.opened;
+  if (!look && !(await now({ leaving: true }))) return false;
+  store.askFor(look ? ctx.opened.info.id : info.id);
+  window.location.assign(url);
+  return true;
 }
 
 export function dispose() { document.removeEventListener('visibilitychange', away); window.removeEventListener('pagehide', away); }

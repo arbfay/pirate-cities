@@ -71,7 +71,8 @@ async function boot() {
   // --- start screen: runs BEFORE module init so it can choose the seed the world is built from ---
   if (config.menu && !saved) {
     try {
-      ctx.towns = (await soon(towns.list(), 3000)) || [];
+      const shelves = towns.list().then((list) => ({ list }), () => ({ list: [], refused: true }));
+      ctx.towns = (await soon(shelves, 3000)) || { list: [], later: shelves };
       const menu = await import('./modules/menu/index.js');
       ctx.modules.menu = menu;
       menuModule = menu;
@@ -104,7 +105,7 @@ async function boot() {
       config.seed = world.seed = saved.town.seed;
       world.rng = makeRng(world.seed);
       config.demo = false;
-      ctx.opened = saved.info;
+      ctx.opened = { ...saved, text: null, town: null };
     } catch (err) { sorry(saved, err); return; }
   }
 

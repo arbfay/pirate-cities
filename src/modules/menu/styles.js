@@ -197,6 +197,7 @@ export const CSS = /* css */`
   .fm-root[data-phase="towns"] .fm-stage {padding:8px 0}
   .fm-root[data-phase="towns"] .fm-towns {padding:16px 14px}
   #fm-towns-list {max-height:none}
+  .fm-towns .fm-land-go {position:sticky;bottom:0;margin:0 -6px -8px;padding:10px 6px 8px;background:linear-gradient(#ecd1a000,#ecd1a0 10px)}
   .fm-town {grid-template-columns:96px minmax(0,1fr);gap:8px 12px}
   .fm-town > img,.fm-town > i {width:96px;height:62px}
   .fm-town-acts {grid-column:1/-1;justify-content:flex-end}

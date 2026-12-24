@@ -8,7 +8,7 @@
  * Contract (called by core):
  *   showStartScreen(ctx) -> Promise<{ mode:'new'|'demo', seed:number, cityName:string, quality?:string,
  *                                     landing?:{ x, z, name } }>      `landing` is where a new town starts
- *                        or { mode:'open', saved:{ info, text } }     a saved town; `ctx.towns` lists those there are
+ *                        or { mode:'open', saved }     a saved town (core/TownStore); `ctx.towns` = { list, refused, later } are those there are
  *   setProgress(fraction, text)   optional, mirrors the core loading bar
  *   hide()
  *
@@ -168,7 +168,7 @@ export function showStartScreen(ctx) {
   // ---- saved towns --------------------------------------------------------------------------
   const start = () => { root.dataset.phase = 'choose'; (els.lastBtn.hidden ? els.newBtn : els.lastBtn).focus({ preventScroll: true }); };
   const shelf = createShelf(root, {
-    towns: ctx.towns || [],
+    towns: ctx.towns || { list: [] },
     onOpen: (saved) => {
       if (!root || !['choose', 'towns'].includes(root.dataset.phase)) return;
       world.time.paused = wasPaused;
@@ -177,6 +177,7 @@ export function showStartScreen(ctx) {
       if (resolveChoice) { const r = resolveChoice; resolveChoice = null; r({ mode: 'open', saved }); }
     },
     onBack: () => { goOn(); start(); },
+    onMore: () => { if (root) goOn(); },
   });
   const browse = (excuse) => { root.dataset.phase = 'towns'; root.scrollTop = 0; shelf.show(excuse); };
   /** The town played last goes first. */
@@ -191,7 +192,7 @@ export function showStartScreen(ctx) {
   };
   goOn();
   on(els.lastBtn, 'click', async () => { await shelf.open(shelf.last); if (root && root.dataset.phase === 'choose') browse(`${shelf.last.name} cannot be read any more. The browser may have cleared it.`); });
-  on($('#fm-shelf'), 'click', () => { browse(); $('#fm-towns-back').focus({ preventScroll: true }); });
+  on($('#fm-shelf'), 'click', () => browse());
   if (why) browse(why);
 
   // a new town first asks where to land; without a chart to pick from the game finds a place itself

@@ -48,7 +48,7 @@ export async function game({ seed = 1337, quality = 'low' } = {}) {
   const sim = modules.simulation.api;
   const frame = (dt = 1 / 60) => { engine.frame++; engine.elapsed += dt; for (const m of MODULES) if (modules[m].update) try { modules[m].update(dt, engine.elapsed); } catch (err) { errors.push(`${m}: ${err.message}`); } };
   return {
-    world, events, sim, sets, notes, errors, frame,
+    world, events, sim, sets, notes, errors, scene, frame,
     frames: (n, dt) => { for (let i = 0; i < n; i++) frame(dt); },
     /** Hours of the town's life, one frame each. */
     live: (hours) => { Object.assign(world.time, { speed: 0, paused: true }); for (let i = 0; i < hours; i++) { sim.tick(60); frame(); } },

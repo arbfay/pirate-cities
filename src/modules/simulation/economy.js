@@ -250,6 +250,7 @@ export class Economy {
     const r = clamp(Number(rate) || 0, 0, 0.3);
     this.world.economy.taxRate[cls] = r;
     this.recomputeRates();
+    this.events.emit('player:acted');
     this.events.emit('economy:changed', this.world.economy);
     return true;
   }

@@ -171,7 +171,7 @@ The game saves your town by itself, every two minutes and whenever you close or 
 
 - **Keep a copy** puts the town as it is now aside, before you try something daring. Going on from a copy leaves the copy as it was.
 - **Save to a file** lets you keep a town somewhere safe, move it to another computer or give it to a friend. **Your towns** on the start screen opens it again.
-- **Start screen** saves and goes back to your list of towns.
+- **Start screen** saves your town and goes back to the start screen, where **Your towns** lists them all.
 
 Towns are kept in your browser, so clearing its data clears them too, and some browsers do that by themselves if you stay away for a while. Save a town you care about to a file. You cannot undo what you did before a town was closed.
 

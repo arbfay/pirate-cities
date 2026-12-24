@@ -69,6 +69,7 @@ export class Trade {
   }
   _tell(n) { if (!this.economy.quiet) this.events.emit('notification', n); }
   /** Not while weeks go by at once: whoever runs them says so once, afterwards (simulation/index.js). */
+  _acted() { this.events.emit('player:acted'); }
   _changed(ship) { if (!this.economy.quiet) this.events.emit('trade:changed', { ship: ship || null, trade: this.state }); }
 
   // ------------------------------------------------------------------------------------------------ the passing of time
@@ -182,6 +183,7 @@ export class Trade {
     if (t.closedFor > 0) for (const s of [...t.ships]) if (s.side === 'pirates' && s.state === 'anchored') this._sail(s);
     this._perks();
     this._changed(ship);
+    this._acted();
     this.events.emit('economy:changed', this.world.economy);
     return { pay };
   }
@@ -191,6 +193,7 @@ export class Trade {
     if (!ship || ship.state !== 'anchored' || (!ship.over && OFFERS[ship.offer.kind].unasked)) return false;
     if (!ship.over && !ship.offer.got) this._regard({ [ship.side]: -1, [SIDES[ship.side].other]: 1 });
     this._sail(ship);
+    this._acted();
     return true;
   }
   /** Florins earned from a side in the last week; what was spent on their goods counts against it. */
@@ -223,6 +226,7 @@ export class Trade {
     this._tell({ kind: 'milestone', title: `${c.name} signed`, text: `${c.says} ƒ${fmt(c.grant)} goes into the treasury.` });
     this.economy.recomputeRates();
     this._changed();
+    this._acted();
     this.events.emit('economy:changed', this.world.economy);
     return true;
   }

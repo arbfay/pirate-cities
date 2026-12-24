@@ -152,7 +152,14 @@ export async function init(ctx) {
 
   // ---------- keyboard shortcuts (keydown so modifiers are exact; camera keys stay in core Input) ----------
   window.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyS') { e.preventDefault(); if (!e.repeat && world.saves.api) world.saves.api.now(); return; }
+    // the letter on the key, wherever it lies; only an alphabet without an S goes by the place
+    const saves = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === 's' : e.code === 'KeyS';
+    if (saves && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      if (e.target.isContentEditable) e.target.blur();             // a name just typed is part of it
+      if (!e.repeat && world.saves.api) world.saves.api.now();
+      return;
+    }
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
     const code = e.code || e.key;
     let handled = true;

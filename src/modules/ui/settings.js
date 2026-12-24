@@ -19,17 +19,22 @@ export function createSettings(hud) {
     ['save', 'Save to a file', 'To keep it safe, move it to another computer or give it to somebody. The start screen opens it again.', () => keep().file()],
     ['ship', 'Start screen', 'Saves the town and goes back to the start screen. There you find all your towns, and can start another.', () => keep().leave()],
   ]) {
-    const b = h('button.fc-btn', { onClick: async () => { b.disabled = true; try { await act(); } finally { b.disabled = false; refresh(); } } }, svg(icon(ic)), label);
+    const b = h('button.fc-btn', { onClick: async () => { b.disabled = true; try { await act(); } finally { b.disabled = false; if (document.activeElement === document.body) b.focus(); refresh(); } } }, svg(icon(ic)), label);
     tooltip.attach(b, { icon: ic, title: label, desc });
     townRow.appendChild(b);
   }
-  const townSection = h('div.fc-set-section', h('div.fc-set-label', 'Your town', savedLabel), townRow, savedHint);
+  const leaveBtn = h('button.fc-btn.danger', { onClick: () => keep().leave({ anyway: true }) }, svg(icon('ship')), 'Leave without saving');
+  const townSection = h('div.fc-set-section', h('div.fc-set-label', 'Your town', savedLabel), townRow, savedHint, leaveBtn);
+  function ago(at) {
+    const min = Math.floor((Date.now() - at) / 60000), [n, one, many] = min < 60 ? [min, 'a minute', 'minutes'] : min < 2880 ? [Math.floor(min / 60), 'an hour', 'hours'] : [Math.floor(min / 1440), 'a day', 'days'];
+    return n < 1 ? 'Saved just now' : `Saved ${n === 1 ? one : `${n} ${many}`} ago`;
+  }
   function refreshTown() {
     const s = keep() && keep().state;
     if (!s) { townSection.style.display = 'none'; return; }
-    const min = Math.floor((Date.now() - s.at) / 60000);
-    setText(savedLabel, s.busy ? 'Saving …' : !s.at ? 'Not saved yet' : min < 1 ? 'Saved just now' : min === 1 ? 'Saved a minute ago' : `Saved ${min} minutes ago`);
-    setText(savedHint, s.why ? `${s.why} Save it to a file to keep it.` : 'Towns are kept in this browser. Clearing its data clears them too.');
+    setText(savedLabel, s.busy ? 'Saving …' : s.at ? ago(s.at) : 'Not saved yet');
+    leaveBtn.style.display = s.stuck ? '' : 'none';
+    setText(savedHint, s.why ? `${s.why} ${s.help}` : 'Towns are kept in this browser. Clearing its data clears them too.');
     setClass(savedHint, 'is-bad', !!s.why);
   }
 
@@ -71,13 +76,13 @@ export function createSettings(hud) {
     qualityBtns[q] = b;
     qualitySeg.appendChild(b);
   }
-  function setQuality(q) {
+  async function setQuality(q) {
     if (q === engine.quality.name) return;
     const url = new URL(window.location.href);
     url.searchParams.set('quality', q);
-    hud.toasts.push({ kind: 'info', title: `Switching to ${q} quality`, text: 'The town is saved, and opens again in a moment.', life: 2500, quiet: true });
-    if (keep()) keep().again(url.toString());                        // without a save it stays as it is: a prettier view is not worth a town
-    else window.location.assign(url.toString());
+    if (!keep()) window.location.assign(url.toString());
+    else if (await keep().again(url.toString())) hud.toasts.push({ kind: 'info', title: `Switching to ${q} quality`, text: 'The town opens again in a moment.', life: 2500, quiet: true });
+    // without a save it stays as it is, and has said so: a prettier view is not worth a town
   }
   const toggles = h('div.fc-toggles');
   const toggleDefs = [

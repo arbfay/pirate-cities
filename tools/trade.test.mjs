@@ -16,7 +16,7 @@ const WEEK = 24 * 7;
 /** A port of finished houses, with public buildings that reach everybody as far as `cover` says, and ships that call. */
 function port({ seed = 5, homes = 60, cover = {}, hides = 0, uses = {}, money = 300000 } = {}) {
   const t = town(), { world } = t, e = world.economy, notes = [];
-  const events = { emit: (type, n) => { if (type === 'notification') notes.push(n); } };
+  const events = { acted: 0, emit: (type, n) => { if (type === 'notification') notes.push(n); if (type === 'player:acted') events.acted++; } };
   Object.assign(e, { money, cityName: 'Testport' });
   const cov = { well: 0.9, granary: 0.9, pub: 0.6, church: 0.6, guild: 0.4, watch: 0.7, customs: 0.7, ...cover };
   Object.assign(t.model, { rawCoverageAt: (x, z, id) => cov[id] });
@@ -31,7 +31,7 @@ function port({ seed = 5, homes = 60, cover = {}, hides = 0, uses = {}, money = 
     world.buildings.list.push({ id: ++id, type, level: 2, state: 'built', x: (id % 20) * 30, z: Math.floor(id / 20) * 30, w: 24, d: 32, residents: USES[type].zone === 'homes' ? cap : 0, jobs: USES[type].zone === 'homes' ? 0 : cap });
   }
   const run = (hours, each) => { for (let h = 0; h < hours; h++) { for (let m = 0; m < 60; m++) eco.minute(); ranks.tick(); if (each) each(h); } };
-  return { t, world, e, eco, trade, api: trade.api, ranks, state: e.trade, notes, run };
+  return { t, world, e, eco, trade, api: trade.api, ranks, state: e.trade, notes, events, run };
 }
 
 test('every kind of goods, offer and charter says what it is, and shows a picture of its own', () => {
@@ -413,4 +413,16 @@ test('trading with ships pays, whichever side a town leans to, and both lose the
   assert.ok(crown.made > idle.made * 1.1 && pirates.made > idle.made * 1.1);
   assert.ok(crown.standing.crown > crown.standing.pirates + 20);
   assert.ok(pirates.standing.pirates > pirates.standing.crown + 20);
+});
+
+test('whatever the player does that cannot be undone is told, for the town to be saved; what happens by itself is not', () => {
+  const p = port(), { api, events } = p;
+  p.run(WEEK);
+  assert.equal(events.acted, 0);
+  const ship = () => api.call('crown', 'settlers', { anchored: true }).id;
+  p.state.charters.pending.push(1);
+  [() => p.eco.setTax('market', 0.12), () => api.accept(ship()), () => api.dismiss(ship()), () => api.sign('1-free')].forEach((act, n) => {
+    assert.ok(act());
+    assert.equal(events.acted, n + 1);
+  });
 });
