@@ -46,11 +46,12 @@ export class ParksModel extends Areas {
   // ------------------------------------------------------------------ laying out
   _laid(park, change) {
     park.layout = layOut(this.world, park.region, { style: park.style, seed: park.seed });
-    park.upkeep = Math.round(park.area / 100 * PARK_STYLES[park.style].upkeep);
+    park.upkeep = this._upkeep(park);
     for (const d of this.decor) if (this.at(d.x, d.z) === park) d.park = park.id; else if (d.park === park.id) d.park = null;
     this.onArea(park, 'laid');
     this._bump(change, park);
   }
+  _upkeep({ area, style }) { return Math.round(area / 100 * PARK_STYLES[style].upkeep); }
   _gone(park) { this.onArea(park, 'gone'); }
   _spared(park) { if (park.layout.gates.length < 2) this._laid(park, 'changed'); }       // a new street may be a new way in
 
@@ -179,6 +180,22 @@ export class ParksModel extends Areas {
   }
   _sown(d) { const c = this.world.land.at(d.x, d.z); return !!c && c.kind !== 'park' && isArea(c.kind); }
   _plotted(d) { return ((this.world.services && this.world.services.list) || []).some((s) => s.plot && inPoly(s.plot.poly, d.x, d.z) && inRect(s, d.x, d.z, 0.5)); }
+
+  // ------------------------------------------------------------------ saved towns (see core/Save)
+  _keeps(park) { const { layout: { gates, blind, yaw }, extras, ...own } = super._keeps(park); return { ...own, as: { gates, blind, yaw } }; }
+  _opened(park) {
+    const { style, seed, as } = park;
+    delete park.as;
+    park.layout = layOut(this.world, park.region, { style, seed, as });
+    park.upkeep = this._upkeep(park);
+    this.onArea(park, 'opened');
+  }
+  save() { return { ...super.save(), decor: this.decor }; }
+  load({ decor, ...areas }) {
+    for (const d of decor) if (DECOR[d.type]) { this.decor.push(d); this._byId.set(d.id, d); }
+    super.load(areas);
+    this.onDecor();
+  }
 
   // ------------------------------------------------------------------ undo (see core/History)
   _facts(p) { return { seed: p.seed, cleared: p.cleared.slice() }; }

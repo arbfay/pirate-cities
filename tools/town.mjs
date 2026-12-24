@@ -10,9 +10,11 @@ import { QuarriesModel } from '../src/modules/works/quarries.js';
 import { rectPoly } from '../src/shared/plots.js';
 
 export const CURVE = { curve: 'bezier' };
-export function town() {
+/** `bus`: a real EventBus, for modules that listen; without one events go nowhere. */
+export function town(bus = null) {
   const world = new World({ mapSize: 2048, seed: 7, time: 12, weather: 'clear' }), notes = [];
-  const events = { emit: (type, n) => { if (type === 'notification') notes.push(n); if (type === 'roads:changed') grid.dirty = true; } };
+  const events = bus || { emit: (type, n) => { if (type === 'notification') notes.push(n); if (type === 'roads:changed') grid.dirty = true; } };
+  if (bus) { bus.on('notification', (n) => notes.push(n)); bus.on('roads:changed', () => { grid.dirty = true; }); }
   const net = new RoadNetwork(world, events);
   world.roads.api = { build: (p, t = 'local', o) => net.build(p, t, o), remove: (i) => net.remove(i), nearest: (x, z, d) => net.nearest(x, z, d), sampleEdge: (i, t, s) => net.sampleEdge(i, t, s) };
   const grid = new ZoneGrid(world, events);

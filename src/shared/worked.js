@@ -36,6 +36,8 @@ export class Worked extends Areas {
   }
   /** What earlier work has left of this ground, on average. */
   _known(region) { return this._left.read(region, (v, at) => this.since(v, this._hours - at), this.is.fresh); }
+  /** Is this ground a crew has worked and left? */
+  leftAt(x, z) { return !this.at(x, z) && !!this._left.at(x, z); }
   groundAt(x, z) {
     const area = this.at(x, z), left = area ? null : this._left.at(x, z);
     return area ? area[this.is.ground] : left ? this.since(left.value, this._hours - left.at) : this.is.fresh;
@@ -99,6 +101,15 @@ export class Worked extends Areas {
   }
   _turned() {}
   weeklyUpkeep() { return this.list.reduce((n, a) => n + (a.reached ? a.upkeep : 0), 0); }
+
+  // ------------------------------------------------------------------ saved towns (see core/Save)
+  save() { return { ...super.save(), hours: this._hours, left: this._left.save() }; }
+  load({ hours, left, ...areas }) { this._hours = hours; this._left.load(left); super.load(areas); }
+  _opened(area) {
+    const now = this.measure(area.region, area.use);
+    for (const k in now) if (!(k in area) || k === 'hands' || k === 'upkeep') area[k] = now[k];      // crew and cost go by today's catalogue
+    this.onArea(area, 'opened');
+  }
 
   // ------------------------------------------------------------------ undo (see core/History)
   _facts(area) { return { value: area[this.is.ground], size: area.area, at: this._hours }; }

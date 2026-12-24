@@ -19,6 +19,7 @@ export class WoodLook {
     this.fallow = new Set();     // trees of woods that were given up, still growing back
     this.stumps = null;
     this.dirty = false;
+    this.strange = false;        // a saved town came back among other trees than it was saved with
   }
 
   init() {
@@ -36,10 +37,38 @@ export class WoodLook {
   get trees() { const { api } = this.ctx.world.terrain; return (api && api.trees) || []; }
   _resize(bounds, fn) { const { api } = this.ctx.world.terrain; return api && api.resizeTrees ? api.resizeTrees(bounds, fn) : 0; }
 
+  _in(wood) {
+    const mine = [];
+    this._resize(wood.region.bounds, (t, i) => { if (wood.region.inside(t.x, t.z)) mine.push(i); return null; });
+    return mine;
+  }
+
+  /** In which order trees fall, and which are still growing back, for a saved town (core/Save). */
+  save() { return { mark: this._mark, order: [...this.rank], fallow: [...this.fallow] }; }
+  get _mark() { const { api } = this.ctx.world.terrain; return api ? api.treeMark : null; }
+  /** Before its woods come back. Other trees may be planted by now (another graphics setting): then they are put in order anew. */
+  load({ mark, order, fallow }) {
+    this.strange = mark !== this._mark;
+    if (!this.strange) { this.rank = new Map(order); this.fallow = new Set(fallow); }
+  }
+  opened(wood, yard) {
+    if (this.strange) { this.laid(wood, yard); return; }
+    this.shown.set(wood.id, { stand: -1, yard, trees: new Set(this._in(wood).filter((i) => this.rank.has(i))), bounds: wood.region.bounds });
+    this.show(wood);
+  }
+  /** After its woods are back: strange trees that grow on ground a crew has left. */
+  settle() {
+    if (this.strange) this.trees.forEach((t, i) => {
+      if (t.horizon || !this.model.leftAt(t.x, t.z)) return;
+      this.rank.set(i, (hash2(Math.round(t.x * 10), Math.round(t.z * 10)) & 1023) / 1023);
+      this.fallow.add(i);
+    });
+    this.regrow();
+  }
+
   /** A crew has new ground: give its trees their order, those already felled first. */
   laid(wood, yard) {
-    const mine = [], list = [];
-    this._resize(wood.region.bounds, (t, i) => { if (wood.region.inside(t.x, t.z)) { mine.push(i); list.push(t); } return null; });
+    const mine = this._in(wood), list = mine.map((i) => this.trees[i]);
     const r = ranks(list, yard), order = mine.map((i, n) => ({ i, v: r[n] + (list[n].size < 0.5 ? 2 : 0) + (Math.hypot(list[n].x - yard.x, list[n].z - yard.z) < yard.r ? 1 : 0) })).sort((a, b) => a.v - b.v);
     order.forEach(({ i }, n) => { this.rank.set(i, order.length > 1 ? n / (order.length - 1) : 1); this.fallow.delete(i); });
     this.shown.set(wood.id, { stand: -1, yard, trees: new Set(mine), bounds: wood.region.bounds });

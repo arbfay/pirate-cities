@@ -81,6 +81,9 @@ export class QuarryLook {
     api.terrace(region.bounds, RISE, (x, z) => (had && had.has(Math.round(z + h) * N + Math.round(x + h)) ? -1 : region.edge(x, z)), (x, z) => 1.3 * Math.sin(x * 0.041 + z * 0.023) + 0.8 * Math.sin(z * 0.067 - x * 0.031));
   }
 
+  /** A saved town's quarry: its benches are in the ground already. */
+  dug(region) { this.cut.set(region, true); }
+
   build(quarry) {
     this.drop(quarry.id);
     const { terrain } = this.ctx.world, { region, use } = quarry, b = region.bounds, green = use === 'ore' ? 1 : quarry.ore > 0.2 ? 0.35 : 0;

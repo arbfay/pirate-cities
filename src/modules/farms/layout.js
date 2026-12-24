@@ -4,6 +4,7 @@
  *
  *   plantField(world, field) → { plants: [{ x, z, yaw, tall }…], items: [{ kind, x, z, yaw, s }…], yard: { x, z, r } }
  *
+ * The yard goes where the street is closest, unless `field.yard` says where it has been all along.
  * Rows run along `field.yaw`, ROW metres apart, in bands of BAND rows; every third band is a low crop (beans among the
  * maize). The ground shader in look.js draws its furrows by the same rule: `rowOf` and `lowBand` must agree with it.
  */
@@ -20,8 +21,8 @@ export function plantField(world, field, { density = 1 } = {}) {
   const { region, yaw, use, seed } = field, rng = makeRng(seed >>> 0), { cells, window: win } = region;
   const at = (k) => { const i = k % win.N; return { x: i - win.h, z: (k - i) / win.N - win.h }; };
   // the yard: the roomiest spot close to the street
-  let yard = null, best = Infinity;
-  for (let q = 0; q < cells.length; q += 7) {
+  let yard = field.yard || null, best = Infinity;
+  for (let q = 0; !field.yard && q < cells.length; q += 7) {
     const p = at(cells[q]), e = region.edge(p.x, p.z);
     if (e < 5 || e > 9) continue;
     const road = [6, 9, 12, 16, 22, 30].find((r) => world.land.nearRoad(p.x, p.z, r)) || 60, score = road + Math.hypot(p.x - region.x, p.z - region.z) * 0.03;

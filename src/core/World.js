@@ -59,6 +59,8 @@ export class World {
     this.coast = new Coast(this);
     /** Undo and redo of what the player does (see History); null in a world without a player. */
     this.history = null;
+    /** The town as text and back (see Save); null likewise. */
+    this.saves = null;
     /** Zoning — filled by the zoning module. */
     this.zones = { version: 0, lots: [], api: null };
     /** Buildings — filled by the buildings module. */

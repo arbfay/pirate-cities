@@ -8,6 +8,7 @@
  * Contract (called by core):
  *   showStartScreen(ctx) -> Promise<{ mode:'new'|'demo', seed:number, cityName:string, quality?:string,
  *                                     landing?:{ x, z, name } }>      `landing` is where a new town starts
+ *                        or { mode:'open', saved }     a saved town (core/TownStore); `ctx.towns` = { list, refused, later } are those there are
  *   setProgress(fraction, text)   optional, mirrors the core loading bar
  *   hide()
  *
@@ -26,6 +27,8 @@ import { suggestName, randomSeed } from './names.js';
 import { makeHeightSource } from './heightsource.js';
 import { paintRelief } from './Minimap.js';
 import { createLanding, LANDING_MARKUP } from './landing.js';
+import { createShelf, lineOf, SHELF_MARKUP } from './towns.js';
+import { excused } from '../../core/TownStore.js';
 
 export const name = 'menu';
 
@@ -71,6 +74,7 @@ export function showStartScreen(ctx) {
   root.className = 'fm-root';
   root.dataset.phase = 'choose';
   root.innerHTML = markup(seed0, suggestName(seed0), name0, currentQuality);
+  const why = excused();
   document.body.appendChild(root);
 
   const $ = (sel) => root.querySelector(sel);
@@ -83,6 +87,7 @@ export function showStartScreen(ctx) {
     qnote: $('#fm-qnote'),
     newBtn: $('#fm-new'),
     demoBtn: $('#fm-demo'),
+    lastBtn: $('#fm-last'),
     loadName: $('#fm-load-name'),
     loadMeta: $('#fm-load-meta'),
     bar: $('#fm-bar'),
@@ -152,13 +157,44 @@ export function showStartScreen(ctx) {
     const seed = seedNow();
     const cityName = els.nameInput.value.trim().slice(0, 28) || suggestName(seed);
     world.time.paused = wasPaused;
-    enterLoading(mode, seed, cityName, landing);
+    enterLoading(mode, { name: cityName, seed, landing });
     watchCoreProgress(events);
     const choice = { mode, seed, cityName, quality: currentQuality };
     if (landing) choice.landing = { x: landing.x, z: landing.z, name: landing.name };
     if (resolveChoice) { const r = resolveChoice; resolveChoice = null; r(choice); }
   };
   on(els.demoBtn, 'click', () => choose('demo'));
+
+  // ---- saved towns --------------------------------------------------------------------------
+  const start = () => { root.dataset.phase = 'choose'; (els.lastBtn.hidden ? els.newBtn : els.lastBtn).focus({ preventScroll: true }); };
+  const shelf = createShelf(root, {
+    towns: ctx.towns || { list: [] },
+    onOpen: (saved) => {
+      if (!root || !['choose', 'towns'].includes(root.dataset.phase)) return;
+      world.time.paused = wasPaused;
+      enterLoading('open', saved.info);
+      watchCoreProgress(events);
+      if (resolveChoice) { const r = resolveChoice; resolveChoice = null; r({ mode: 'open', saved }); }
+    },
+    onBack: () => { goOn(); start(); },
+    onMore: () => { if (root) goOn(); },
+  });
+  const browse = (excuse) => { root.dataset.phase = 'towns'; root.scrollTop = 0; shelf.show(excuse); };
+  /** The town played last goes first. */
+  const goOn = () => {
+    const { last } = shelf;
+    els.lastBtn.hidden = !last;
+    root.dataset.last = last ? '1' : '';
+    if (!last) return;
+    els.lastBtn.querySelector('img').src = last.picture || '/assets/menu/crest.svg';
+    els.lastBtn.querySelector('b').textContent = `Continue ${last.name}`;
+    els.lastBtn.querySelector('span span').textContent = lineOf(last);
+  };
+  goOn();
+  on(els.lastBtn, 'click', async () => { await shelf.open(shelf.last); if (root && root.dataset.phase === 'choose') browse(`${shelf.last.name} cannot be read any more. The browser may have cleared it.`); });
+  on($('#fm-shelf'), 'click', () => browse());
+  if (why) browse(why);
+
   // a new town first asks where to land; without a chart to pick from the game finds a place itself
   const landing = createLanding(root, { onLand: (place) => choose('new', place), onBack: () => { root.dataset.phase = 'choose'; els.newBtn.focus({ preventScroll: true }); } });
   let opening = false;
@@ -179,8 +215,9 @@ export function showStartScreen(ctx) {
   // ---- keyboard -----------------------------------------------------------------------------
   on(document, 'keydown', (e) => {
     if (!root) return;
-    if (e.key === 'Escape' && root.dataset.phase === 'land') { root.querySelector('#fm-back').click(); return; }
-    if (e.key !== 'Tab' || !['choose', 'land'].includes(root.dataset.phase)) return;
+    const back = { land: '#fm-back', towns: '#fm-towns-back' }[root.dataset.phase];
+    if (e.key === 'Escape' && back) { root.querySelector(back).click(); return; }
+    if (e.key !== 'Tab' || !(back || root.dataset.phase === 'choose')) return;
     const f = focusables();
     if (!f.length) return;
     const first = f[0], last = f[f.length - 1];
@@ -189,7 +226,7 @@ export function showStartScreen(ctx) {
   });
 
   world.time.paused = true;
-  setTimeout(() => { if (els && els.newBtn) els.newBtn.focus({ preventScroll: true }); }, 80);
+  setTimeout(() => { if (root && root.dataset.phase === 'choose') start(); }, 80);
 
   return new Promise((resolve) => { resolveChoice = resolve; });
 }
@@ -251,10 +288,12 @@ function applyQuality(q, ctx) {
   setTimeout(() => window.location.replace(url.toString()), 380);
 }
 
-function enterLoading(mode, seed, cityName, landing) {
+function enterLoading(mode, town) {
+  const { name: cityName, seed, landing } = town;
   root.dataset.phase = 'loading';
+  root.dataset.mode = mode;
   els.loadName.textContent = cityName;
-  els.loadMeta.textContent = mode === 'demo' ? `Demo port · seed ${seed}` : `${landing ? landing.name : 'Empty map'} · seed ${seed}`;
+  els.loadMeta.textContent = mode === 'open' ? lineOf(town) : mode === 'demo' ? `Demo port · seed ${seed}` : `${landing ? landing.name : 'Empty map'} · seed ${seed}`;
   progress = { target: 0.03, shown: 0, text: mode === 'demo' ? 'Waking the port' : 'Shaping the land', stamp: performance.now(), timer: 0 };
   paintProgress();
   progress.timer = setInterval(tickProgress, 180);
@@ -365,6 +404,7 @@ function markup(seed, suggested, cityName, quality) {
     </header>
 
     <form id="fm-form" class="fm-choose" novalidate>
+      <button class="fm-last" id="fm-last" type="button" hidden><img src="/assets/menu/crest.svg" alt="" width="104" height="58"><span><b></b><span></span></span></button>
       <div class="fm-chart">
         <div class="fm-fields">
           <label for="fm-name">City name</label>
@@ -385,10 +425,16 @@ function markup(seed, suggested, cityName, quality) {
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="5" r="3"/><path d="M16 8v20M10 11h12M4 20q12 16 24 0M4 24v-5l5 1m14 0 5-1v5"/></svg>
         Found a city
       </button>
-      <button class="fm-choice" id="fm-demo" type="button">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 21h26l-5 6H8zM15 21V3l7 2-7 2M12 7 5 18h7zM19 9l8 9h-8z"/></svg>
-        Explore demo port
-      </button>
+      <div class="fm-pair">
+        <button class="fm-choice" id="fm-demo" type="button">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 21h26l-5 6H8zM15 21V3l7 2-7 2M12 7 5 18h7zM19 9l8 9h-8z"/></svg>
+          Demo port
+        </button>
+        <button class="fm-choice" id="fm-shelf" type="button">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 13V9q0-4 4-4h16q4 0 4 4v4M4 13h24v13H4zM13 13v5h6v-5M16 15v1"/></svg>
+          Your towns
+        </button>
+      </div>
       <fieldset class="fm-quality">
         <legend>Graphics quality</legend>
         <div class="fm-seg">${q}</div>
@@ -396,6 +442,7 @@ function markup(seed, suggested, cityName, quality) {
       </fieldset>
     </form>
     ${LANDING_MARKUP}
+    ${SHELF_MARKUP}
     <div class="fm-load">
       <div class="fm-era">Making landfall</div>
       <h2 id="fm-load-name"></h2>

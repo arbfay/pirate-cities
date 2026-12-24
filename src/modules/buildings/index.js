@@ -19,6 +19,7 @@
  * (two LOD rings). Growth advances with the game clock (world.time.elapsedGameSeconds).
  */
 import * as THREE from 'three';
+import { Unopened } from '../../core/Save.js';
 import { makeRng, hash2, hashString } from '../../shared/random.js';
 import { createMaterials } from './materials.js';
 import { makeGeometries } from './geometry.js';
@@ -458,6 +459,47 @@ const keeper = {
   },
 };
 
+const same = (p, q) => p === q || (!!p && !!q && p.length === q.length && p.every((a, i) => a.x === q[i].x && a.z === q[i].z));
+/**
+ * The houses of a saved town (see core/Save), in the order they stand in. What a house looks like and holds follows from its seed,
+ * its level and the plot it was laid out on, `poly` where that has changed since. The ground under it is as it was.
+ */
+let homeless = 0;
+const saved = {
+  save: () => ({
+    next: nextId, rng: rng.state, clock: { lastGameT, growthAcc, dayAcc, reconcileAcc },
+    list: ctxRef.world.buildings.list.map((b) => {
+      const { height, floors, residents, jobs, stacks, chimneys, prints, ...own } = b, { lot, site, duration, minCap, plinth } = entries.get(b.id);
+      return { ...own, extra: { duration, minCap, plinth, site: { w: site.w, d: site.d }, poly: lot && same(site.poly, lot.poly) ? null : site.poly } };
+    }),
+  }),
+  load({ next, rng: state, clock, list }) {
+    const lots = new Map(currentLots().map((l) => [l.id, l]));
+    homeless = 0;
+    nextId = next;
+    rng.state = state;
+    ({ lastGameT, growthAcc, dayAcc, reconcileAcc } = clock);
+    for (const { extra: { duration, minCap, plinth, site, poly }, ...b } of list) {
+      const lot = lots.get(b.lotId);
+      if (!lot || !TYPES.includes(b.type)) { homeless++; continue; }
+      const e = { b, lot, site: { ...site, x: b.x, z: b.z, yaw: b.yaw, poly: poly || lot.poly }, recipe: null, refs: [], detail: null, detailStep: -1, plinth, duration, minCap };
+      applyRecipe(e);
+      entries.set(b.id, e);
+      byLot.set(lot.id, e);
+      lot.buildingId = b.id;
+      ctxRef.world.buildings.list.push(b);
+      gridAdd(e);
+      mount(e);
+    }
+    for (const lot of lots.values()) if (lot.buildingId != null && !entries.has(lot.buildingId)) lot.buildingId = null;
+    if (homeless > Math.max(2, list.length / 20)) throw new Unopened('Its houses no longer fit on their plots.');       // better closed than empty
+    detailDirty = true;
+    bump();
+    emit('buildings:changed');
+  },
+  start() { if (homeless) ctxRef.events.emit('notification', { kind: 'warning', title: homeless > 1 ? `${homeless} houses are gone` : 'A house is gone', text: 'It no longer fitted on its plot when the town was opened. The plot is free to build on.' }); },
+};
+
 /**
  * How much faster than steady state the next lot fills, given how small the city still is and how
  * few lots are competing for the same first builder. 1 once the city stands on its own feet — this
@@ -739,6 +781,7 @@ export async function init(ctx) {
   };
   world.buildings.api = api;
   if (world.history) world.history.keep('buildings', keeper);
+  if (world.saves) world.saves.keep('buildings', saved);
 
   offs.push(events.on('zones:changed', () => { detailDirty = true; reconcile(currentLots()); }));
   offs.push(events.on('entity:selected', (p) => {

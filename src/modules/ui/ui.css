@@ -530,6 +530,8 @@
 .fc-toggle.is-on .sw { background: var(--fc-accent); border-color: transparent; }
 .fc-toggle.is-on .sw::after { transform: translateX(13px); }
 .fc-set-row { display: flex; gap: 6px; }
+.fc-set-wrap { display: grid; grid-template-columns: 1fr 1fr; }
+.fc-set-hint.is-bad { color: #ffb38a; }
 
 /* =====================================================================
    TREASURY — taxes and the weekly accounts (a dropdown like the settings)

@@ -203,6 +203,27 @@ export class ServicesModel {
     return true;
   }
 
+  /** The public buildings of a saved town (see core/Save), and how well they coped when it was saved. */
+  save() {
+    const { strain, demandServed, funding } = this;
+    return { next: this._nextId, strain, demandServed, funding, list: this.list.map((b) => Object.fromEntries(Object.entries(b).filter(([k]) => k[0] !== '_'))) };
+  }
+  load({ next, strain, demandServed, funding, list }) {
+    this._nextId = next;
+    this.funding = funding;
+    for (const rec of list) if (SERVICE_TYPES[rec.type]) {
+      const { radius, capacity, upkeep, workers } = SERVICE_TYPES[rec.type];
+      Object.assign(rec, { radius, capacity, upkeep, workers });     // what it does goes by today's catalogue
+      this.world.land.claim(rec.id, { kind: 'service', poly: rec.plot.poly, entity: rec });
+      this.list.push(rec);
+      this._byId.set(rec.id, rec);
+    }
+    for (const id of ['well', ...SERVICE_IDS.filter((k) => k !== 'well')]) this._rasterise(id);        // pubs look for a well
+    Object.assign(this.strain, strain);
+    Object.assign(this.demandServed, demandServed);
+    for (const rec of this.list) this._bump('service:added', rec);
+  }
+
   /** Undo for public buildings (see core/History). */
   keeper() {
     return {

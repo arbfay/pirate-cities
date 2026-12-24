@@ -6,7 +6,7 @@ Read this before touching code: it says who owns what, and what modules may coun
 ## 1. Layout
 
 ```
-src/main.js, src/core/**                       start-up, Engine, Config, World, Input, CameraController, AssetLoader, DebugAPI
+src/main.js, src/core/**                       start-up, Engine, Config, World, Input, CameraController, AssetLoader, History, Save, TownStore, DebugAPI
 src/shared/**                                  helpers and the catalogues several modules read (uses, parks, fields, works, prices)
 src/modules/<name>/**                          one module each. Modules talk through `world.*.api` and events, never through each other's files
 src/demo/**                                    the demo port: site.js finds the place, DemoCity.js lays it out
@@ -14,7 +14,7 @@ public/assets/**                               CC0 pictures and models. CREDITS.
 tools/**                                       tests (*.test.mjs) and checks in a real browser (shot.mjs, check.mjs, playtest.mjs)
 ```
 
-Modules (init order): `terrain → environment → roads → zoning → buildings → props → parks → farms → works → traffic → effects → simulation → harbour → tools → ui → audio`, then `demo`.
+Modules (init order): `terrain → environment → roads → zoning → buildings → props → parks → farms → works → traffic → effects → simulation → harbour → tools → saves → ui → audio`, then `demo` or the saved town.
 
 ## 2. Module interface
 
@@ -65,6 +65,7 @@ A module that throws at import/init is isolated (recorded in `window.__game.modu
 | `land` | core | the register of who holds which ground (`src/core/LandRegister.js`, see §5a) |
 | `coast` | core | how far any spot is from water a boat can reach (`src/core/Coast.js`): `distance(x,z)`, `isQuay(x,z)` |
 | `history` | core | undo and redo (`src/core/History.js`, see §5c) |
+| `saves` | core / saves | the town as text and back (`src/core/Save.js`, see §5g); `api:{ now, copy, file, leave, again, state }` keeps it for the player |
 | `zones` | zoning | `version, lots:[], api` (see §5) — emit `zones:changed` |
 | `buildings` | buildings | `version, list:[], api` (see §5) — emit `building:added / building:removed / building:levelup` |
 | `parks` | parks | `version, list, decor, api` (see §5a) — emit `parks:changed { type, entity, version }` |
@@ -190,16 +191,18 @@ Uses are `'timber' | 'dyewood'` and `'stone' | 'ore'`, all figures in `src/share
 
 ## 5b. Start screen and world modes
 
-The game boots into one of two worlds, chosen by the player before anything is generated:
+The game boots into one of three worlds, chosen by the player before anything is generated:
 
 - **New city** — an empty map built from the player's seed. No roads, no zones, no buildings. The player chooses where to land on a second page (`menu/landing.js`), finds a camp there (`src/shared/camp.js`) and lays the first road with the road tool.
 - **Demo port** — `src/demo/DemoCity.js` builds a small working port, 110 to 150 houses and up to a thousand people, one or two of everything (see §7).
+- **Saved town** — the map of its seed, on which `world.saves` puts back what people have made of it (see §5g).
 
 `src/modules/menu/index.js` is imported **directly by `src/main.js` before the module loop**, because the
 player's seed has to reach the terrain generator. Its `init()` is therefore a no-op. Contract:
 
 ```js
-showStartScreen(ctx) -> Promise<{ mode:'new'|'demo', seed:number, cityName:string, quality?:string, landing?:{ x, z, name } }>
+showStartScreen(ctx) -> Promise<{ mode:'new'|'demo', seed:number, cityName:string, quality?:string, landing?:{ x, z, name } }
+                       | { mode:'open', saved:{ info, text } }>      // one of ctx.towns, or from a file
 setProgress(fraction, text)   // optional, mirrors the core loading bar while modules initialise
 hide()
 ```
@@ -211,6 +214,8 @@ Core applies the result before initialising modules: it sets `config.seed`, `wor
 **The screen is skipped whenever the URL pins the world** — any of `?demo=`, `?showcase=` or `?headless=`
 present — so every screenshot, showcase and check URL in §7 keeps working unchanged. `?menu=1` forces it on,
 `?menu=0` off. Without it a new town starts at the first of the map's landing places, or at `?land=x,z`. Never make the start screen a precondition for a URL that tooling uses.
+
+A page that is loaded again to go on with the same town (another graphics setting) skips the screen too: `TownStore.askFor(id)` before, `asked()` after. A town that cannot be opened leads back to the screen, which says why. It is left as it is.
 
 A module that must behave differently in an empty world reads `world.buildings.list.length === 0` or listens
 for `game:start`; it must not assume the demo port exists.
@@ -274,9 +279,30 @@ Painting another use of the **same** zone over a built plot converts it: `ZoneGr
 
 While weeks go by at once (`economy.quiet`), ships come and go without a word, and `trade:changed` is sent once at the end. `node --test tools/trade.test.mjs tools/harbour.test.mjs` covers the offers, the charters, the balance and the places.
 
+## 5g. Saved towns
+`world.saves` writes the whole town as one JSON text and reads it back (`src/core/Save.js`). A saved town holds the seed of its map and what people have made of it, not the way they got there, so opening one plays nothing back.
+
+- **Modules** that own something hand in a *part* with `world.saves.keep(name, { save, load, finish?, start? })`. `save()` returns, as plain data, whatever the module cannot work out again: ids and their counters, random numbers (`rng.state`), clocks and leftovers included. `load(part)` takes it over in a fresh world of the same seed. Parts are loaded in the order of ORDER, each finding the earlier ones in place, and nobody pays, digs, fells or announces anything on the way. `finish(part)` runs once everything stands: the ground uses it to put back every tree that the streets have cleared a second time. `start(part)` runs when the player sees the town.
+- **What can be worked out is worked out**: junctions, plots, what a house looks like, coverage, traffic. But it has to come out the same. A house keeps the outline of the plot it was laid out on, a park its gates, a wood its yard, because more streets may have come since.
+- **Long lists** go through `src/shared/pack.js`. The heights, for one, are only those samples that differ from the map.
+- **Trees are numbered** in the order they are planted. Another graphics setting plants others (`terrain.api.treeMark` tells), and then the cleared ground decides which are gone.
+- **The catalogue of today counts**, for old towns too: what a well reaches or a field costs a week is looked up again, never read from the save. What the player has built is never tidied up, trimmed or cut anew on opening. Houses that no longer find their plot are lost; the player is told how many, and a town that would lose more than one in twenty does not open.
+- **The tests** are that a town comes back the same to the last digit and is still the same after some more weeks: `tools/save.test.mjs` with simple stand-ins for houses and trees, `tools/reopen.test.mjs` with the real modules, which `tools/game.mjs` runs without a screen. A module with something new to remember adds it to its part and to the towns in both.
+
+**Old towns must open.** When what a part holds changes its meaning, raise VERSION in `Save.js`, teach UPDATES to turn the old kind into the new (the number itself is seen to), and put a town of the old version next to `tools/saved-town.v1.json`, which is never written anew. A field that was simply added needs a value to fall back on: `takeOver(fresh, saved)` in `src/shared/pack.js` puts a saved table over a fresh one, so that an entry an old town has never heard of keeps its first value. The shape of the maps is part of the bargain: a change to the terrain generator moves the ground under every saved town, so a test holds it still, and a town refuses to open on a map that is not its own.
+
+`src/core/TownStore.js` keeps towns in IndexedDB, and turns them into files and back. The `saves` module decides when: every two minutes if anything has happened, when the page is hidden or closed, and before it is loaded again. That last save has no time to wait for anything. So a town is cut into small pieces and the transaction is committed at once, or the browser drops it with the page.
+
+- **Nothing is saved before the player has done something.** What can be undone tells by itself (`history:changed`). Whatever else a player does, such as a tax, a deal or a charter, has to emit `player:acted`, or a town in which nothing else happens is lost.
+- **A town belongs to one page.** The page claims it (Web Locks) *before* it reads it, and waits a moment for one that is just closing, which may save once more. If another window keeps it, the town goes on here as a second one under its own id.
+- **Trouble is told**: `state.why` and `state.help` say in words why a town is not being saved and what to do. While the game saves by itself the player hears it once, on the way out every time. A town is only left unsaved if the player says so.
+- **A town from a file or a copy** gets a place of its own with its first save, once it has opened.
+
+`node --test tools/autosave.test.mjs` covers this on a stand-in browser (`tools/browser.mjs`), full disk and lost connection included.
+
 ## 6. Events
 
-`terrain:ready`, `roads:changed`, `zones:changed`, `building:added`, `building:removed`, `sim:tick` (once per game minute), `economy:changed`, `time:tick` (every frame with `{hour, day}`), `time:set`, `time:speed`, `weather:set`, `tool:select (tool, options)`, `tool:changed`, `entity:selected` — payload `{ kind:'building'|'road'|'lot'|'service'|'park'|'farm'|'wood'|'quarry'|'ship', id, entity }` or `null` on deselect (tools MUST include `entity`), `infoview:changed { view:'land'|'landvalue'|'happiness'|'zoning'|a service id|null, buildings, terrain }` (emitted by ui; buildings and terrain tint accordingly), `notification` `{ kind, title, text, open? }` (`open: 'harbour'` makes the message a way into the panel), `service:added`, `services:changed`, `parks:changed`, `farms:changed`, `trade:changed { ship, trade }` (a ship came, left or was dealt with, or a charter was signed), `history:changed { undo, redo, did }` (labels or null; `did` is `'undo'`, `'redo'` or null), `audio:*` (see §4), `assets:progress`, `engine:resize`, `modules:ready`, `game:ready`.
+`terrain:ready`, `roads:changed`, `zones:changed`, `building:added`, `building:removed`, `sim:tick` (once per game minute), `economy:changed`, `time:tick` (every frame with `{hour, day}`), `time:set`, `time:speed`, `weather:set`, `town:saved { at, why }`, `tool:select (tool, options)`, `tool:changed`, `entity:selected` — payload `{ kind:'building'|'road'|'lot'|'service'|'park'|'farm'|'wood'|'quarry'|'ship', id, entity }` or `null` on deselect (tools MUST include `entity`), `infoview:changed { view:'land'|'landvalue'|'happiness'|'zoning'|a service id|null, buildings, terrain }` (emitted by ui; buildings and terrain tint accordingly), `notification` `{ kind, title, text, open? }` (`open: 'harbour'` makes the message a way into the panel), `service:added`, `services:changed`, `parks:changed`, `farms:changed`, `trade:changed { ship, trade }` (a ship came, left or was dealt with, or a charter was signed), `player:acted` (something that cannot be undone, see §5g), `history:changed { undo, redo, did }` (labels or null; `did` is `'undo'`, `'redo'` or null), `audio:*` (see §4), `assets:progress`, `engine:resize`, `modules:ready`, `game:ready`.
 `events.listenerCount(name)` tells you whether anyone handles an event. `events.mute(name|names)` drops an event until the returned fn is called — for scripted world-building only (the demo port runs ten weeks forward and must not emit ten weeks of `notification` toasts); never in steady state.
 
 ## 6b. Showcases

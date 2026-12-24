@@ -45,6 +45,13 @@ export function prepareBase(curve) {
   return curve;
 }
 
+/** A smooth curve through all points, measured finely enough to stop at each of them. */
+function throughPoints(points) {
+  const base = new THREE.CatmullRomCurve3(points, false, 'centripetal', 0.5);
+  base.arcLengthDivisions = (points.length - 1) * 64;
+  return base;
+}
+
 const P = (p) => new THREE.Vector3(p.x, 0, p.z);
 
 /**
@@ -68,10 +75,9 @@ export function makeCurvePieces(pts, mode = 'straight') {
     return pieces;
   }
   if ((mode === 'bezier' || mode === 'catmull') && n >= 3) {
-    const base = new THREE.CatmullRomCurve3(pts.map(P), false, 'centripetal', 0.5);
+    const base = throughPoints(pts.map(P));
     const spans = n - 1;
     const div = spans * 64;
-    base.arcLengthDivisions = div;
     const lengths = base.getLengths(div);
     const total = lengths[div];
     for (let i = 0; i < spans; i++) {
@@ -93,6 +99,18 @@ export function anchorIndices(n, mode) {
   const out = [];
   for (let i = 0; i < n; i++) out.push(i);
   return out;
+}
+
+/** The shape under a street as plain data, and back: [kind, x, z, x, z…]. */
+export function baseToData(base) {
+  const pts = base.points || (base.isLineCurve3 ? [base.v1, base.v2] : [base.v0, base.v1, base.v2, ...(base.v3 ? [base.v3] : [])]);
+  return [base.points ? 'through' : ['', '', 'line', 'bend', 'double'][pts.length], ...pts.flatMap((p) => [p.x, p.z])];
+}
+export function baseFromData([kind, ...xz]) {
+  const pts = [];
+  for (let i = 0; i < xz.length; i += 2) pts.push(new THREE.Vector3(xz[i], 0, xz[i + 1]));
+  if (kind === 'through') return throughPoints(pts);
+  return prepareBase(new { line: THREE.LineCurve3, bend: THREE.QuadraticBezierCurve3, double: THREE.CubicBezierCurve3 }[kind](...pts));
 }
 
 /** 2D segment intersection (XZ). Returns { t, u } params along (a→b) and (c→d) or null. */

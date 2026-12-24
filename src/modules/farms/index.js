@@ -33,9 +33,13 @@ export async function init(c) {
 
   model.onArea = (field, what) => {
     if (what === 'gone') { look.drop(field.id); if (props()) props().removeSet(field.id); return; }
-    const t = world.terrain.api;
-    if (t && t.clearVegetationPolygon && field.outline[0]) t.clearVegetationPolygon(field.outline[0]);
-    const { plants, items } = plantField(world, field, { density: look.density });
+    if (what === 'laid') {
+      const t = world.terrain.api;
+      if (t && t.clearVegetationPolygon && field.outline[0]) t.clearVegetationPolygon(field.outline[0]);
+      field.yard = null;
+    }
+    const { plants, items, yard } = plantField(world, field, { density: look.density });
+    field.yard = yard;
     look.build(field, plants);
     if (props()) props().placeSet(field.id, items);
   };
@@ -63,6 +67,8 @@ export async function init(c) {
   };
 
   if (world.history) world.history.keep('farms', { ...model.keeper(), settle: () => { if (reshape) { reshape = 0; if (model.list.length) model.reshape(); } } });
+
+  if (world.saves) world.saves.keep('farms', { save: () => model.save(), load: (part) => model.load(part), finish: () => { reshape = 0; } });
 
   offs = [
     events.on('roads:changed', () => { reshape = 2; }),

@@ -113,6 +113,12 @@ Each one breaks a link in the chain, has a cause on the map, and can be prepared
 
 A setback should cost a week or two, never a town, and the first year is quiet.
 
+## Saved towns
+
+- **Nobody should have to think of it.** The town saves itself, also when the page is closed. A copy is for daring plans, a file for safety.
+- **A town opens as it was left**, the same trees down and the same ship at anchor, and then lives on the way it would have. Closing the game is never a way to roll the dice again: which ship calls next is settled before you leave.
+- **Towns stay good.** A town saved today has to open in every later version of the game. The [architecture guide](ARCHITECTURE.md) says what that asks of a change.
+
 ## Order of work
 
 | Step | What it brings | State |
@@ -120,9 +126,9 @@ A setback should cost a week or two, never a town, and the first year is quiet.
 | 1 | Four zones with two uses each; food from fishing; shipping through warehouses; town sizes a 1680 port could have | **Done** |
 | 2 | Maps with real forests, choosing where to land, farms and food | **Done** |
 | 3 | Woodcutting, quarries and building materials; workshops that use them | **Done** |
-| 4 | Saving and loading. Put off once more, because step 5 adds more to play with and changes what a saved town contains | Next |
+| 4 | Saving and loading, done after step 5, which changed what a saved town contains | **Done** |
 | 5 | Ships with offers, the Crown and the pirates, charters | **Done** |
-| 6 | Setbacks | |
+| 6 | Setbacks | Next |
 
 ## Open questions
 

@@ -14,6 +14,7 @@ import { TerrainChunks } from './TerrainChunks.js';
 import { Water } from './Water.js';
 import { Vegetation } from './Vegetation.js';
 import { groundKeeper } from './undo.js';
+import { savedGround } from './saved.js';
 import { clamp, smoothstep, lerp } from '../../shared/math.js';
 import { polyBounds } from '../../shared/plots.js';
 
@@ -292,6 +293,7 @@ export async function init(ctx) {
     isCleared: (x, z) => vegetation.isCleared(x, z),
     treeCount: () => vegetation.aliveCount(),
     trees: vegetation.trees,
+    treeMark: vegetation.mark,
     /** Force LOD/instance refresh (e.g. after bulk edits). */
     refresh: () => { vegetation._forceUpdate = true; vegetation._undergrowthDirty = true; },
     /** World grid overlay: 8 m cells (the zoning cell size), heavier lines every 64 m. */
@@ -331,6 +333,7 @@ export async function init(ctx) {
   };
 
   if (world.history) world.history.keep('ground', groundKeeper({ world, hm, vegetation, changed: pushDirty }));
+  if (world.saves) world.saves.keep('ground', savedGround({ world, hm, vegetation, chunks: chunks.chunks, changed: pushDirty }));
 
   // --- keep vegetation out of roads, lots, buildings and service pads built by other modules ---
   events.on('roads:changed', () => {

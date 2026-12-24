@@ -90,6 +90,15 @@ export class GameClock {
     if (t.totalDays % 7 === 0) this.events.emit('time:week', { week: t.totalDays / 7 });
   }
 
+  /** For a saved town (see core/Save). It opens with the clock stopped, until the player can see it (`start`). */
+  save() { return { time: this.world.time, minutes: this._minuteAcc, pending: this._pending }; }
+  load({ time }) { Object.assign(this.world.time, time, { speed: 0, paused: true }); this.resetPending(); }
+  start({ time, minutes, pending }) {
+    Object.assign(this.world.time, { speed: time.speed, paused: time.paused });
+    this._minuteAcc = minutes; this._pending = pending;
+    this.events.emit('time:speed', time.speed);
+  }
+
   /** Per-frame update: advances the clock, emits `time:tick`, returns sim minutes to process now. */
   update(dt) {
     const t = this.world.time;

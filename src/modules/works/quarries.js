@@ -50,6 +50,8 @@ export class QuarriesModel extends Worked {
     return super.sow(id, use, opts);
   }
 
+  _keeps(quarry) { const { before, ...own } = super._keeps(quarry); return own; }
+
   // ------------------------------------------------------------------ what comes out
   idle(quarry) { return !quarry.reached || (quarry.use === 'ore' && quarry.vein <= 0); }
   wants(quarry) { return this.idle(quarry) ? 0 : quarry.hands; }
