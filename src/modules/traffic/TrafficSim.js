@@ -536,10 +536,6 @@ export class TrafficSim {
     veh.pitch = -Math.asin(Math.max(-0.5, Math.min(0.5, q.ty)));
     veh.speedRatio = el.speed > 0.1 ? Math.min(1, veh.v / el.speed) : 1;
     veh.segmentId = el.kind === 0 ? el.segmentId : null;
-    // published for the audio module (m/s + planar velocity)
-    veh.speed = veh.v;
-    veh.vx = Math.sin(yaw) * veh.v;
-    veh.vz = Math.cos(yaw) * veh.v;
   }
 
   _stepPed(ped, dt) {

@@ -2,12 +2,16 @@
 
 Every texture and model here is CC0 (public domain), from [ambientCG](https://ambientcg.com) and
 [Poly Haven](https://polyhaven.com). No attribution is required; this list says where each one comes from and what it is
-for. Everything else in the game (houses, trees, carts, people, props, every sound and tune) is made in code.
+for. Everything else in the game (houses, trees, carts, people, props, the few sounds) is made in code.
 
 ## Textures: `shared/<folder>/`
 
 1K JPG, tileable, normals in the OpenGL convention (Y up). ambientCG sets are `color`, `normal`, `roughness` and `ao`;
 Poly Haven sets are `color`, `normal` and `arm` (red = ambient occlusion, green = roughness, blue = metalness).
+
+The `color` of seven sets is not the original: it has been softened to an even half grey with little contrast, so that it
+takes any paint (`src/shared/palette.js`). They are `coral_stone_wall`, `damaged_plaster`, `old_planks_02`, `reed_roof_03`,
+`roof_09`, `roof_slates_02` and `weathered_brown_planks`.
 
 | Folder | Used for | Source |
 |---|---|---|

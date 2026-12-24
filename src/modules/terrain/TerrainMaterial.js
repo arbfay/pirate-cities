@@ -277,24 +277,24 @@ vec3 tAlbedo; vec3 tNormalWorld; float tRough; float tAO; vec3 tNightFill;
   if (wGrass > 0.004) {
     sampleLayer(0.0, vTWorld.xz, uScales[0], blend, macroW, a, n);
     // olive meadow ↔ straw in 30-95 m patches; hollows keep more moisture, knolls burn off
-    vec3 tint = mix(vec3(0.44, 0.50, 0.32), vec3(0.60, 0.58, 0.37), smoothstep(0.30, 0.78, nzMacro.r * 0.7 + 0.3 * curv));
+    vec3 tint = mix(vec3(0.50, 0.74, 0.28), vec3(0.72, 0.84, 0.34), smoothstep(0.30, 0.78, nzMacro.r * 0.7 + 0.3 * curv));
     tint = mix(tint, tint * vec3(0.88, 1.02, 0.92), smoothstep(0.5, 0.18, curv));
     alb += a.rgb * tint * region * wGrass; nP += tangentPert(n) * 1.35 * wGrass; rgh += mix(0.94, 1.06, n.a) * wGrass;                    // grass 0.85 ao += a.a * wGrass;
   }
   if (wDry > 0.004) {
     sampleLayer(1.0, vTWorld.xz, uScales[1], blend, macroW, a, n);
-    vec3 tint = mix(vec3(0.44, 0.46, 0.32), vec3(0.56, 0.54, 0.38), nzMacro.g);
+    vec3 tint = mix(vec3(0.62, 0.62, 0.34), vec3(0.82, 0.72, 0.42), nzMacro.g);
     alb += a.rgb * tint * region * wDry; nP += tangentPert(n) * 1.35 * wDry; rgh += (0.95 + 0.13 * n.a) * wDry;                       // dry cover 0.86 ao += a.a * wDry;
   }
   if (wDirt > 0.004) {
     sampleLayer(2.0, vTWorld.xz, uScales[2], blend, macroW, a, n);
     // bank / trail soil is damp brown, not pale beige
-    vec3 tint = mix(vec3(0.46, 0.40, 0.31), vec3(0.63, 0.57, 0.45), nzMacro.b * 0.6 + 0.4 * (1.0 - cut));
+    vec3 tint = mix(vec3(0.66, 0.54, 0.36), vec3(0.86, 0.72, 0.50), nzMacro.b * 0.6 + 0.4 * (1.0 - cut));
     alb += a.rgb * tint * wDirt; nP += tangentPert(n) * 1.4 * wDirt; rgh += (1.06 + 0.12 * n.a) * wDirt;                      // bare soil 0.95 ao += a.a * wDirt;
   }
   if (wForest > 0.004) {
     sampleLayer(7.0, vTWorld.xz, uScales[7], blend, macroW, a, n);
-    vec3 tint = mix(vec3(0.26, 0.25, 0.18), vec3(0.38, 0.35, 0.25), nzMacro.b);
+    vec3 tint = mix(vec3(0.32, 0.42, 0.18), vec3(0.46, 0.52, 0.24), nzMacro.b);
     alb += a.rgb * tint * wForest; nP += tangentPert(n) * wForest; rgh += (0.98 + 0.11 * n.a) * wForest;                    // forest floor 0.88 ao += a.a * wForest;
   }
   if (wRock > 0.004 || snowW > 0.004) {
@@ -327,7 +327,7 @@ vec3 tAlbedo; vec3 tNormalWorld; float tRough; float tAO; vec3 tNightFill;
   }
   if (wSand > 0.004) {
     sampleLayer(4.0, vTWorld.xz, uScales[4], blend, macroW, a, n);
-    vec3 tint = mix(vec3(0.44, 0.40, 0.33), vec3(0.58, 0.53, 0.43), nzMacro.g);
+    vec3 tint = mix(vec3(0.76, 0.56, 0.42), vec3(0.94, 0.72, 0.55), nzMacro.g);
     alb += a.rgb * tint * wSand; nP += tangentPert(n) * 1.2 * wSand; rgh += (1.00 + 0.11 * n.a) * wSand;                      // sand 0.90 ao += a.a * wSand;
   }
   if (wMud > 0.004) {
@@ -406,12 +406,10 @@ vec3 tAlbedo; vec3 tNormalWorld; float tRough; float tAO; vec3 tNightFill;
   alb *= mix(1.0, 0.62, wetShore);
   // wet sand is glossy in daylight only — at night that gloss was the brightest thing on the map
   rgh = mix(rgh, 0.235, wetShore * 0.92 * (1.0 - 0.55 * uNight));   // wet sand 0.20
-  // global slight desaturation towards a warm grey — natural ground is never fully saturated
-  alb = mix(alb, vec3(dot(alb, LUMW)) * vec3(1.04, 1.0, 0.92), 0.24);
   // night: vegetated ground goes fully matte (no grazing specular smears) and takes a cool cast
   float veg = clamp(wGrass + wDry + wForest, 0.0, 1.0);
   rgh = mix(rgh, max(rgh, 1.06), uNight * veg * 0.85 * (1.0 - uWetness));
-  alb *= mix(vec3(1.0), vec3(0.90, 0.96, 1.14), uNight * 0.5);
+  alb *= mix(vec3(1.0), vec3(0.95, 0.98, 1.07) * mix(1.0, 0.55, veg), uNight);
   // sand / silt no longer form a pale glowing ribbon along every shore after dark
   // the beach must never be the brightest thing on the map after dark (the "glowing shoreline")
   float shoreCover = clamp(wSand + wMud + wetShore + snowW * 0.5, 0.0, 1.0);
@@ -452,7 +450,7 @@ vec3 tAlbedo; vec3 tNormalWorld; float tRough; float tAO; vec3 tNightFill;
 #endif
 
   // real ground never reflects more than ~55 % (only snow goes higher) — keeps sunlit sand/rock from blowing out
-  alb = min(alb, vec3(0.32) + vec3(0.34) * snowW);
+  alb = min(alb, vec3(0.62) + vec3(0.34) * snowW);
   tAlbedo = alb;
   tRough = clamp(rgh, mix(mix(0.24, 0.80, veg), 0.90, uNight * veg), 1.28);
   tAO = mix(1.0, ao, 0.8);

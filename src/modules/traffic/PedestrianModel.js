@@ -47,7 +47,7 @@ function tubeY(b, rings, sides, opt = {}) {
   for (let i = 0; i < rows.length - 1; i++) {
     for (let k = 0; k < sides; k++) {
       const j = (k + 1) % sides;
-      b.quad(rows[i][k], rows[i][j], rows[i + 1][j], rows[i + 1][k]);
+      b.quad(rows[i][j], rows[i][k], rows[i + 1][k], rows[i + 1][j]);
     }
   }
   for (const [end, ny] of [[0, -1], [rings.length - 1, 1]]) {

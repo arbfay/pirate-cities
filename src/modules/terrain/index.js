@@ -147,9 +147,8 @@ export async function init(ctx) {
     const rest = Math.max(0, 1 - wet * 0.55 - sandW * (1 - wet) - rock * (1 - wet - sandW * (1 - wet)));
     return { h, slope, grass: rest * (1 - dirtW) * (1 - dry * 0.4), dry: rest * dry, dirt: rest * dirtW, sand: sandW, rock, wet, forest, shoreD };
   };
-  // average ground colour (sRGB 0..1) at a point — undergrowth tints itself towards it so tufts sit IN the meadow
-  // must track the per-layer tints in TerrainMaterial.js so undergrowth sits IN the meadow colour
-  const LAYER_TINT = [[0.46, 0.55, 0.40], [0.50, 0.51, 0.38], [0.55, 0.49, 0.38], [0.90, 0.88, 0.90], [0.51, 0.47, 0.38], [0.52, 0.48, 0.40], [0.90, 0.88, 0.90], [0.32, 0.30, 0.22]];
+  // average ground colour (sRGB 0..1) at a point: must track the per-layer tints in TerrainMaterial.js so undergrowth sits IN the meadow colour
+  const LAYER_TINT = [[0.50, 0.66, 0.30], [0.60, 0.60, 0.34], [0.66, 0.57, 0.40], [0.90, 0.88, 0.90], [0.66, 0.55, 0.42], [0.52, 0.48, 0.40], [0.90, 0.88, 0.90], [0.36, 0.42, 0.22]];
   const groundTint = (x, z, out = [0, 0, 0]) => {
     const g = groundInfo(x, z);
     const w = [g.grass, g.dry, g.dirt, g.rock, g.sand, g.wet * 0.35, 0, g.forest * 0.5 * g.grass];

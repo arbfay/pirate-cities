@@ -184,6 +184,7 @@ export class Trade {
     this._perks();
     this._changed(ship);
     this._acted();
+    if (pay) this.events.emit('trade:deal', { ship, pay });
     this.events.emit('economy:changed', this.world.economy);
     return { pay };
   }
@@ -227,6 +228,7 @@ export class Trade {
     this.economy.recomputeRates();
     this._changed();
     this._acted();
+    if (c.grant) this.events.emit('trade:deal', { ship: null, pay: c.grant });
     this.events.emit('economy:changed', this.world.economy);
     return true;
   }

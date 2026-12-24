@@ -202,7 +202,7 @@ export class PropRenderer {
         if (slot >= cap) continue;
         _pos.set(it.x, it.y, it.z);
         _q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, it.yaw);
-        _scl.set(it.s * (it.sx || 1), it.s * (it.sy || 1), it.s * (it.sz || 1));
+        _scl.set(it.s * kind.wide * (it.sx || 1), it.s * kind.tall * (it.sy || 1), it.s * kind.wide * (it.sz || 1));
         _m.compose(_pos, _q, _scl);
         const target = useLod ? m1 : m0;
         for (const mesh of target) {

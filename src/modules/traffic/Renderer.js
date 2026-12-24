@@ -187,7 +187,7 @@ export class TrafficRenderer {
       _e.set(veh.pitch, veh.yaw, 0, 'YXZ');
       _q.setFromEuler(_e);
       _v.set(veh.x, veh.y, veh.z);
-      _sc.set(veh.sw, veh.sh, veh.sl);
+      _sc.set(veh.sw, veh.sh, veh.sl).multiplyScalar(1.2);
       _m.compose(_v, _q, _sc);
       mesh.setMatrixAt(n, _m);
       const paint = this.paintOf(veh.paint);
@@ -259,7 +259,7 @@ export class TrafficRenderer {
       // stature: 1.58 m to 1.90 m equivalent, with build varying independently of height
       const hs = 0.925 + 0.155 * p.seed;
       const bs = 0.93 + 0.16 * (1 - p.seed) + 0.06 * ((p.shirt & 7) / 7);
-      _sc.set(bs, hs, bs);
+      _sc.set(bs, hs, bs).multiplyScalar(1.4);
       _m.compose(_v, _q, _sc);
       mesh.setMatrixAt(n, _m);
       const shirt = SHIRTS[p.shirt % SHIRTS.length];

@@ -57,9 +57,24 @@ Mood is money: a happy town pays its taxes in full, a miserable one little more 
 
 The bar under each card in the menu shows how much the town wants it right now. Hover over a card for the jobs, the tax and the effect so far. The waterfront needs the sea or a river within 60 m; ground that is too far away shows in red under the brush.
 
+Every use has a roof and a shape of its own, so you can read the town from above:
+
+| | Roof | Look for |
+| --- | --- | --- |
+| **Cottages** | Straw yellow | Small, mostly round thatch |
+| **Lodging houses** | Red | Tall timber-framed rows |
+| **Shops and taverns** | Sea green | Striped awnings |
+| **Trading houses** | Blue | A crow’s nest or a lookout on top |
+| **Builders’ yards** | Ochre | Low sheds with a very tall chimney |
+| **Curing sheds** | Dark brown | A smoking vent all along the ridge |
+| **Fishing huts** | Lilac | An upturned boat for a roof |
+| **Warehouses** | Purple | Big barns with a hoist in the gable |
+
+Public buildings have slate roofs.
+
 Changed your mind? Click a house with the other use in hand, or select it and use **Change to**. The house stays and is rebuilt inside.
 
-![The zoning menu over a new harbour, with the four zones coloured on the ground](assets/zones.jpg)
+![The zoning menu over the demo port, with a roof colour for every use](assets/zones.jpg)
 
 ## Fields
 
@@ -79,7 +94,7 @@ Fields have two uses, like the zones.
 
 A new street trims a field or cuts it in two, and more of the same crop next door makes it larger. **Charts** (press **7**) has a map of the land with its soil, woods and rock.
 
-![Fields of maize, beans and tobacco along a street by the river](assets/fields.jpg)
+![A tobacco field beside a lane, with its own panel open](assets/fields.jpg)
 
 ## Woods and quarries
 
@@ -95,7 +110,7 @@ The Land menu has two more groups. Draw them like a field, on wooded ground or o
 - **Dye-wood and copper** fetch half their price until warehouses can ship them.
 - Changing between the two costs little. What has been felled or dug stays gone, whoever works there next.
 
-![Woodcutters in a clearing they have made in the trees, with the wood's own panel open](assets/woods.jpg)
+![A woodcutters’ camp among the palms, with the wood's own panel open](assets/woods.jpg)
 
 ## Timber and stone
 
@@ -109,7 +124,7 @@ The two figures under your town's name are the loads of timber and stone in the 
 
 Open the treasury (**T**) to see where it all comes from and goes to.
 
-![A copper quarry cut into the hill in benches, with its own panel open](assets/quarry.jpg)
+![A stone quarry cut into the hill in benches, with its own panel open](assets/quarry.jpg)
 
 ## Ships, the Crown and the pirates
 
@@ -157,7 +172,7 @@ A park keeps its ground. Houses grow round it, a new street trims it or cuts it 
 
 The same menu has palms, benches, lanterns, stalls, cannon and ten other things to stand in a park, or anywhere else there is room. Click for one, drag for a row, and right-click to take one away.
 
-![A Physic Garden laid out between the houses, with the Parks menu open](assets/parks.jpg)
+![A Physic Garden beside the cottages, with the Parks menu open](assets/parks.jpg)
 
 **What comes next.** Setbacks: fires, storms and raids. [DESIGN.md](DESIGN.md) has the plan and the reasons.
 
@@ -172,6 +187,7 @@ The game saves your town by itself, every two minutes and whenever you close or 
 - **Keep a copy** puts the town as it is now aside, before you try something daring. Going on from a copy leaves the copy as it was.
 - **Save to a file** lets you keep a town somewhere safe, move it to another computer or give it to a friend. **Your towns** on the start screen opens it again.
 - **Start screen** saves your town and goes back to the start screen, where **Your towns** lists them all.
+- **Sounds** turns off the few there are. The game has no music and no background noise: you only hear something when something happens, such as a ship dropping anchor, a deal paid or a new rank.
 
 Towns are kept in your browser, so clearing its data clears them too, and some browsers do that by themselves if you stay away for a while. Save a town you care about to a file. You cannot undo what you did before a town was closed.
 

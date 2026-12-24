@@ -119,12 +119,11 @@ export function createSelectTool(env) {
 
   function select(hit) {
     if (!hit || hit.kind === 'terrain') {
-      if (world.selection) { world.selection = null; events.emit('entity:selected', null); env.audio('click'); }
+      if (world.selection) { world.selection = null; events.emit('entity:selected', null); }
       return;
     }
     world.selection = { kind: hit.kind, id: hit.id, entity: hit.entity };
     events.emit('entity:selected', { kind: hit.kind, id: hit.id, entity: hit.entity });
-    env.audio('select');
   }
 
   function update() {

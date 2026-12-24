@@ -33,6 +33,8 @@ const _lastCamDir = new THREE.Vector3();
 const _camDir = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const VIEWS = 8;
+/** Fuller crowns than the models have, to go with the chunky houses. */
+const WIDE = 1.5, TALL = 1.12;
 const LOD_DEBUG_COLOURS = [[1.0, 0.25, 0.25], [0.25, 1.0, 0.25], [0.3, 0.45, 1.0]];
 
 // -------------------------------------------------------------------------------------------------
@@ -269,14 +271,15 @@ const SKY_FLOOR = /* glsl */`
 {
   vec3 skyFill = mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, 0.68);
   // light that has been through leaves is not the blue of the open sky
-  skyFill = mix(vec3(dot(skyFill, vec3(0.30, 0.59, 0.11))) * vec3(1.06, 1.02, 0.80), skyFill, 0.25);
+  float skyLum = dot(skyFill, vec3(0.30, 0.59, 0.11)), night = 1.0 - smoothstep(0.05, 0.16, skyLum);
+  skyFill = mix(vec3(skyLum) * vec3(1.06, 1.02, 0.80), skyFill, 0.25 + 0.6 * night) * (1.0 - 0.45 * night);
   reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * skyFill);
   // ...and a MINIMUM-ALBEDO floor. The measured black pixels sit at rgb (1,3,4)/255 on a near-zero
   // albedo texel (baked AO in the atlas), so a floor proportional to albedo alone can never lift
   // them. 3% is about as dark as real foliage gets. Tinting the floor by the SURFACE and not by the
   // sky is what stops shadowed undergrowth turning blue.
   vec3 albMin = max(diffuseColor.rgb, diffuseColor.rgb * 0.80 + vec3(0.030, 0.038, 0.022));
-  reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, albMin * skyFill * 2.10);
+  reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, min(albMin, vec3(0.34)) * skyFill * 2.10);      // leaves under snow would glow
 }
 #endif`;
 
@@ -355,7 +358,7 @@ function makeLeafMaterial(tex, tint, windUniforms, engine, translucency = 0.55, 
 #endif` + SKY_FLOOR)
       .replace('#include <alphatest_fragment>', STOCHASTIC_ALPHATEST);
   };
-  m.customProgramCacheKey = () => 'fable-leaf-v15-warm';
+  m.customProgramCacheKey = () => 'fable-leaf-v17';
   engine.registerMaterial(m);
   return m;
 }
@@ -367,7 +370,7 @@ function makeBarkMaterial(tex, windUniforms, engine) {
     windPatch(shader, windUniforms, 0.32, [0, 6]);
     shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>' + SKY_FLOOR);
   };
-  m.customProgramCacheKey = () => 'fable-bark-v9-warm';
+  m.customProgramCacheKey = () => 'fable-bark-v10';
   engine.registerMaterial(m);
   return m;
 }
@@ -592,16 +595,16 @@ export class Vegetation {
     const leafPine = makeConiferCardTexture(512, hash2(this.seed, 4), 108, 0.22);
     // kinds = species × shape variant. `species` 0 broadleaf (mid green), 1 coconut palm, 2 pine
     const defs = [
-      { name: 'oak-a', species: 0, variant: 0, build: buildBroadleaf, leafMap: leafOak, bark: this.bark.oak, tint: [0.70, 0.84, 0.17] },
-      { name: 'oak-b', species: 0, variant: 1, build: buildBroadleaf, leafMap: leafMaple, bark: this.bark.oak, tint: [0.58, 0.76, 0.15] },
-      { name: 'oak-c', species: 0, variant: 2, build: buildBroadleaf, leafMap: leafOak, bark: this.bark.oak, tint: [0.76, 0.82, 0.16] },
+      { name: 'oak-a', species: 0, variant: 0, build: buildBroadleaf, leafMap: leafOak, bark: this.bark.oak, tint: [0.77, 1.09, 0.12] },
+      { name: 'oak-b', species: 0, variant: 1, build: buildBroadleaf, leafMap: leafMaple, bark: this.bark.oak, tint: [0.64, 0.99, 0.10] },
+      { name: 'oak-c', species: 0, variant: 2, build: buildBroadleaf, leafMap: leafOak, bark: this.bark.oak, tint: [0.84, 1.07, 0.11] },
       ...[7.6, 9.4, 6.2].map((tall, i) => ({
-        name: `palm-${'abc'[i]}`, species: 1, variant: i, leafMap: frond, bark: palmBark, tint: [0.56, 0.64, 0.34],
+        name: `palm-${'abc'[i]}`, species: 1, variant: i, leafMap: frond, bark: palmBark, tint: [0.62, 0.83, 0.24],
         build: (rng, lod) => buildPalm(rng, { tall, lod }),
       })),
-      { name: 'pine-a', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.52, 0.64, 0.26] },
-      { name: 'pine-b', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.45, 0.58, 0.25] },
-      { name: 'pine-c', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.50, 0.60, 0.26] },
+      { name: 'pine-a', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.57, 0.83, 0.18] },
+      { name: 'pine-b', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.50, 0.75, 0.17] },
+      { name: 'pine-c', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.55, 0.78, 0.18] },
     ];
     defs.forEach((def, ki) => {
       const lod0 = def.build(makeRng(hash2(this.seed, 1000 + ki * 7)), 0, def.variant);
@@ -853,9 +856,9 @@ export class Vegetation {
     const k = c[lod]++;
     const arr = kd.meshes[lod][0].instanceMatrix.array;
     const o = k * 16;
-    const cs = Math.cos(t.yaw) * t.sxz * t.size, sn = Math.sin(t.yaw) * t.sxz * t.size;
+    const cs = Math.cos(t.yaw) * t.sxz * t.size * WIDE, sn = Math.sin(t.yaw) * t.sxz * t.size * WIDE;
     arr[o] = cs; arr[o + 1] = 0; arr[o + 2] = -sn; arr[o + 3] = 0;
-    arr[o + 4] = 0; arr[o + 5] = t.sy * t.size; arr[o + 6] = 0; arr[o + 7] = 0;
+    arr[o + 4] = 0; arr[o + 5] = t.sy * t.size * TALL; arr[o + 6] = 0; arr[o + 7] = 0;
     arr[o + 8] = sn; arr[o + 9] = 0; arr[o + 10] = cs; arr[o + 11] = 0;
     arr[o + 12] = t.x; arr[o + 13] = t.y; arr[o + 14] = t.z; arr[o + 15] = 1;
     const last = kd.meshes[lod][kd.meshes[lod].length - 1];
@@ -1013,7 +1016,7 @@ export class Vegetation {
     geo.setAttribute('aVar', varAttr);
     this.grassRadius = 64;
     const uniforms = { uGrassCenter: { value: new THREE.Vector2() }, uGrassRadius: { value: this.grassRadius } };
-    const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, color: 0xffffff });   // grass / ground cover: rougher than leaves
+    const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, color: new THREE.Color(1.75, 1.7, 0.72) });   // rougher than leaves; the open sky would turn it blue
     mat.name = 'undergrowth';
     mat.onBeforeCompile = (shader) => {
       windPatch(shader, this.windUniforms, 0.2, [0.0, 0.9]);
@@ -1042,7 +1045,7 @@ diffuseColor.rgb *= mix(0.84, 1.0, smoothstep(0.0, 0.3, vCardY));`)
           + STOCHASTIC_ALPHATEST)
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>' + SKY_FLOOR);
     };
-    mat.customProgramCacheKey = () => 'fable-undergrowth-v11-warm';
+    mat.customProgramCacheKey = () => 'fable-undergrowth-v13';
     this.engine.registerMaterial(mat);
     const im = new THREE.InstancedMesh(geo, mat, cap);
     im.count = 0;
@@ -1100,11 +1103,11 @@ diffuseColor.rgb *= mix(0.84, 1.0, smoothstep(0.0, 0.3, vCardY));`)
       const nFern = Math.round(perCell * 0.35 * fern * near);
       const count = Math.round(perCell * clamp(meadow, 0, 1) * near) + nFern;
       if (!count) continue;
-      // ground tint → tuft colour multiplier (55 % towards the ground albedo)
+      // ground tint → tuft colour multiplier, most of the way towards the ground
       let mr = 1, mg = 1, mb = 1;
       if (this.groundTint) {
         this.groundTint(ccx, ccz, tint);
-        mr = lerp(1, clamp(tint[0] / TUFT_AVG[0], 0.78, 1.30), 0.55); mg = lerp(1, clamp(tint[1] / TUFT_AVG[1], 0.78, 1.30), 0.55); mb = lerp(1, clamp(tint[2] / TUFT_AVG[2], 0.78, 1.30), 0.55);
+        [mr, mg, mb] = tint.map((c, i) => lerp(1, clamp(c / TUFT_AVG[i], 0.4, 1.4), 0.8));
       }
       const dryFrac = info.dry / Math.max(0.05, info.grass + info.dry);
       for (let k = 0; k < count; k++) {

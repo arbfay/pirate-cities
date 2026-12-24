@@ -59,7 +59,7 @@ export class Saves {
     for (let v = town.version; v < this.version; v++) town = { ...this.updates[v](town), version: v + 1 };
     // a town without its fields, because their module is out of order today, would soon be saved that way
     if (Object.keys(town.parts).some((n) => !this.parts[n])) throw new Unopened('Part of the game did not start. Reload the page and try again.');
-    const { world, events } = this, unmute = events.mute(['notification', 'audio:sfx']);
+    const { world, events } = this, unmute = events.mute(['notification', 'audio:play']);
     try {
       world.landing = town.landing;
       for (const step of ['load', 'finish']) for (const n of ORDER) if (this.parts[n] && this.parts[n][step] && town.parts[n]) this.parts[n][step](town.parts[n]);

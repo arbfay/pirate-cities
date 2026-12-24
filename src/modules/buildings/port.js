@@ -1,36 +1,34 @@
 /**
- * Art layer for a pirate haven of the 1680s. Each zoned lot becomes a cluster of small crooked houses,
- * taverns, sheds or slipways rather than one block, which is what makes a street read as a town that grew
- * out of driftwood and stolen cargo. How many it holds is decided beforehand (levelRecipe.js) and only passed on.
+ * Art layer for a pirate haven of the 1680s, as a colourful toy town. Each zoned lot becomes a cluster of small crooked houses,
+ * taverns, sheds or slipways rather than one block, which is what makes a street read as a town that grew out of driftwood and
+ * stolen cargo. How many it holds is decided beforehand (levelRecipe.js) and only passed on.
  *
- *   cottage    shanties: plank cottages, thatch, an upturned hull for a roof, a lean-to
+ * A use is told from above by its roofs, by colour (shared/palette.js) and by shape, for whoever does not see the colour:
+ *
+ *   cottage    round thatch on plank cottages, a lean-to, a kitchen garden
  *   lodging    terraces of narrow jettied houses, gables to the street, washing between them
- *   shop       taverns and chandlers: sailcloth awnings, picture signs, casks by the door
- *   trade      merchants with timber galleries and a lookout on the roof; the ones who made it build in stone
- *              and limewash, with a crow's nest on the ridge
- *   craft      smithies and carpenters' yards: a forge stack, a saw trestle, timber stacked to season
- *   curing     low tarred smokehouses, racks of meat and leaf drying in the yard
- *   fishing    huts under old hulls, nets on racks, boats turned over on the ground
- *   wharf      warehouses with hoists, cargo everywhere, now and then a hull on the stocks
+ *   shop       striped awnings along the whole front, picture signs, casks by the door
+ *   trade      a lookout or a crow's nest on the ridge and a black flag, timber galleries; the ones who made it build in stone
+ *   craft      a tall forge stack behind a low shed, a saw trestle, timber stacked to season
+ *   curing     long low smokehouses in a row, a smoking louvre along every ridge, racks of meat and leaf in the yard
+ *   fishing    old hulls turned over for a roof, nets on racks, boats on the ground
+ *   wharf      high barns with a hoist in the gable, cargo everywhere, now and then a hull on the stocks
  *
  * Parts are in the building's local frame: origin at the lot centre on the ground, +z towards the road.
  * `mass` is always drawn; `detail` streams near the camera (t: 0 = close only, 1 = out to the mid ring).
  */
 import { bayLayout, PORT_WALL, STYLE } from './facadeShader.js';
+import { BOARDS, CLOTHS, HULLS, ROOFS, STONES, WALLS, WOOD, gain } from '../../shared/palette.js';
 
 /** Metres per texture tile of each wall set. */
 const TILE = { planks: 2.3, limewash: 3.4, stone: 2.6 };
-// Tints multiply the scans, which are dark: above 1 is sun-bleached, below 1 is tarred.
-const PLANK = [[1.9, 1.95, 2.0], [2.9, 3.1, 3.3], [1.35, 1.2, 1.05], [2.5, 2.35, 2.1], [0.62, 0.62, 0.64],
-  [1.1, 1.75, 1.75], [2.3, 1.15, 0.95], [2.7, 2.2, 1.35], [1.05, 1.45, 1.95]];
-const WASH = [[2.05, 1.98, 1.86], [1.95, 1.72, 1.36], [1.85, 1.42, 1.0], [1.6, 1.12, 0.92], [1.45, 1.68, 1.62], [2.2, 2.1, 1.9]];
-const STONE = [[1.35, 1.3, 1.2], [1.1, 1.05, 0.98], [1.5, 1.38, 1.16], [0.86, 0.84, 0.82]];
-const SHAKE = [[1.0, 0.88, 0.76], [0.74, 0.74, 0.76], [0.98, 0.70, 0.50], [1.22, 1.20, 1.20], [0.60, 0.48, 0.42]];
-const THATCH = [[1.45, 1.10, 0.66], [1.1, 0.88, 0.60], [1.75, 1.32, 0.74], [0.86, 0.74, 0.60]];
-const CLAY = [[1.85, 0.92, 0.62], [1.45, 0.80, 0.60], [2.1, 1.12, 0.70], [1.55, 0.98, 0.78]];
-const OAK = [1.0, 0.92, 0.82], TAR = [0.42, 0.40, 0.39], DRIFT = [2.6, 2.5, 2.35], RAW = [3.4, 2.7, 1.9];
-const CLOTH = [[0.40, 0.045, 0.03], [0.62, 0.52, 0.36], [0.04, 0.13, 0.15], [0.46, 0.25, 0.05], [0.09, 0.10, 0.17], [0.55, 0.48, 0.38]];
-const CANVAS = [0.66, 0.57, 0.42], ROPE = [0.36, 0.26, 0.14], BLACK = [0.018, 0.017, 0.016], BONE = [0.72, 0.66, 0.52];
+const paint = (list) => list.map((h) => gain(h)), cloth = (h) => gain(h, 1);
+const OAK = gain(WOOD.oak), TAR = gain(WOOD.tar), DRIFT = gain(WOOD.drift), RAW = gain(WOOD.raw), TRIM = gain(WOOD.trim);
+const STONE = paint(STONES), PLANK = paint(BOARDS), HULL = paint(HULLS), SHAKE = [DRIFT, RAW, gain(0xb98450)], CLOTH = CLOTHS.map(cloth);
+const CANVAS = cloth(0xd8ccb2), ROPE = cloth(0xa18a69), BLACK = cloth(0x292826), BONE = cloth(0xdcd4be);
+const ROOF = Object.fromEntries(Object.entries(ROOFS).map(([k, v]) => [k, paint(v)])), WALL = Object.fromEntries(Object.entries(WALLS).map(([k, v]) => [k, paint(v)]));
+/** Small things are drawn larger than life, or nobody would see them from up there. */
+const BIG = 1.45;
 
 const pickWeighted = (rng, table) => {
   let r = rng() * table.reduce((sum, [, w]) => sum + w, 0);
@@ -46,6 +44,7 @@ export function portArchitecture(b, lot, recipe, rng) {
   const reach = Math.max(3.5, front + lot.d / 2 - 1.2);           // from the frontage to the back fence
   const bounds = { x0: 0, x1: 0, z0: front, h: 0 };
   let height = 0, floors = 1;
+  const roofs = ROOF[type], walls = WALL[type];
 
   // ------------------------------------------------------------------------------ part helpers
   const put = (list, geo, mat, x, y, z, w, h, d, o = {}) => {
@@ -63,26 +62,29 @@ export function portArchitecture(b, lot, recipe, rng) {
     return put(list, 'box', 'timber', mx, my, z, len, thick, deep, { rz: a, color: OAK, t: 1, ...o });
   };
   const wall = (mat, x, y, z, w, h, d, storey, kind, o = {}) => put(mass, 'box', mat, x, y, z, w, h, d, {
-    color: rng.pick(mat === 'planks' ? PLANK : mat === 'stone' ? STONE : WASH),
+    color: rng.pick(mat === 'stone' ? STONE : walls),
     p1: [storey, STYLE.HOUSE, rng(), storey], p2: [o.bay || rng.range(2.2, 2.9), kind, o.lit ?? 0.72, TILE[mat]], ...o.part });
-  const barrel = (x, z, y = 0, s = 1) => near('barrel', 'barrel', x, y, z, 0.66 * s, 0.92 * s, 0.66 * s, { ry: rng() * 6, color: rng.pick([[1, 1, 1], [0.7, 0.66, 0.62], [1.25, 1.15, 1]]) });
-  const crate = (x, z, y = 0, s = 0.9) => near('box', 'timber', x, y, z, s, s * 0.86, s, { ry: rng.range(-0.4, 0.4), color: rng.pick([RAW, DRIFT, [1.9, 1.6, 1.2]]) });
+  const barrel = (x, z, y = 0, s = 1) => near('barrel', 'barrel', x, y, z, 0.82 * s, 1.15 * s, 0.82 * s, { ry: rng() * 6, color: rng.pick([[1, 1, 1], [0.7, 0.66, 0.62], [1.25, 1.15, 1]]) });
+  const crate = (x, z, y = 0, s = 0.9) => near('box', 'timber', x, y, z, s, s * 0.86, s, { ry: rng.range(-0.4, 0.4), color: rng.pick([RAW, DRIFT, PLANK[1]]) });
   const lantern = (x, y, z) => {
-    mid('box', 'lamp', x, y, z, 0.20, 0.30, 0.20);
+    mid('box', 'lamp', x, y, z, 0.20 * BIG, 0.30 * BIG, 0.20 * BIG);
     near('box', 'iron', x, y + 0.30, z, 0.26, 0.06, 0.26);
     near('box', 'iron', x, y + 0.42, z - 0.18, 0.05, 0.05, 0.42);
   };
   const flag = (x, y, z, pirate) => {
-    mid('cylLow', 'timber', x, y, z, 0.13, 4.6, 0.13, { color: TAR });
-    const cloth = pirate ? BLACK : rng.pick(CLOTH);
-    mid('box', 'fabric', x + 1.05, y + 3.15, z, 2.0, 1.2, 0.04, { color: cloth, ry: 0.12 });
+    put(mass, 'cylLow', 'timber', x, y - 0.6, z, 0.2, 6.4, 0.2, { color: OAK });
+    put(mass, 'box', 'fabric', x + 1.65, y + 3.7, z, 3.1, 1.95, 0.06, { color: pirate ? BLACK : rng.pick(CLOTH), ry: 0.12 });
     if (!pirate) return;
     for (const s of [-1, 1]) {
-      const face = z + s * 0.045;
-      near('box', 'fabric', x + 1.05, y + 3.68, face, 0.36, 0.34, 0.03, { color: BONE, ry: 0.12 });
-      near('box', 'fabric', x + 1.05, y + 3.54, face, 0.22, 0.16, 0.03, { color: BONE, ry: 0.12 });
-      for (const k of [-1, 1]) near('box', 'fabric', x + 1.05, y + 3.42, face, 0.9, 0.08, 0.03, { color: BONE, ry: 0.12, rz: k * 0.42 });
+      const bone = (up, w, h, rz = 0) => mid('box', 'fabric', x + 1.65, y + up, z + s * 0.07, w, h, 0.05, { color: BONE, ry: 0.12, rz });
+      bone(4.6, 0.62, 0.58); bone(4.38, 0.4, 0.26);
+      for (const k of [-1, 1]) bone(4.15, 1.5, 0.14, k * 0.42);
     }
+  };
+  /** A pennant on the ridge, in the colour of the trade. */
+  const pennant = (x, y, z) => {
+    put(mass, 'cylLow', 'timber', x, y - 0.5, z, 0.14, 3.1, 0.14, { color: OAK });
+    for (const [k, s] of [[0, 1], [1, 0.66], [2, 0.33]]) put(mass, 'box', 'fabric', x + 0.42 + k * 0.62, y + 1.75 + (1 - s) * 0.42, z, 0.64, 0.84 * s, 0.05, { color: roofs[0].map((c) => Math.min(1, c)), ry: 0.1 });
   };
   const grow = (x, w, z, d, top) => {
     bounds.x0 = Math.min(bounds.x0, x - w / 2); bounds.x1 = Math.max(bounds.x1, x + w / 2);
@@ -92,36 +94,35 @@ export function portArchitecture(b, lot, recipe, rng) {
   /** Roof over a w x d plan. `gableOut` turns the gable to the street. Returns the ridge height. */
   const roof = (kind, x, y, z, w, d, pitch, gableOut, wallMat, color) => {
     const along = gableOut ? d : w, across = gableOut ? w : d;
-    const rise = across / 2 * pitch, ry = gableOut ? Math.PI / 2 : 0;
-    const over = kind === 'thatch' ? 0.55 : 0.38;
+    const rise = across / 2 * pitch * (kind === 'hull' ? 0.95 : 1.28), ry = gableOut ? Math.PI / 2 : 0;
+    const over = kind === 'thatch' ? 0.95 : 0.78;
     const geo = kind === 'hull' ? 'hull' : kind === 'thatch' ? 'roofThatch' : 'roofSag';
     const mat = kind === 'hull' ? 'planks' : kind;
-    const tint = kind === 'hull' ? rng.pick([TAR.map((c) => c * 2), [1.3, 1.1, 0.9], [2.2, 2.2, 2.2]])
-      : rng.pick(kind === 'thatch' ? THATCH : kind === 'shakes' ? SHAKE : CLAY);
+    const tint = rng.pick(roofs);
     if (kind === 'hull') {
-      put(mass, geo, mat, x, y - 0.10, z, along + 1.5, rise + 0.5, across + 0.7, { ry: ry + (rng() < 0.5 ? Math.PI : 0), color: tint, p1: [3, 0, rng(), 3], p2: [3, 0, 0, 2.3] });
-      mid('box', 'timber', x, y + rise + 0.32, z, gableOut ? 0.2 : along + 1, 0.2, gableOut ? along + 1 : 0.2, { color: TAR });      // her keel, now the ridge
+      put(mass, geo, mat, x, y - 0.10, z, along * 1.1 + 1.6, rise + 0.5, across * 1.22 + 0.9, { ry: ry + (rng() < 0.5 ? Math.PI : 0), color: tint, p1: [3, 0, rng(), 3], p2: [3, 0, 0, 2.3] });
+      mid('box', 'timber', x, y + rise * 0.9 + 0.3, z, gableOut ? 0.3 : along + 0.6, 0.34, gableOut ? along + 0.6 : 0.3, { color: TRIM });      // her keel, now the ridge
       return y + rise + 0.6;
     }
     // the gable wall itself, then the covering with its overhang continuing the same slope
     put(mass, 'gableEnds', wallMat, x, y - 0.01, z, along - 0.06, rise, across - 0.06, { ry, color, p1: [3, 0, rng(), 3], p2: [3, 0, 0, TILE[wallMat]] });
     const f = (across / 2 + over) / (across / 2);
-    put(mass, geo, mat, x, y - rise * (f - 1) + rise * f * 0.055 + 0.12, z, along + over * 1.7, rise * f + 0.06, across * f, { ry, color: tint });
+    put(mass, geo, mat, x, y - rise * (f - 1) + rise * f * 0.085 + 0.34, z, along + over * 1.7, rise * f + 0.06, across * f, { ry, color: tint });
     return y + rise + 0.2;
   };
 
   /** One house. Returns { top, eave, z, d } so callers can hang things on it. */
   const house = (x, w, d, z, storeys, o = {}) => {
     const ground = o.ground || rng.range(2.55, 2.95), storey = rng.range(2.35, 2.7);
-    const lean = rng.range(-0.012, 0.012);
+    const lean = rng.range(-0.03, 0.03);
     const base = o.base || pickWeighted(rng, [['stone', 3], ['planks', 4], ['limewash', 3]]);
     const upper = o.upper || pickWeighted(rng, [['limewash', 5], ['planks', 5]]);
     const zc = z - d / 2;
     const first = wall(base, x, 0, zc, w, ground + 0.12, d, ground, base === 'limewash' && rng() < 0.5 ? PORT_WALL.FRAMED : PORT_WALL.BARE, { lit: o.lit });
     let y = ground, ww = w, dd = d, zz = zc, top = first;
     for (let f = 1; f < storeys; f++) {
-      const jut = rng.range(0.18, 0.42);
-      ww = Math.min(ww + 0.22, w + 0.5); dd += jut; zz += jut / 2;
+      const jut = rng.range(0.27, 0.63);
+      ww = Math.min(ww + 0.4, w + 0.8); dd += jut; zz += jut / 2;
       top = wall(upper, x, y, zz, ww, storey + 0.06, dd, storey, upper === 'limewash' && rng() < 0.82 ? PORT_WALL.UPPER_FRAMED : PORT_WALL.UPPER, { lit: o.lit, part: { rz: lean * f } });
       if (f > 1) top.color = mass[mass.length - 2].color;
       // the bressumer carries the jetty; its joist ends show underneath
@@ -131,7 +132,7 @@ export function portArchitecture(b, lot, recipe, rng) {
       y += storey;
     }
     const gableOut = o.gableOut ?? (ww <= dd * 1.05 && rng() < 0.78);
-    const kind = o.roof || pickWeighted(rng, [['shakes', 4], ['terracotta', 5], ['thatch', storeys < 3 ? 3 : 0]]);
+    const kind = o.roof || pickWeighted(rng, [['shakes', 4], ['terracotta', 5]]);
     const ridge = roof(kind, x, y, zz, ww, dd, o.pitch || (kind === 'thatch' ? rng.range(0.95, 1.2) : rng.range(0.78, 1.15)), gableOut, top.mat, top.color);
     const face = zz + dd / 2;
     if (!o.back) grow(x, ww + 0.8, zz, dd + 0.8, ridge);
@@ -139,11 +140,12 @@ export function portArchitecture(b, lot, recipe, rng) {
     prints.push({ x, z: zz, w: ww, d: dd });
     floors = Math.max(floors, storeys);
 
+    if (!o.back && kind !== 'hull' && rng() < 0.3) pennant(gableOut ? x : x + ww * rng.pick([-0.4, 0.4]), ridge, gableOut ? zz + dd * 0.4 : zz);
     // corner posts, barge boards, a hatch in the gable
     for (const s of [-1, 1]) mid('box', 'timber', x + s * (w / 2 - 0.04), 0, z + 0.02, 0.20, ground, 0.20, { color: OAK });
     if (gableOut && kind !== 'hull') {
-      const e = ww / 2 + 0.34, over = kind === 'thatch' ? 0.46 : 0.30, drop = (ridge - y) * 0.34 / (ww / 2);
-      if (kind !== 'thatch') for (const s of [-1, 1]) strut(detail, x + s * e, y - drop + 0.10, x, ridge + 0.02, face + over, 0.22, 0.07, { color: TAR });
+      const e = ww / 2 + 0.6, over = kind === 'thatch' ? 0.46 : 0.62, drop = (ridge - y) * 0.6 / (ww / 2);
+      if (kind !== 'thatch') for (const s of [-1, 1]) strut(detail, x + s * e, y - drop + 0.10, x, ridge + 0.02, face + over, 0.36, 0.14, { color: TRIM });
       if (ridge - y > 1.9) {
         mid('box', 'timber', x, y + 0.42, face, 0.92, 1.05, 0.10, { color: TAR });
         near('box', 'timber', x, y + 0.36, face + 0.02, 1.1, 0.08, 0.16, { color: OAK });
@@ -157,9 +159,9 @@ export function portArchitecture(b, lot, recipe, rng) {
     // a chimney that has been mended more than once
     if (rng() < (o.chimney ?? 0.55)) {
       const cx = x + (gableOut ? rng.pick([-1, 1]) * ww * 0.27 : ww * rng.range(-0.38, 0.38)), cz = zz - dd * rng.range(0.05, 0.3);
-      const ch = ridge + rng.range(0.25, 0.8) - y;
-      put(mass, 'box', 'stone', cx, y, cz, 0.72, ch, 0.66, { rz: rng.range(-0.03, 0.03), color: rng.pick(STONE), p1: [3, 0, rng(), 3], p2: [3, 0, 0, 1.5] });
-      near('box', 'stone', cx, y + ch, cz, 0.90, 0.13, 0.84, { color: STONE[3], p1: [3, 0, 0, 3], p2: [3, 0, 0, 1.5] });
+      const ch = ridge + rng.range(0.95, 1.5) - y;
+      put(mass, 'box', 'stone', cx, y, cz, 1.08, ch, 0.99, { rz: rng.range(-0.08, 0.08), color: rng.pick(STONE), p1: [3, 0, rng(), 3], p2: [3, 0, 0, 1.5] });
+      near('box', 'stone', cx, y + ch, cz, 1.3, 0.18, 1.2, { color: STONE[3], p1: [3, 0, 0, 3], p2: [3, 0, 0, 1.5] });
       height = Math.max(height, y + ch + 0.13);
       stacks.push({ x: cx, y: y + ch + 0.13, z: cz });
     }
@@ -167,7 +169,7 @@ export function portArchitecture(b, lot, recipe, rng) {
     const { nB, bay, x0 } = bayLayout(w, first.p2[0]);
     const door = x + x0 + (Math.floor(nB / 2) + 0.5) * bay;
     near('box', 'stone', door, -0.02, z + 0.28, 1.5, 0.17, 0.62, { color: STONE[1], p1: [3, 0, 0, 3], p2: [3, 0, 0, 1.5] });
-    mid('box', 'timber', door, 2.10, z + 0.03, 1.46, 0.20, 0.16, { color: OAK });
+    mid('box', 'timber', door, 2.36, z + 0.03, 2.0, 0.28, 0.3, { color: OAK });
     if (rng() < 0.7) lantern(door + 0.86, 1.72, z + 0.26);
     // driftwood patches nailed over the worst of it
     for (let i = rng.int(0, 2); i > 0; i--) near('box', 'timber', x + rng.range(-0.4, 0.4) * w, rng.range(0.4, 2.0), z + 0.04, rng.range(0.7, 1.5), 0.19, 0.05, { rz: rng.range(-0.22, 0.22), color: rng.pick([DRIFT, RAW, OAK]) });
@@ -195,8 +197,8 @@ export function portArchitecture(b, lot, recipe, rng) {
   };
   /** A picture sign on an iron arm at right angles to the street. */
   const hangingSign = (x, y, z, emblem) => {
-    mid('box', 'iron', x, y + 0.92, z + 0.55, 0.06, 0.07, 1.15);
-    mid('box', 'sign', x, y, z + 0.62, 0.07, 0.82, 0.82, { variant: emblem });
+    mid('box', 'iron', x, y + 0.92 * BIG, z + 0.55 * BIG, 0.06 * BIG, 0.07 * BIG, 1.15 * BIG);
+    mid('box', 'sign', x, y - (BIG - 1) * 0.3, z + 0.62 * BIG, 0.07 * BIG, 0.82 * BIG, 0.82 * BIG, { variant: emblem });
   };
   const washing = (x0, x1, y, z) => {
     near('box', 'fabric', (x0 + x1) / 2, y, z, Math.abs(x1 - x0), 0.025, 0.025, { color: ROPE });
@@ -214,7 +216,7 @@ export function portArchitecture(b, lot, recipe, rng) {
   /** A rowing boat turned over on the ground for the winter, or for a new coat of tar. */
   const boat = (x, z, turn) => {
     const L = rng.range(4, 5.2);
-    put(mass, 'hull', 'planks', x, 0.02, z, L, 0.85, 1.7, { ry: turn, color: rng.pick([PLANK[4], PLANK[1], PLANK[6], PLANK[5]]), p1: [3, 0, rng(), 3], p2: [3, 0, 0, 1.3] });
+    put(mass, 'hull', 'planks', x, 0.02, z, L, 0.85, 1.7, { ry: turn, color: rng.pick(HULL), p1: [3, 0, rng(), 3], p2: [3, 0, 0, 1.3] });
   };
   /** Rails of split meat and tobacco leaf, out in the wind. */
   const dryingRack = (x, z, w) => {
@@ -274,7 +276,7 @@ export function portArchitecture(b, lot, recipe, rng) {
       const x = plot.x + rng.range(-0.5, 0.5) * Math.max(0, plot.w - w - 2.6), z = front - rng.range(0, Math.max(0.1, reach - d - 1)) * 0.3;
       const h = house(x, w, d, z, tall(1, 2), {
         base: pickWeighted(rng, [['planks', 7], ['limewash', 2], ['stone', 1]]), upper: 'planks',
-        roof: pickWeighted(rng, [['thatch', 6], ['shakes', 3], ['hull', 2]]), gableOut: rng() < 0.45, chimney: 0.45, lit: 0.6 });
+        roof: pickWeighted(rng, [['thatch', 8], ['shakes', 2]]), gableOut: rng() < 0.45, chimney: 0.45, lit: 0.6 });
       const s = x > plot.x ? -1 : 1, room = plot.w / 2 + Math.abs(x - plot.x) - w / 2;
       if (room > 1.5 && rng() < 0.6) {                       // lean-to against the free side
         const lw = Math.min(room - 0.2, 2.6), ld = d * rng.range(0.45, 0.7), lx = x + s * (w / 2 + lw / 2), lz = h.groundZ - d + ld / 2 + 0.4;
@@ -314,8 +316,7 @@ export function portArchitecture(b, lot, recipe, rng) {
     units.forEach((plot, i) => {
       const w = plot.w - 0.12, d = Math.min(rng.range(9, 14), reach);
       const h = house(plot.x, w, d, front - rng.range(0, 0.5), tall(1, 3), { ground: rng.range(2.9, 3.25), lit: 0.9, chimney: 0.7, hoist: 0.35 });
-      if (rng() < 0.45 && h.eave > 4.5) gallery(plot.x, w - 0.4, h.ground, h.groundZ, 1.7, true);
-      else awning(plot.x, w - 0.8, 2.75, h.groundZ + 0.02, rng.range(1.5, 2.1));
+      awning(plot.x, w - 0.5, 3.0, h.groundZ + 0.02, rng.range(2.1, 2.7));
       hangingSign(plot.x - w * 0.42, 2.7, h.z, (i * 3 + rng.int(0, 7)) % 8);
       const bx = plot.x + w * 0.34;
       barrel(bx, front + 0.8); barrel(bx - 0.75, front + 0.95); if (rng() < 0.6) barrel(bx - 0.36, front + 0.86, 0.92);
@@ -348,10 +349,10 @@ export function portArchitecture(b, lot, recipe, rng) {
       const w = plot.w - 0.5, d = Math.min(rng.range(9, 13), reach);
       const h = house(plot.x, w, d, front - rng.range(0.2, 1.2), tall(2, 3), { ground: 3.1, base: 'stone', upper: 'limewash', gableOut: false, roof: pickWeighted(rng, [['terracotta', 6], ['shakes', 3]]), pitch: rng.range(0.62, 0.85), chimney: 0.95, lit: 0.8 });
       hangingSign(plot.x + w * 0.36, 2.5, h.z, rng.pick([2, 5, 6, 0]));
-      if (rng() < 0.55) {                                    // a mast stepped through the roof, crow's nest and all
+      if (rng() < 0.85) {                                    // a mast stepped through the roof, crow's nest and all
         const mx = plot.x + w * rng.range(-0.25, 0.25), my = h.top - 1.2, mh = rng.range(6.5, 10);
         put(mass, 'cylLow', 'timber', mx, my, h.zc, 0.34, mh, 0.34, { color: OAK });
-        put(mass, 'cyl', 'planks', mx, my + mh * 0.66, h.zc, 1.75, 0.95, 1.75, { color: [1.5, 1.3, 1.05], p1: [3, 0, 0, 3], p2: [3, 0, 0, 1.6] });
+        put(mass, 'cyl', 'planks', mx, my + mh * 0.66, h.zc, 1.75, 0.95, 1.75, { color: PLANK[2], p1: [3, 0, 0, 3], p2: [3, 0, 0, 1.6] });
         put(mass, 'box', 'timber', mx, my + mh * 0.52, h.zc, 3.6, 0.16, 0.16, { color: OAK });
         for (const k of [-1, 1]) strut(detail, mx + k * 1.7, my + 1.1, mx, my + mh * 0.66, h.zc, 0.05, 0.05, { color: TAR });
         flag(mx, my + mh - 0.4, h.zc, rng() < 0.55);
@@ -364,7 +365,7 @@ export function portArchitecture(b, lot, recipe, rng) {
     for (const plot of plots) {
       const w = Math.min(rng.range(5, 7), plot.w - 1.6), d = Math.min(rng.range(5.5, 8), reach - 1), s = rng() < 0.5 ? -1 : 1;
       const h = house(plot.x + s * Math.max(0, plot.w - w) * 0.28, w, d, front - rng.range(0.6, 2.4), tall(1, 2), {
-        base: 'planks', upper: 'planks', roof: pickWeighted(rng, [['hull', 5], ['thatch', 5], ['shakes', 2]]), gableOut: rng() < 0.6, chimney: 0.35, lit: 0.55 });
+        base: 'planks', upper: 'planks', roof: 'hull', gableOut: rng() < 0.6, chimney: 0.35, lit: 0.55 });
       netRack(plot.x - s * plot.w * 0.24, h.groundZ + rng.range(0.4, 1.2), Math.min(3.4, plot.w * 0.42));
       if (rng() < 0.75) boat(plot.x - s * plot.w * 0.27, h.groundZ - rng.range(3, 5), rng.range(1.2, 1.9));
       barrel(h.x + w * 0.4, h.groundZ + 0.6); if (rng() < 0.6) barrel(h.x + w * 0.4 - 0.72, h.groundZ + 0.75);
@@ -376,10 +377,10 @@ export function portArchitecture(b, lot, recipe, rng) {
       const w = plot.w - rng.range(0.6, 1.4), d = Math.min(rng.range(9, 15), reach - 2);
       const h = house(plot.x, w, d, front - rng.range(2.6, 3.6), tall(1, 2), { ground: rng.range(2.6, 3.1), base: 'planks', upper: 'planks', gableOut: true, roof: 'shakes', pitch: rng.range(0.85, 1.1), hoist: 0.3, chimney: 0, lit: 0.2 });
       // the smoke finds its way out through a louvre along the ridge, and a stack on every other one
-      put(mass, 'box', 'planks', plot.x, h.top - 0.35, h.zc, 1.1, 0.75, h.d * 0.6, { color: PLANK[4], p1: [3, 0, rng(), 3], p2: [3, 0, 0, TILE.planks] });
-      put(mass, 'box', 'timber', plot.x, h.top + 0.40, h.zc, 1.5, 0.12, h.d * 0.66, { color: TAR });
-      stacks.push({ x: plot.x, y: h.top + 0.55, z: h.zc + (i % 2 ? 1.5 : -1.5) });
-      height = Math.max(height, h.top + 0.55);
+      put(mass, 'box', 'planks', plot.x, h.top - 0.5, h.zc, 1.5, 1.35, h.d * 0.62, { color: PLANK[4], p1: [3, 0, rng(), 3], p2: [3, 0, 0, TILE.planks] });
+      put(mass, 'wedge', 'shakes', plot.x, h.top + 0.80, h.zc, h.d * 0.68, 0.5, 2.1, { ry: Math.PI / 2, color: TAR });
+      stacks.push({ x: plot.x, y: h.top + 1.15, z: h.zc + (i % 2 ? 1.5 : -1.5) });
+      height = Math.max(height, h.top + 1.3);
       dryingRack(plot.x, front - 0.9, w * 0.8);
       for (let k = 0; k < 3; k++) barrel(plot.x + rng.range(-0.46, 0.46) * w, front + rng.range(0, 0.9));
     });
@@ -390,12 +391,12 @@ export function portArchitecture(b, lot, recipe, rng) {
     const sheds = slip ? [{ x: -span * 0.27, w: span * 0.44 }] : row(span, 9.5, 15);
     sheds.forEach((plot, i) => {
       const w = plot.w - 0.5, d = Math.min(rng.range(13, 22), reach);
-      const h = house(plot.x, w, d, front - rng.range(0.5, 2), wharf ? tall(1, 3) : tall(1, 2), { ground: rng.range(3.6, 4.6), base: pickWeighted(rng, wharf ? [['planks', 5], ['stone', 5]] : [['planks', 8], ['stone', 3]]), upper: 'planks', gableOut: true, roof: pickWeighted(rng, wharf ? [['shakes', 6], ['terracotta', 5]] : [['shakes', 7], ['terracotta', 2], ['thatch', 1]]), pitch: rng.range(0.7, 0.95), hoist: wharf ? 1 : 0.6, chimney: 0, lit: 0.4 });
+      const h = house(plot.x, w, d, front - rng.range(0.5, 2), wharf ? tall(1, 3) : tall(1, 2), { ground: rng.range(3.6, 4.6), base: pickWeighted(rng, wharf ? [['planks', 5], ['stone', 5]] : [['planks', 8], ['stone', 3]]), upper: 'planks', gableOut: true, roof: pickWeighted(rng, wharf ? [['shakes', 6], ['terracotta', 5]] : [['shakes', 7], ['terracotta', 2]]), pitch: rng.range(0.7, 0.95), hoist: wharf ? 1 : 0.6, chimney: 0, lit: 0.4 });
       const dw = Math.min(3.6, w * 0.42);                    // barn doors, one leaf standing open
       mid('box', 'timber', h.door, 0, h.groundZ + 0.05, dw, 3.0, 0.10, { color: TAR });
-      for (const k of [-1, 1]) mid('box', 'timber', h.door + k * dw * (k > 0 ? 0.74 : 0.25), 0.05, h.groundZ + (k > 0 ? 0.42 : 0.13), dw / 2, 2.9, 0.09, { ry: k > 0 ? 0.9 : 0, color: rng.pick([OAK, DRIFT, [2.3, 1.15, 0.95]]) });
+      for (const k of [-1, 1]) mid('box', 'timber', h.door + k * dw * (k > 0 ? 0.74 : 0.25), 0.05, h.groundZ + (k > 0 ? 0.42 : 0.13), dw / 2, 2.9, 0.09, { ry: k > 0 ? 0.9 : 0, color: rng.pick([OAK, DRIFT, PLANK[6]]) });
       if (i === 0 && !wharf) {                               // forge stack at the back: the effects module smokes it
-        const cx = plot.x + w * 0.32, cz = h.zc - h.d * 0.28, top = h.top + rng.range(1.2, 2.4);
+        const cx = plot.x + w * 0.32, cz = h.zc - h.d * 0.28, top = h.top + rng.range(3.0, 4.6);
         put(mass, 'box', 'stone', cx, 0, cz, 1.7, h.eave + 0.6, 1.6, { color: STONE[1], p1: [3, 0, rng(), 3], p2: [3, 0, 0, TILE.stone] });
         put(mass, 'box', 'stone', cx, h.eave + 0.5, cz, 1.1, top - h.eave - 0.5, 1.0, { color: STONE[3], p1: [3, 0, rng(), 3], p2: [3, 0, 0, TILE.stone] });
         stacks.push({ x: cx, y: top, z: cz });
