@@ -7,7 +7,7 @@ import { EventBus } from './core/EventBus.js';
 import { Engine } from './core/Engine.js';
 import { World } from './core/World.js';
 import { History } from './core/History.js';
-import { Saves, trouble } from './core/Save.js';
+import { Saves, Unopened, trouble } from './core/Save.js';
 import * as towns from './core/TownStore.js';
 import { Input } from './core/Input.js';
 import { CameraController } from './core/CameraController.js';
@@ -97,7 +97,7 @@ async function boot() {
     try {
       saved.town = JSON.parse(saved.text);
       const why = trouble(saved.town) || (saved.town.size !== world.size ? 'It was built on a map of another size.' : null);
-      if (why) throw new Error(why);
+      if (why) throw new Unopened(why);
       config.seed = world.seed = saved.town.seed;
       world.rng = makeRng(world.seed);
       config.demo = false;
@@ -172,8 +172,7 @@ async function boot() {
   if (saved) {
     setLoading(0.92, 'Everybody back to their places');
     try {
-      const broken = Object.entries(ctx.moduleStatus).find(([, s]) => !s.ok);
-      if (broken) throw new Error(`The game itself did not start properly (${broken[0]}).`);
+      if (Object.values(ctx.moduleStatus).some((s) => !s.ok)) throw new Unopened('The game itself did not start properly. Reload the page and try again.');
       world.saves.read(saved.town);
     } catch (err) { sorry(saved, err); return; }
     saved.town = saved.text = null;
@@ -224,7 +223,7 @@ async function boot() {
  */
 function sorry({ info }, err) {
   console.error('[main] could not open the saved town', err);
-  towns.excuse(`${info.name} could not be opened. ${err && err.message}`);
+  towns.excuse(`${info.name} could not be opened. ${err instanceof Unopened ? err.message : 'Something in it is damaged.'}`);
   const quality = new URLSearchParams(window.location.search).get('quality');
   window.location.replace(window.location.pathname + (quality ? `?quality=${quality}` : ''));
 }

@@ -42,8 +42,16 @@ export async function init(c) {
   for (const kind of Object.keys(SIZE)) for (const side of ['crown', 'pirates']) { const g = gfx.ship(kind, side); if (g) { g.position.set(0, -400, 0); models.push(g); } }
   offs.push(events.on('game:ready', () => { for (const g of models) gfx.group.remove(g); }));
   events.on('game:ready', placeWreck);
-  // where a town without a landing place had its middle when the wreck was put there: it may have grown the other way since
-  if (world.saves) world.saves.keep('harbour', { save: () => ({ wreckNear }), load: (was) => { wreckNear = was.wreckNear; } });
+  // jetties, moorings and the wreck stay where they were put, wherever the town has grown to since
+  if (world.saves) world.saves.keep('harbour', {
+    save: () => ({ wreckNear, centre, berths, laid, piers: piers.map(({ spot, n }) => ({ spot, n })) }),
+    load(was) {
+      ({ wreckNear, centre, berths } = was);
+      if (centre) water = soundings(world);
+      for (const { spot, n } of was.piers) putUp(spot, n);
+      laid = was.laid;
+    },
+  });
   sync();
 }
 
@@ -116,14 +124,17 @@ function layJetties() {
   for (const q of quays) {
     if (piers.length >= want) break;
     const spot = jettySpot(world, q, piers.map((p) => p.spot), (x, z) => free(x, z) && !berths.some((b) => Math.hypot(b.x - x, b.z - z) < 28));
-    if (!spot) continue;
-    const kit = new Kit(spot.x, level(), spot.z, spot.yaw), owner = `jetty-${++laid}`, crane = laid % 2 === 1, dx = Math.sin(spot.yaw), dz = Math.cos(spot.yaw), at = (u, w) => [spot.x + dx * w + dz * u, spot.z + dz * w - dx * u];
-    jetty(kit, spot.length, { crane, head: crane ? 14 : 9, deep: (u, w) => level() - world.terrain.getHeight(...at(u, w)) });
-    piers.push({ spot, owner, mesh: gfx.timbers(kit.made, owner) });
-    if (props) props.placeSet(owner, kit.props);
-    const { api } = world.terrain;
-    if (api && api.clearVegetationPolygon) api.clearVegetationPolygon([at(-3, -2), at(3, -2), at(3, spot.length), at(-3, spot.length)].map(([x, z]) => ({ x, z })), 1.5);
+    if (spot) putUp(spot, ++laid);
   }
+}
+/** The `n`th jetty the town has built; every other one gets a crane. */
+function putUp(spot, n) {
+  const { world } = ctx, kit = new Kit(spot.x, level(), spot.z, spot.yaw), owner = `jetty-${n}`, crane = n % 2 === 1, dx = Math.sin(spot.yaw), dz = Math.cos(spot.yaw), at = (u, w) => [spot.x + dx * w + dz * u, spot.z + dz * w - dx * u];
+  jetty(kit, spot.length, { crane, head: crane ? 14 : 9, deep: (u, w) => level() - world.terrain.getHeight(...at(u, w)) });
+  piers.push({ spot, owner, n, mesh: gfx.timbers(kit.made, owner) });
+  if (world.props.api) world.props.api.placeSet(owner, kit.props);
+  const { api } = world.terrain;
+  if (api && api.clearVegetationPolygon) api.clearVegetationPolygon([at(-3, -2), at(3, -2), at(3, spot.length), at(-3, spot.length)].map(([x, z]) => ({ x, z })), 1.5);
 }
 
 function placeWreck() {

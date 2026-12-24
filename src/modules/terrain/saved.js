@@ -6,6 +6,7 @@
  * them. Then the ground that was cleared decides which ones are gone.
  */
 import { pack, packMask, packRuns, unpack, unpackMask, unpackRuns } from '../../shared/pack.js';
+import { Unopened } from '../../core/Save.js';
 import { patches } from './undo.js';
 
 const COARSE = 64, SAME_MAP = 0.5;      // samples between the heights that identify a map, and how far they may be out
@@ -25,7 +26,7 @@ export function savedGround({ world, hm, vegetation, changed }) {
     },
     load({ map, at, heights }) {
       const was = unpack(map, Float32Array), now = outline();
-      if (was.length !== now.length || was.some((h, k) => Math.abs(h - now[k]) > SAME_MAP)) throw new Error('The map this town was built on has changed since.');
+      if (was.length !== now.length || was.some((h, k) => Math.abs(h - now[k]) > SAME_MAP)) throw new Unopened('The map it was built on has changed since.');
       world.coast.distance(0, 0);                                  // open water is where it was before anybody built (core/Coast)
       const h = unpack(heights, Float32Array), moved = patches(hm, changed);
       unpackRuns(at).forEach((k, n) => { hm.data[k] = h[n]; moved.add(k); });

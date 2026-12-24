@@ -22,7 +22,7 @@ export const SHELF_MARKUP = `
     <input id="fm-towns-pick" type="file" accept=".json,application/json" hidden>
   </section>`;
 
-export const lineOf = ({ rank, population, date }) => [rank, `${population.toLocaleString('en-US')} people`, date].filter(Boolean).join(' · ');
+export const lineOf = ({ rank, population, date }) => [rank, `${population.toLocaleString('en-US')} people`, date].filter(Boolean).map((s) => s.replace(/ /g, '\u00a0')).join(' · ');
 export function whenOf({ savedAt, copy }) {
   const then = new Date(savedAt), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(savedAt).setHours(0, 0, 0, 0)) / 864e5);
   const day = days <= 0 ? 'today' : days === 1 ? 'yesterday' : then.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(days > 300 ? { year: 'numeric' } : {}) });

@@ -65,6 +65,7 @@ export const CSS = /* css */`
   width:100%;display:flex;align-items:center;gap:14px;text-align:left;padding:8px;margin-bottom:14px;border-radius:4px;
   color:#312313;background:linear-gradient(#ffe2a0,#e4a851);border:1px solid var(--brass);box-shadow:inset 0 0 0 3px #efbd73,inset 0 0 0 4px #996029,0 4px 14px #0004;
 }
+.fm-last {font:inherit}
 .fm-last[hidden] {display:none}
 .fm-last img {width:104px;height:58px;object-fit:cover;border:1px solid #543a23;border-radius:2px;margin:2px 0 2px 2px;flex:none;background:#19464a}
 .fm-last > span {min-width:0}
@@ -89,6 +90,7 @@ export const CSS = /* css */`
 .fm-status {display:flex;justify-content:space-between;gap:6px}
 .fm-load dl {display:grid;grid-template-columns:1fr 2fr;gap:7px;text-align:left;padding:16px 0;border-block:1px solid #bd9f6859}
 .fm-load dd,.fm-load p {margin:0}
+.fm-root[data-mode="open"] .fm-load p {display:none}
 /* where to land */
 .fm-root[data-phase="land"] .fm-stage {width:min(1010px,calc(100vw - 40px));margin:auto}
 .fm-root[data-phase="land"] .fm-brand {display:none}
@@ -160,6 +162,13 @@ export const CSS = /* css */`
   .fm-quality{margin-top:18px}
   .fm-load{padding:16px}
 }
+@media(max-height:930px) and (min-width:701px){
+  .fm-root[data-last="1"] .fm-brand {margin-bottom:16px}
+  .fm-root[data-last="1"] .fm-brand img {width:46px}
+  .fm-root[data-last="1"] .fm-brand h1 {font-size:62px;margin:2px 0 8px}
+  .fm-root[data-last="1"] .fm-chart {margin-bottom:12px;padding:12px 18px}
+  .fm-root[data-last="1"] .fm-quality {margin-top:16px}
+}
 @media(max-width:1050px){
   .fm-root{background-position:64% center;background-image:linear-gradient(90deg,#031519ed,#03151995 40%,transparent 74%),url('/assets/menu/corsair-haven.webp')}
 }
@@ -167,6 +176,7 @@ export const CSS = /* css */`
   .fm-root{background-position:70% center;background-image:linear-gradient(#04151c30,#04151c6e 32%,#04151cf0 75%),url('/assets/menu/corsair-haven.webp')}
   .fm-stage{width:min(90%,372px);margin:auto;padding:20px 0}
   .fm-brand{margin-bottom:clamp(42px,16vh,190px)}
+  .fm-root[data-last="1"] .fm-brand{margin-bottom:clamp(22px,5vh,70px)}
   .fm-brand h1{font-size:clamp(56px,17vw,76px)}
   .fm-brand img{width:54px}
   .fm-chart{gap:12px;padding:16px}

@@ -18,13 +18,16 @@ export const VERSION = 1;
 /** version → (town) => the same town as the next version writes it */
 const UPDATES = {};
 
-const ORDER = ['ground', 'roads', 'services', 'parks', 'farms', 'woods', 'quarries', 'zones', 'buildings', 'simulation', 'harbour', 'messages', 'view'];
+const ORDER = ['ground', 'roads', 'services', 'parks', 'farms', 'woods', 'quarries', 'zones', 'buildings', 'harbour', 'simulation', 'messages', 'view'];
 
 /** Why a town cannot be opened, in words for the player; null if it can. */
 export function trouble(town) {
   if (!town || typeof town !== 'object' || !Number.isInteger(town.version) || !town.parts) return 'This is not a saved town.';
   return town.version > VERSION ? 'It was saved by a newer version of the game. Reload the page and try again.' : null;
 }
+
+/** The player is told `message`; any other error on the way is the game's own business. */
+export class Unopened extends Error {}
 
 export class Saves {
   constructor(world, events) {
@@ -47,7 +50,7 @@ export class Saves {
   read(text) {
     let town = typeof text === 'string' ? JSON.parse(text) : text;
     const why = trouble(town);
-    if (why) throw new Error(why);
+    if (why) throw new Unopened(why);
     while (town.version < VERSION) town = UPDATES[town.version](town);
     const { world, events } = this, unmute = events.mute(['notification', 'audio:sfx']);
     try {

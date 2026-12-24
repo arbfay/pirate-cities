@@ -13,14 +13,14 @@ export function createSettings(hud) {
 
   // ---- the town ----
   const keep = () => world.saves && world.saves.api, savedLabel = h('b', ''), savedHint = h('div.fc-set-hint'), townRow = h('div.fc-set-row.fc-set-wrap');
-  for (const [ic, label, title, desc, act] of [
-    ['check', 'Save now', 'Save now', 'The town saves itself every two minutes, and whenever you look away from the page.', () => keep().now()],
-    ['copy', 'Keep a copy', 'Keep a copy', 'Puts the town as it is now aside. Whatever happens next, you can go back to it from the start screen.', () => keep().copy()],
-    ['save', 'Save to a file', 'Save to a file', 'To keep it safe, move it to another computer or give it to somebody. The start screen opens it again.', () => keep().file()],
-    ['ship', 'Start screen', 'Back to the start screen', 'Saves the town first. There you find all your towns, and can start another.', () => keep().leave()],
+  for (const [ic, label, desc, act] of [
+    ['check', 'Save now', 'The town saves itself every two minutes, and whenever you look away from the page.', () => keep().now()],
+    ['copy', 'Keep a copy', 'Puts the town as it is now aside. Whatever happens next, you can go back to it from the start screen.', () => keep().copy()],
+    ['save', 'Save to a file', 'To keep it safe, move it to another computer or give it to somebody. The start screen opens it again.', () => keep().file()],
+    ['ship', 'Start screen', 'Saves the town and goes back to the start screen. There you find all your towns, and can start another.', () => keep().leave()],
   ]) {
     const b = h('button.fc-btn', { onClick: async () => { b.disabled = true; try { await act(); } finally { b.disabled = false; refresh(); } } }, svg(icon(ic)), label);
-    tooltip.attach(b, { icon: ic, title, desc });
+    tooltip.attach(b, { icon: ic, title: label, desc });
     townRow.appendChild(b);
   }
   const townSection = h('div.fc-set-section', h('div.fc-set-label', 'Your town', savedLabel), townRow, savedHint);

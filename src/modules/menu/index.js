@@ -290,6 +290,7 @@ function applyQuality(q, ctx) {
 function enterLoading(mode, town) {
   const { name: cityName, seed, landing } = town;
   root.dataset.phase = 'loading';
+  root.dataset.mode = mode;
   els.loadName.textContent = cityName;
   els.loadMeta.textContent = mode === 'open' ? lineOf(town) : mode === 'demo' ? `Demo port · seed ${seed}` : `${landing ? landing.name : 'Empty map'} · seed ${seed}`;
   progress = { target: 0.03, shown: 0, text: mode === 'demo' ? 'Waking the port' : 'Shaping the land', stamp: performance.now(), timer: 0 };
