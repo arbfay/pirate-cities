@@ -1,31 +1,27 @@
 /**
  * Geometry generation for road segments and junctions.
  *
- * A segment is a cross-section profile (asphalt, kerbs, sidewalks, median, barriers, verge skirt)
- * swept along its curve with adaptive station spacing; the end stations sit exactly at the junction
- * trims so the junction fan and corner strips share the same vertices → watertight, no z-fighting.
- * Asphalt, sidewalk and kerb vertices carry `aRoad = (lateral, along, distToEndA, distToEndB)`,
- * `aTurns` and `aSeg` (segment slot for info-view tinting) so the shaders can draw lane lines, stop
- * lines, crosswalks, turn arrows and the night light pools procedurally. Skirt vertices carry a
- * vertex colour: rgb = terrain ground tint at the toe, alpha = fade into the terrain.
- * Street lamps are emitted as instance records (pole position / yaw / kind) in step with the
- * analytic light pools of the shaders (same spacing, phase and lateral offsets).
+ * A segment is a cross-section profile (carriageway, kerbs, sidewalks, verge skirt) swept along its curve with adaptive
+ * station spacing; the end stations sit exactly at the junction trims so the junction fan and corner strips share the
+ * same vertices → watertight, no z-fighting. Carriageway, sidewalk and kerb vertices carry
+ * `aRoad = (lateral, along, distToEndA, distToEndB)`, `aTurns` and `aSeg` (segment slot for the selection tint) so the
+ * shaders can cut ruts, trodden bands and gutters into them. `aTurns` is (1 if end A is a dead end, the same for B) on a
+ * segment, and (number of arms, the node's own along-coordinate) on a junction fan. Skirt vertices carry a vertex
+ * colour: rgb = terrain ground tint at the toe, alpha = fade into the terrain.
  */
 import { GeomBuilder, LAYOUT_BASIC, LAYOUT_ROAD, LAYOUT_SKIRT } from './GeomBuilder.js';
-import { ROAD_TYPES, TERRAIN, SURFACE, BURY, SKIN, SHOULDER_DIRT, surfaceOffset, lampHeadLat } from './RoadTypes.js';
-import { hash2, hashString, makeRng } from '../../shared/random.js';
+import { ROAD_TYPES, TERRAIN, SURFACE, BURY, SKIN, SHOULDER_DIRT, surfaceOffset } from './RoadTypes.js';
 import * as THREE from 'three';
 
-const ROAD_LAYOUT_MATS = new Set(['asphalt_local', 'asphalt_avenue', 'sidewalk', 'curb', 'granite', 'median', 'soil']);
+const ROAD_LAYOUT_MATS = new Set(['asphalt_local', 'asphalt_avenue', 'sidewalk', 'curb', 'granite']);
 export const layoutFor = (mat) => (ROAD_LAYOUT_MATS.has(mat) ? LAYOUT_ROAD : mat === 'skirt' ? LAYOUT_SKIRT : LAYOUT_BASIC);
 const NO_MARK = 1e5;
-const LAMP_MARGIN = 3.0; // lamps keep this far from the trimmed segment ends (shader uses the same number)
 const _p = new THREE.Vector3();
 const _t = new THREE.Vector3();
 const _n = new THREE.Vector3();
 
 class PieceSet {
-  constructor() { this.builders = new Map(); this.trees = []; this.posts = []; this.lamps = []; }
+  constructor() { this.builders = new Map(); }
   get(mat) {
     let b = this.builders.get(mat);
     if (!b) { b = new GeomBuilder(layoutFor(mat)); this.builders.set(mat, b); }
@@ -46,8 +42,7 @@ class PieceSet {
         bbox.maxX = Math.max(bbox.maxX, bb.maxX); bbox.maxY = Math.max(bbox.maxY, bb.maxY); bbox.maxZ = Math.max(bbox.maxZ, bb.maxZ);
       }
     }
-    if (!bbox && !this.trees.length && !this.posts.length && !this.lamps.length) return null;
-    return { byMat, bbox, trees: this.trees, posts: this.posts, lamps: this.lamps };
+    return bbox ? { byMat, bbox } : null;
   }
 }
 
@@ -165,26 +160,11 @@ function profileDistances(pts) {
 
 /**
  * Sweep the edge strips of `type` along a list of stations. Each station:
- * { x, z, nx, nz, yBase, w, v, cw, dA, dB, slot, lamp:[headLat, spacing] | null }.
+ * { x, z, nx, nz, yBase, w, v, cw, dA, dB, slot }.
  * `reverse` flips the point order (left side of a segment) so winding stays consistent.
  * `uSign` is the lateral sign of this edge (+1 right, −1 left, 0 = corner strip without lane space).
  */
-const RAIL_TERMINAL = 5.5;   // metres over which a free-ending guard rail is flared out and buried
-/**
- * How much of a guard rail stands at this station. A W-beam that simply stops leaves a blunt cut face
- * floating over the shoulder (the critic's "guardrail stubs"); a real run is flared away from the
- * carriageway and buried in the backslope over 4-6 m. 1 = full height, 0 = laid into the verge.
- */
-function railTerminal(st, term) {
-  if (!term) return 1;
-  let k = 1;
-  if (term.a) k = Math.min(k, Math.max(0, st.dA - 0.3) / RAIL_TERMINAL);
-  if (term.b) k = Math.min(k, Math.max(0, st.dB - 0.3) / RAIL_TERMINAL);
-  k = Math.min(1, Math.max(0, k));
-  return k * k * (3 - 2 * k);
-}
-
-function sweepEdge(pieces, type, list, reverse, world, uSign, term) {
+function sweepEdge(pieces, type, list, reverse, world, uSign) {
   if (list.length < 2) return;
   const defs0 = type.edge(list[0].w);
   const tint = [1, 1, 1];
@@ -194,16 +174,9 @@ function sweepEdge(pieces, type, list, reverse, world, uSign, term) {
     const builder = pieces.get(mat);
     const roadLayout = layoutFor(mat) === LAYOUT_ROAD;
     const skirt = mat === 'skirt';
-    const rail = mat === 'guardrail';
     for (const st of list) {
       const def = type.edge(st.w)[si];
-      let pts = def.pts;
-      if (rail && term) {
-        const k = railTerminal(st, term);
-        // flare 1.15 m away from the carriageway while the beam drops to the verge: an end treatment,
-        // not a cut face. The posts shrink with the same curve (see buildSegmentPieces).
-        if (k < 0.999) pts = pts.map((q) => [q[0] + (1 - k) * 1.15, 0.03 + (q[1] - 0.03) * k, q[2], q[3]]);
-      }
+      const { pts } = def;
       const dist = profileDistances(pts);
       let row = evalProfile(st.x, st.z, st.nx, st.nz, st.yBase, pts, world);
       for (let i = 0; i < row.length; i++) {
@@ -231,7 +204,7 @@ function sweepEdge(pieces, type, list, reverse, world, uSign, term) {
       let road = null;
       if (roadLayout) {
         road = [NO_MARK, st.v, st.dA, st.dB];
-        road.turns = st.lamp || [0, 0];
+        road.turns = [0, 0];
         road.slot = st.slot || 0;
       }
       const uS = uSign === 0 ? 1 : uSign; // corner strips have no lane space but still need a real texture u
@@ -251,64 +224,11 @@ function sweepEdge(pieces, type, list, reverse, world, uSign, term) {
   }
 }
 
-/** Rows of a segment's cross-section at station `s`, in the segment's own frame (left → right). */
-export function sectionRows(seg, s, network, world) {
-  const type = ROAD_TYPES[seg.type];
-  const f = frameAt(seg, s, network);
-  const asphalt = evalProfile(f.x, f.z, f.rx, f.rz, f.y, type.asphaltPts, world);
-  const centre = type.centre.map((strip) => evalProfile(f.x, f.z, f.rx, f.rz, f.y, strip.pts, world));
-  return { frame: f, asphalt, centre };
-}
-
-/** Same as sectionRows but ordered in the *outgoing* frame of the given end (left → right seen from the node). */
-export function mouthRows(seg, end, network, world) {
-  const s = end === 'a' ? seg.trimA : seg.length - seg.trimB;
-  const rows = sectionRows(seg, s, network, world);
-  if (end === 'b') {
-    rows.asphalt.reverse();
-    rows.centre = rows.centre.map((r) => r.slice().reverse()).reverse();
-  }
-  return rows;
-}
-
-/** A dished bare-soil planting pit around a median tree: rim at the turf, centre 4 cm lower, AO on the rim. */
-function addTreePit(pieces, x, y, z, r) {
-  if (!(r > 0.15)) return;
-  const b = pieces.get('soil');
-  const start = b.triCount;
-  const mk = (px, pz, py, dark) => b.vertex({
-    position: [px, py, pz], uv: [px, pz], aRoad: [px - x, pz - z, 400, 400], aTurns: [0, 0], aSeg: [0], aDark: [dark],
-  });
-  const centre = mk(x, z, y - 0.045, 0.16);
-  const N = 12;
-  const ring = [];
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    ring.push(mk(x + Math.cos(a) * r, z + Math.sin(a) * r, y + 0.012, 0.62));
-  }
-  b.fan(centre, ring, true);
-  b.orient(0, 1, 0, start);
-}
-
-function centreCap(builder, rows, tx, tz, sign) {
-  // rows: array of strips' point rows at one station; union them into one polygon and fan it
-  const poly = [];
-  for (const r of rows) for (const p of r) {
-    const last = poly[poly.length - 1];
-    if (!last || Math.hypot(last.x - p.x, last.z - p.z) > 1e-4 || Math.abs(last.y - p.y) > 1e-4) poly.push(p);
-  }
-  if (poly.length < 3) return;
-  const start = builder.triCount;
-  const idx = poly.map((p) => builder.vertex({ position: [p.x, p.y, p.z], uv: [p.off, p.y], color: [1, 1, 1, 1] }));
-  for (let i = 1; i < idx.length - 1; i++) builder.tri(idx[0], idx[i], idx[i + 1]);
-  builder.orient(sign * tx, 0, sign * tz, start);
-}
-
-/** Lamp index range whose poles fall inside [s0 + margin, s1 − margin] (along = s + phase; lamp i at along = (i + ½)·spacing). */
-function lampRange(spacing, phase, s0, s1) {
-  const iMin = Math.ceil((s0 + LAMP_MARGIN + phase) / spacing - 0.5);
-  const iMax = Math.floor((s1 - LAMP_MARGIN + phase) / spacing - 0.5);
-  return [iMin, iMax];
+/** The carriageway's cross-section at one end of a segment, left → right as seen from the node. */
+function mouthRow(seg, end, network, world) {
+  const f = frameAt(seg, end === 'a' ? seg.trimA : seg.length - seg.trimB, network);
+  const row = evalProfile(f.x, f.z, f.rx, f.rz, f.y, ROAD_TYPES[seg.type].asphaltPts, world);
+  return end === 'b' ? row.reverse() : row;
 }
 
 export function buildSegmentPieces(seg, network, world, quality = 1) {
@@ -318,23 +238,10 @@ export function buildSegmentPieces(seg, network, world, quality = 1) {
   const s0 = Math.min(seg.trimA, L), s1 = Math.max(s0, L - seg.trimB);
   if (s1 - s0 < 0.05) return pieces.finish();
   const list = stations(seg, s0, s1, network, quality);
-  // the guard-rail terminal is a 5.5 m curve; on a straight the adaptive stations are 8 m apart, so pack
-  // a few extra rows into each free end (they cost one row per edge strip)
-  if (ROAD_TYPES[seg.type].posts && (seg.capA || seg.capB) && s1 - s0 > 3) {
-    const extra = [];
-    for (const k of [0.6, 1.4, 2.4, 3.5, 4.7]) {
-      if (seg.capA) extra.push(s0 + k);
-      if (seg.capB) extra.push(s1 - k);
-    }
-    for (const sv of extra) if (sv > s0 + 0.05 && sv < s1 - 0.05) list.push(frameAt(seg, sv, network));
-    list.sort((a, b) => a.s - b.s);
-  }
-  const turns = [seg.flagsA, seg.flagsB];
+  const turns = [seg.deadA ? 1 : 0, seg.deadB ? 1 : 0];
   const dA = (s) => s - s0;
   const dB = (s) => s1 - s;
   const along = (s) => s + seg.phase;
-  const lm = type.lamps;
-  const lampInfo = lm ? [lampHeadLat(type) + (seg.flagsA & 31 ? 100 : 0) + (seg.flagsB & 31 ? 200 : 0), lm.spacing] : null;
 
   // --- asphalt (full width, crowned) ---
   {
@@ -352,121 +259,16 @@ export function buildSegmentPieces(seg, network, world, quality = 1) {
     }
   }
 
-  // --- centre strips: median with kerbs, or motorway barrier ---
-  if (type.centre.length) {
-    const c0 = s0 + seg.gapA, c1 = s1 - seg.gapB;
-    if (c1 - c0 > 0.5) {
-      // A median or Jersey barrier that simply stops dead leaves a blunt slab floating at the junction
-      // mouth. Every free end is instead tapered to a wedge nose over up to 9 m (real medians do this),
-      // with extra stations packed into the taper so the wedge is smooth.
-      const nose = Math.min(9, (c1 - c0) * 0.42);
-      const noseA = seg.capA && !seg.bridgeA ? nose : 0;
-      const noseB = seg.capB && !seg.bridgeB ? nose : 0;
-      const noseScale = (s) => {
-        let k = 1;
-        if (noseA > 0.05) { const t = Math.min(1, Math.max(0, (s - c0) / noseA)); k = Math.min(k, 1 - (1 - t) * (1 - t)); }
-        if (noseB > 0.05) { const t = Math.min(1, Math.max(0, (c1 - s) / noseB)); k = Math.min(k, 1 - (1 - t) * (1 - t)); }
-        return Math.max(0.05, k);
-      };
-      const clist = stations(seg, c0, c1, network, quality);
-      if (noseA > 0.05 || noseB > 0.05) {
-        const extra = [];
-        for (const base of [noseA > 0.05 ? c0 : null, noseB > 0.05 ? c1 : null]) {
-          if (base == null) continue;
-          const dir = base === c0 ? 1 : -1;
-          for (let k = 1; k <= 7; k++) extra.push(base + dir * nose * (k / 8) ** 1.4);
-        }
-        for (const sv of extra) if (sv > c0 + 0.02 && sv < c1 - 0.02) clist.push(frameAt(seg, sv, network));
-        clist.sort((a, b2) => a.s - b2.s);
-      }
-      const scaled = (pts, sc) => (sc >= 0.999 ? pts : pts.map((q) => [q[0] * sc, typeof q[1] === 'number' ? q[1] * sc : q[1], q[2], q[3]]));
-      type.centre.forEach((strip) => {
-        const b = pieces.get(strip.mat);
-        let prev = null;
-        for (const f of clist) {
-          const sc = noseScale(f.s);
-          const pts = scaled(strip.pts, sc);
-          const dist = profileDistances(pts);
-          const row = evalProfile(f.x, f.z, f.rx, f.rz, f.y, pts, world);
-          row.forEach((p, i) => { p.pd = dist[i]; p.lat = p.off; });
-          const road = layoutFor(strip.mat) === LAYOUT_ROAD ? [0, along(f.s), dA(f.s), dB(f.s)] : null;
-          if (road) { road.turns = lampInfo || [0, 0]; road.slot = seg.slot; }
-          const idx = pushRow(b, row, (p) => (strip.uv === 'along' ? [p.pd, along(f.s)] : [p.off, along(f.s)]), road);
-          if (prev) b.bridge(prev, idx);
-          prev = idx;
-        }
-      });
-      const capMat = type.centre.find((st) => layoutFor(st.mat) === LAYOUT_BASIC)?.mat || type.centre[0].mat;
-      if (seg.capA && !seg.bridgeA) {
-        const f = clist[0];
-        centreCap(pieces.get(capMat), type.centre.map((st) => evalProfile(f.x, f.z, f.rx, f.rz, f.y, scaled(st.pts, noseScale(f.s)), world)), f.tx, f.tz, -1);
-      }
-      if (seg.capB && !seg.bridgeB) {
-        const f = clist[clist.length - 1];
-        centreCap(pieces.get(capMat), type.centre.map((st) => evalProfile(f.x, f.z, f.rx, f.rz, f.y, scaled(st.pts, noseScale(f.s)), world)), f.tx, f.tz, 1);
-      }
-      // median trees
-      if (type.trees) {
-        const rng = makeRng(hash2(world.seed, hashString(seg.id + ':trees')));
-        const tr = type.trees;
-        let s = c0 + tr.minFromEnd + rng() * tr.spacing * 0.5;
-        while (s < c1 - tr.minFromEnd) {
-          const f = frameAt(seg, s, network);
-          const medianTop = type.centre[1] ? type.centre[1].pts[0][1] : 0.14;
-          pieces.trees.push({ x: f.x, y: f.y + medianTop - 0.05, z: f.z, scale: 0.85 + rng() * 0.4, yaw: rng() * Math.PI * 2, tint: 0.85 + rng() * 0.3 });
-          // dished planting pit: bare soil with an AO-dark rim, so the tree stands in a bed, not in turf
-          if (tr.pit) addTreePit(pieces, f.x, f.y + medianTop, f.z, Math.min(tr.pit, type.medianHalf - 0.3));
-          s += tr.spacing + (rng() - 0.5) * 2 * tr.jitter;
-        }
-      }
-    }
-  }
-
-  // --- edges (kerb, sidewalk, verge skirt / shoulder, guard rail) ---
+  // --- edges (kerb, sidewalk, verge skirt) ---
   const sw = type.sidewalk;
   const cw = type.cwHalf;
   const yEdgeOff = surfaceOffset(type, cw);
   const mk = (f, sign) => ({
     x: f.x + sign * f.rx * cw, z: f.z + sign * f.rz * cw, nx: sign * f.rx, nz: sign * f.rz, yBase: f.y + yEdgeOff,
-    w: sw, v: along(f.s), cw, dA: dA(f.s), dB: dB(f.s), slot: seg.slot, lamp: lampInfo,
+    w: sw, v: along(f.s), cw, dA: dA(f.s), dB: dB(f.s), slot: seg.slot,
   });
-  // `capA/capB` are true exactly where the run of edge furniture terminates (dead end, intersection, or a
-  // junction with a road of another type) — the same test the median nose uses.
-  const railTerm = type.posts ? { a: !!seg.capA, b: !!seg.capB } : null;
-  sweepEdge(pieces, type, list.map((f) => mk(f, 1)), false, world, 1, railTerm);
-  sweepEdge(pieces, type, list.map((f) => mk(f, -1)), true, world, -1, railTerm);
-
-  // --- guard-rail posts ---
-  if (type.posts) {
-    const ps = type.posts;
-    for (let s = s0 + 1.5; s < s1 - 1; s += ps.spacing) {
-      const f = frameAt(seg, s, network);
-      const k = railTerminal({ dA: dA(f.s), dB: dB(f.s) }, railTerm);
-      if (k < 0.10) continue;                       // buried section: no post pokes out of the verge
-      const lat = cw + ps.lateral + (1 - k) * 1.15; // follow the flare
-      const y = f.y + yEdgeOff - 0.02;
-      const yaw = Math.atan2(f.tx, f.tz);
-      pieces.posts.push({ x: f.x + f.rx * lat, y, z: f.z + f.rz * lat, yaw, h: k });
-      pieces.posts.push({ x: f.x - f.rx * lat, y, z: f.z - f.rz * lat, yaw, h: k });
-    }
-  }
-
-  // --- street lamps (in step with the shader's analytic light pools) ---
-  if (lm) {
-    const [iMin, iMax] = lampRange(lm.spacing, seg.phase, s0, s1);
-    for (let i = iMin; i <= iMax; i++) {
-      const s = (i + 0.5) * lm.spacing - seg.phase;
-      const f = frameAt(seg, s, network);
-      const side = lm.alternate ? ((((i % 2) + 2) % 2) === 0 ? 1 : -1) : 0;
-      const lat = side * lm.poleLat;
-      let y;
-      if (side === 0) y = f.y + (type.centre[1] ? type.centre[1].pts[0][1] : 0);
-      else y = f.y + surfaceOffset(type, side * cw) + (type.hasCurb ? 0.20 : 0.03);
-      // arm points toward the carriageway (−outward normal); masts point their two arms across the road
-      const ax = side === 0 ? f.rx : -side * f.rx, az = side === 0 ? f.rz : -side * f.rz;
-      pieces.lamps.push({ x: f.x + f.rx * lat, y, z: f.z + f.rz * lat, yaw: Math.atan2(-az, ax), kind: lm.kind });
-    }
-  }
+  sweepEdge(pieces, type, list.map((f) => mk(f, 1)), false, world, 1);
+  sweepEdge(pieces, type, list.map((f) => mk(f, -1)), true, world, -1);
   return pieces.finish();
 }
 
@@ -536,13 +338,9 @@ function sampleAt(fs, ys, f) {
 }
 
 /**
- * k = 2 nodes (curve joints and, above all, the motorway → avenue transition) are lofted into a real
- * ribbon of carriageway instead of a blank triangle fan: the two corner arcs are the left/right
- * boundary, the mouth cross-sections are interpolated across it, and the road-space coordinates are
- * *normalised* to the dominant type's half width — so its lane lines, wheel tracks and gutter grime
- * taper smoothly with the carriageway instead of stopping at a hard seam. Where the two ends are of
- * different types the markings cross-fade out towards the narrower mouth (a real lane-drop taper).
- * Medians / Jersey barriers are carried in as a wedge-shaped nose from each mouth.
+ * k = 2 nodes (curve joints, and one kind of street running into another) are lofted into a real ribbon of carriageway
+ * instead of a blank triangle fan: the two corner arcs are the left/right boundary and the mouth cross-sections are
+ * interpolated across it, in the frame of the grander street, so ruts and gutters run on through the joint.
  * Returns true when the pad was built (the caller then skips the fan).
  */
 function buildTransitionPad(node, network, world, pieces, mouths, J) {
@@ -550,7 +348,7 @@ function buildTransitionPad(node, network, world, pieces, mouths, J) {
   if (!e0 || !e1 || e0.type.lanes <= 0 || e1.type.lanes <= 0) return false;
   const c0 = J.corners.find((c) => c.i === 0), c1 = J.corners.find((c) => c.i === 1);
   if (!c0 || !c1 || c0.degenerate || c1.degenerate || c0.pts.length < 2 || c1.pts.length < 2) return false;
-  const rowA = mouths[0].asphalt, rowB = mouths[1].asphalt;
+  const rowA = mouths[0], rowB = mouths[1];
   if (rowA.length < 2 || rowB.length < 2) return false;
   const segA = network.segments.get(e0.segId), segB = network.segments.get(e1.segId);
   if (!segA || !segB) return false;
@@ -595,7 +393,7 @@ function buildTransitionPad(node, network, world, pieces, mouths, J) {
   const resA = V.map((v) => sampleAt(fA, rowA.map((p) => p.y), v) - chordA(v));
   const resB = V.map((v) => sampleAt(fB, rowB.map((p) => p.y), 1 - v) - chordB(v));
 
-  // dominant end drives the markings; road space is normalised to its half width
+  // road space is that of the dominant end
   const dIdx = e1.type.rank > e0.type.rank ? 1 : 0;
   const eD = dIdx === 0 ? e0 : e1, eO = dIdx === 0 ? e1 : e0;
   const segD = dIdx === 0 ? segA : segB;
@@ -606,18 +404,12 @@ function buildTransitionPad(node, network, world, pieces, mouths, J) {
 
   const b = pieces.get(eD.type.asphaltMat);
   const start = b.triCount;
-  // aDark packs the pad's geometry for the marking shader: rHere (this station's half width ÷ the
-  // dominant type's) plus 4·round(255·rNarrow) (the half width the road keeps). rNarrow is constant over
-  // the pad and rHere is linear along it, so the pair survives vertex interpolation exactly.
-  const rNarrow = Math.min(1, Math.max(0.02, cwO / cwD));
-  const padCode = 4 * Math.round(rNarrow * 255);
   let prev = null;
   for (let s = 0; s <= nStat; s++) {
     const q = dIdx === 0 ? s / nStat : 1 - s / nStat;   // 0 at the dominant mouth, 1 at the other
     const arc = dIdx === 0 ? mid[s].s : padLen - mid[s].s;
     const alongVal = along0 + alongSgn * arc;
     const cwHere = cwD + (cwO - cwD) * q;
-    const dark = padCode + Math.min(1, cwHere / cwD);
     const row = [];
     for (let vi = 0; vi < V.length; vi++) {
       const v = V[vi];
@@ -626,11 +418,8 @@ function buildTransitionPad(node, network, world, pieces, mouths, J) {
       const chord = Lp[s].y + (Rp[s].y - Lp[s].y) * v;
       const y = chord + resA[vi] + (resB[vi] - resA[vi]) * (s / nStat);
       const u = 2 * v - 1;
-      // PHYSICAL lateral: the dominant road's lane lines run straight into the pad and the carriageway
-      // narrows around them (a real lane drop). Normalising lat to the mouth width made every line skew
-      // diagonally across the pad — the "dashed stitch" the critic saw on the motorway transition.
       const off = latSign * u * cwHere;
-      row.push({ x, y, z, off, lat: off, dark });
+      row.push({ x, y, z, off, lat: off });
     }
     const road = [0, alongVal, 400, 400];
     road.turns = [0, 0];
@@ -640,9 +429,6 @@ function buildTransitionPad(node, network, world, pieces, mouths, J) {
     prev = idx;
   }
   b.orient(0, 1, 0, start);
-  // Median / barrier noses are NOT built here: every capped centre strip already tapers to a wedge on the
-  // segment side (see buildSegmentPieces), which keeps the nose attached to the barrier instead of leaving
-  // a blunt stub on the segment and a detached wedge floating in the pad.
   return true;
 }
 
@@ -651,13 +437,13 @@ export function buildJunctionPieces(node, network, world) {
   if (!J) return null;
   const pieces = new PieceSet();
   const k = J.k;
-  const mouths = J.ends.map((e) => mouthRows(network.segments.get(e.segId), e.end, network, world));
+  const mouths = J.ends.map((e) => mouthRow(network.segments.get(e.segId), e.end, network, world));
   const lofted = k === 2 && buildTransitionPad(node, network, world, pieces, mouths, J);
 
   // --- asphalt fan: the ring is the segment caps' own cross-section vertices plus the corner arcs ---
   const ring = [];
   for (let i = 0; i < k; i++) {
-    ring.push(...mouths[i].asphalt);
+    ring.push(...mouths[i]);
     const c = J.corners[i];
     if (c && !c.degenerate) for (let p = 1; p < c.pts.length - 1; p++) ring.push({ x: c.pts[p].x, y: c.pts[p].y, z: c.pts[p].z });
   }
@@ -665,10 +451,10 @@ export function buildJunctionPieces(node, network, world) {
     if (!ringIsSimple(ring)) network.badFans = (network.badFans || 0) + 1;
     const b = pieces.get(J.dominant.asphaltMat);
     const yc = node.y; // the pad plane passes through the node
-    // fan vertices: (dx, dz) from the node, FAN marker, pad radius — the shader paints the junction light pool from it
-    const fanRoad = (p) => [p.x - node.x, p.z - node.z, -NO_MARK, J.padRadius];
+    // fan vertices: (dx, dz) from the node, FAN marker
+    const fanRoad = (p) => [p.x - node.x, p.z - node.z, -NO_MARK, 0];
     // texture the fan in the frame of the dominant segment's mouth so the asphalt continues seamlessly
-    // across the junction; it also lends the fan that segment's info-view tint
+    // across the junction; it also lends the fan that segment's selection tint
     let slot = 0, uvOf = (p) => [p.x, p.z];
     for (let i = 0; i < k; i++) {
       const e = J.ends[i], s = network.segments.get(e.segId);
@@ -686,7 +472,7 @@ export function buildJunctionPieces(node, network, world) {
       };
       break;
     }
-    // The wear pass needs two more things on the pad (RoadMaterials GLSL_MARKINGS, fan branch):
+    // The wear pass needs two more things on the pad (RoadMaterials GLSL_GROUND, fan branch):
     //  aTurns.y = the node's own along-coordinate, so `along − that` is the CROSSING arm's lateral and
     //             both approaches' wheel tracks can be laid in the junction's own frame;
     //  aDark    = 0 at the node, 1 on the kerb line — a true distance-to-rim for the gutter grime and
@@ -708,36 +494,15 @@ export function buildJunctionPieces(node, network, world) {
     const pts = c.pts.slice().reverse();
     let v = 0;
     const list = [];
-    const inset = (type.hasCurb ? 0.2 : 0) + (type.verge || 0);
+    const inset = type.hasCurb ? 0.2 : 0;
     for (let p = 0; p < pts.length; p++) {
       if (p > 0) v += Math.hypot(pts[p].x - pts[p - 1].x, pts[p].z - pts[p - 1].z);
-      list.push({ x: pts[p].x, z: pts[p].z, nx: pts[p].nx, nz: pts[p].nz, yBase: pts[p].y, w: Math.max(type.sidewalk * 0.02, pts[p].w - inset), v, cw: 0, dA: 0, dB: 0, slot: 0, lamp: null });
+      list.push({ x: pts[p].x, z: pts[p].z, nx: pts[p].nx, nz: pts[p].nz, yBase: pts[p].y, w: Math.max(type.sidewalk * 0.02, pts[p].w - inset), v, cw: 0, dA: 0, dB: 0, slot: 0 });
     }
     // guard: a sidewalk narrower than the kerb collapses the kerb — keep a sliver
     for (const st of list) if (type.hasCurb && st.w < 0.25) st.w = 0.25;
     sweepEdge(pieces, type, list, false, world, 0);
-    if (k >= 3 && c.kind === 'fillet' && type.lamps && type.lamps.kind === 'street') {
-      const m = c.pts[Math.floor(c.pts.length / 2)];
-      const off = 0.85;
-      const lx = m.x + m.nx * off, lz = m.z + m.nz * off;
-      pieces.lamps.push({ x: lx, y: m.y + (type.hasCurb ? 0.20 : 0.03), z: lz, yaw: Math.atan2(-(node.z - lz), node.x - lx), kind: 'street' });
-    }
   }
 
-  // --- k = 2 continuation: carry medians / barriers across the junction ---
-  if (k === 2 && J.bridgeCentre) {
-    const type = J.ends[0].type;
-    const rowsI = mouths[0].centre, rowsJ = mouths[1].centre;
-    type.centre.forEach((strip, ci) => {
-      const b = pieces.get(strip.mat);
-      const dist = profileDistances(strip.pts);
-      const ri = rowsI[ci].slice().reverse(), rj = rowsJ[ci];
-      const road = layoutFor(strip.mat) === LAYOUT_ROAD ? [NO_MARK, 0, 0, 0] : null;
-      if (road) { road.turns = [0, 0]; road.slot = 0; }
-      const mk = (row, v) => pushRow(b, row.map((p, n) => ({ ...p, lat: NO_MARK, pd: dist[strip.uv === 'along' ? (row === ri ? row.length - 1 - n : n) : n] })), (p) => (strip.uv === 'along' ? [p.pd, v] : [p.off, v]), road);
-      const a = mk(ri, 0), bb = mk(rj, Math.hypot(mouths[0].frame.x - mouths[1].frame.x, mouths[0].frame.z - mouths[1].frame.z));
-      b.bridge(a, bb);
-    });
-  }
   return pieces.finish();
 }

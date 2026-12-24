@@ -6,7 +6,7 @@
  *     sidewalk block corner as a mitre behind it (like a real street corner);
  *   • 'round' corners (reflex wedge, or the single end of a dead end): arc around the node;
  *   • 'flat' corners (collinear continuation): straight connection, width transitions taper.
- * It also decides stop lines / crosswalks / turn arrows / median gaps for each segment end.
+ * It also tells each segment end whether it is a dead end.
  *
  * Heights: every junction with trims is a *planar pad* — the plane through the node with the
  * gradient `node.grad` (fitted by the network from the arms' natural slopes). Corner points and
@@ -15,14 +15,14 @@
  */
 import * as THREE from 'three';
 import { ROAD_TYPES, surfaceOffset } from './RoadTypes.js';
-import { wrapTau, wrapPi, headingOf } from './curves.js';
+import { wrapTau, wrapPi } from './curves.js';
 
 const DEG = Math.PI / 180;
 const _p = new THREE.Vector3();
 const _t = new THREE.Vector3();
 
 /** Height of the junction pad plane at (x, z). */
-export function planeY(node, x, z) {
+function planeY(node, x, z) {
   const g = node.grad;
   if (!g) return node.y;
   return node.y + g.gx * (x - node.x) + g.gz * (z - node.z);
@@ -69,8 +69,8 @@ function rayPolyline(qx, qz, nx, nz, poly) {
  */
 function solveCorner(ei, fi, ej, fj, k, node) {
   const cwI = ei.type.cwHalf, cwJ = ej.type.cwHalf;
-  const swI = ei.type.sidewalk + (ei.type.hasCurb ? 0.2 : 0) + (ei.type.verge || 0);
-  const swJ = ej.type.sidewalk + (ej.type.hasCurb ? 0.2 : 0) + (ej.type.verge || 0);
+  const swI = ei.type.sidewalk + (ei.type.hasCurb ? 0.2 : 0);
+  const swJ = ej.type.sidewalk + (ej.type.hasCurb ? 0.2 : 0);
   const Ax = fi.x + fi.rx * cwI, Az = fi.z + fi.rz * cwI; // right edge of i
   const Bx = fj.x - fj.rx * cwJ, Bz = fj.z - fj.rz * cwJ; // left edge of j
   const yI = fi.y + surfaceOffset(ei.type, cwI), yJ = fj.y + surfaceOffset(ej.type, -cwJ);
@@ -207,34 +207,9 @@ export function computeJunction(node, network) {
     if (!changed) break;
   }
 
-  const vehicleEnds = ends.filter((e) => e.type.lanes > 0);
-  const kv = vehicleEnds.length;
-  const kind = k === 1 ? 'dead' : kv >= 3 ? 'inter' : 'cont';
-  const sameType = k === 2 && ends[0].type === ends[1].type;
-  const bridgeCentre = sameType && ends[0].type.centre.length > 0 && (ends[0].trim > 0.01 || ends[1].trim > 0.01);
-
-  for (const e of ends) {
-    const seg = e.seg, type = e.type;
-    let flags = 0;
-    if (kv >= 3 && type.stopLines) flags |= 16;
-    if (kv >= 3 && type.crosswalks) flags |= 8;
-    if (kv === 2 && k > kv && type.crosswalks && e === vehicleEnds[0]) flags |= 8; // path meets a road: crosswalk only
-    if (type.lanes > 0 && kv >= 3) {
-      const travel = { x: -e.frame.dx, z: -e.frame.dz };
-      for (const o of vehicleEnds) {
-        if (o === e) continue;
-        const rel = wrapPi(headingOf(o.frame.dx, o.frame.dz) - headingOf(travel.x, travel.z));
-        const a = Math.abs(rel);
-        if (a <= Math.PI / 6) flags |= 2;
-        else if (a < (5 * Math.PI) / 6) flags |= rel > 0 ? 4 : 1;
-      }
-    }
-    if (kind === 'dead') flags |= 32;   // bit 5 = dead end (no markings; the shader fades wheel tracks out)
-    const gap = kind === 'inter' ? type.centreGap.intersection : kind === 'dead' ? type.centreGap.deadEnd : 0;
-    const cap = !(kind === 'cont' && sameType);
-    const bridge = bridgeCentre;
-    if (e.end === 'a') { seg.trimA = e.trim; seg.kindA = kind; seg.flagsA = flags; seg.gapA = gap; seg.capA = cap; seg.bridgeA = bridge; }
-    else { seg.trimB = e.trim; seg.kindB = kind; seg.flagsB = flags; seg.gapB = gap; seg.capB = cap; seg.bridgeB = bridge; }
+  const kind = k === 1 ? 'dead' : ends.filter((e) => e.type.lanes > 0).length >= 3 ? 'inter' : 'cont';
+  for (const { seg, end, trim } of ends) {
+    if (end === 'a') { seg.trimA = trim; seg.deadA = kind === 'dead'; } else { seg.trimB = trim; seg.deadB = kind === 'dead'; }
   }
 
   let dominant = ends[0].type;
@@ -243,7 +218,7 @@ export function computeJunction(node, network) {
   let padRadius = 0;
   for (const e of ends) padRadius = Math.max(padRadius, e.trim + e.type.width * 0.5);
   node.junction = {
-    k, kind, dominant, bridgeCentre, padRadius,
+    k, kind, dominant, padRadius,
     // a pad is planar (heights blended onto node.grad) whenever the arms are trimmed back
     pad: k >= 3 || ends.some((e) => e.trim > 0.01),
     ends: ends.map((e) => ({ segId: e.seg.id, end: e.end, type: e.type, trim: e.trim, frame: e.frame })),
