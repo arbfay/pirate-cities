@@ -3,7 +3,7 @@
  *
  * Emits:   tool:select (tool, options), time:speed, time:set, weather:set, city:renamed, ui:hud, infoview:changed
  * Listens: sim:tick, economy:changed, time:tick, time:set, time:speed, tool:changed, entity:selected,
- *          notification, weather:set, building:levelup, milestone, engine:resize
+ *          notification, weather:set, building:levelup, milestone, trade:changed, engine:resize
  * Reads:   world.economy, world.time, world.env, world.tool, world.selection, world.buildings/roads/zones/services
  *
  * The simulation module owns the clock (world.time) — the HUD only reads it.
@@ -18,6 +18,7 @@ import { createInfoPanel } from './infopanel.js';
 import { createInfoView } from './infoview.js';
 import { createSettings } from './settings.js';
 import { createTreasury } from './treasury.js';
+import { createHarbour } from './harbour.js';
 import { createShortcuts } from './shortcuts.js';
 import { createOnboarding } from './onboarding.js';
 import { CATEGORIES } from './catalog.js';
@@ -88,6 +89,7 @@ export async function init(ctx) {
     if (hud.shortcuts.isOpen) return hud.shortcuts.close();
     if (hud.settings.isOpen) return hud.settings.close();
     if (hud.treasury.isOpen) return hud.treasury.close();
+    if (hud.harbour.isOpen) return hud.harbour.close();
     if (hud.toasts.centre.isOpen) return hud.toasts.centre.close();
     if (world.tool.active !== 'select') { hud.toolbar.closeTray(); return hud.selectTool('select', {}); }
     if (hud.toolbar.openId) return hud.toolbar.closeTray();
@@ -103,6 +105,7 @@ export async function init(ctx) {
   hud.infoview = createInfoView(hud);
   hud.settings = createSettings(hud);
   hud.treasury = createTreasury(hud);
+  hud.harbour = createHarbour(hud);
   hud.shortcuts = createShortcuts(hud);
   hud.onboarding = createOnboarding(hud); // after top + toolbar: it rings their buttons
 
@@ -111,7 +114,8 @@ export async function init(ctx) {
   applyInputMode(root);
 
   // ---------- events ----------
-  const refreshStats = () => { hud.top.refreshStats(); hud.toolbar.refreshDemand(); if (hud.info.isOpen) hud.info.refresh(); if (hud.infoview.isOpen) hud.infoview.refresh(); if (hud.treasury.isOpen) hud.treasury.refresh(); };
+  const refreshStats = () => { hud.top.refreshStats(); hud.toolbar.refreshDemand(); if (hud.info.isOpen) hud.info.refresh(); if (hud.infoview.isOpen) hud.infoview.refresh(); if (hud.treasury.isOpen) hud.treasury.refresh(); hud.harbour.refresh(); };
+  events.on('trade:changed', () => hud.harbour.refresh());
   events.on('sim:tick', refreshStats);
   events.on('economy:changed', refreshStats);
   events.on('milestone', refreshStats);
@@ -125,6 +129,7 @@ export async function init(ctx) {
   });
   events.on('entity:selected', (sel) => {
     if (sel == null) { hud.info.hide(); return; }
+    if (sel.kind === 'ship') { hud.info.hide(); hud.harbour.open(sel.id); return; }       // what a ship wants is read in the harbour panel
     hud.info.show(sel);
   });
   events.on('notification', (a, b, c) => {
@@ -166,6 +171,7 @@ export async function init(ctx) {
       case 'KeyO': hud.settings.toggle(); break;
       case 'KeyN': hud.toasts.centre.toggle(); break;
       case 'KeyT': hud.treasury.toggle(); break;
+      case 'Digit8': case 'KeyB': hud.harbour.toggle(); break;
       case 'F1': hud.shortcuts.toggle(); break;
       case 'Slash': if (e.shiftKey) hud.shortcuts.toggle(); else handled = false; break;
       default: handled = false;
@@ -195,6 +201,7 @@ export async function init(ctx) {
     openSettings: () => hud.settings.open(),
     openNotifications: () => hud.toasts.centre.open(),
     openTreasury: () => hud.treasury.open(),
+    openHarbour: (ship) => hud.harbour.open(ship),
     openShortcuts: () => hud.shortcuts.open(),
     onboarding: hud.onboarding,
     refresh: () => { refreshStats(); hud.top.refreshTime(); },

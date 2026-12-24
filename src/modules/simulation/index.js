@@ -1,5 +1,5 @@
 /**
- * simulation module — game clock, economy, population, RCI demand, milestones and city services.
+ * simulation module — game clock, economy, population, demand, ships and charters, ranks and public buildings.
  *
  * World contract (ARCHITECTURE.md §4/§5):
  *   world.time       hour/day/month/year/speed advanced here; `time:tick` every frame
@@ -9,7 +9,7 @@
  *   world.services   { api, list, types, version } — place(type,x,z), coverageAt(x,z,type)
  *   simulation.api   setSpeed, setTax, tick, stats (+ fastForward, setInfoView, …)
  * Events: time:tick (frame), sim:tick (game minute), economy:changed (hour), economy:budget (week),
- *         notification, milestone, service:added/removed, services:changed, time:day/week/month/year.
+ *         notification, milestone, trade:changed (a ship, a deal, a charter), service:added/removed, services:changed, time:day/week/month/year.
  *
  * Pure logic per frame (O(1)); O(buildings) once per game hour. Service-building visuals and the
  * coverage info-view live in visuals.js and load lazily on first use.
@@ -18,11 +18,13 @@ import { hashString } from '../../shared/random.js';
 import { GameClock, SPEED_MULTIPLIER } from './clock.js';
 import { ServicesModel, SERVICE_TYPES, SERVICE_IDS } from './services.js';
 import { Economy } from './economy.js';
-import { Milestones, MILESTONES } from './milestones.js';
+import { Milestones } from './milestones.js';
+import { Trade } from './trade.js';
+import { RANKS } from '../../shared/trade.js';
 
 export const name = 'simulation';
 
-let ctx = null, clock = null, services = null, economy = null, milestones = null, visuals = null;
+let ctx = null, clock = null, services = null, economy = null, milestones = null, trade = null, visuals = null;
 let minuteCounter = 0;
 let hourWatch = 0;
 const notifications = [];
@@ -30,7 +32,7 @@ const notifications = [];
 export const api = {
   types: SERVICE_TYPES,
   serviceIds: SERVICE_IDS,
-  milestones: MILESTONES,
+  ranks: RANKS,
   speedMultipliers: SPEED_MULTIPLIER,
   notifications,
   services: null,
@@ -40,6 +42,8 @@ export const api = {
   getSpeed() { return ctx.world.time.speed; },
   setTax(type, rate) { return economy.setTax(type, rate); },
   getTax(type) { return ctx.world.economy.taxRate[type]; },
+  /** Ships, standing and charters (trade.js). */
+  get trade() { return trade ? trade.api : null; },
   /** Timber and stone: what houses take, what is there (yard.js). */
   get yard() { return economy ? economy.yard : null; },
   /** Who lives in a building; pass what this returned to move them back in (undo). */
@@ -62,6 +66,7 @@ export const api = {
       // one summary instead of a budget notification per skipped week
       const report = economy.lastBudget();
       if (report && report !== reportBefore) economy.notifyBudget(report);
+      ctx.events.emit('trade:changed', { ship: null, trade: ctx.world.economy.trade });
       emitSimTick(true);
     }
   },
@@ -80,7 +85,7 @@ export const api = {
       education: +e.education.toFixed(3), pollution: +e.pollution.toFixed(3), congestion: +e.congestion.toFixed(3), landValue: +e.landValue.toFixed(3),
       demand: { ...e.demand }, taxRate: { ...e.taxRate }, demandByUse: { ...e.demandByUse }, needs: { ...e.needs }, uses: structuredClone(e.uses),
       coverage: { ...e.coverage }, port: { ...e.port }, disorder: e.disorder, services: services.stats(), serviceBuildings: services.list.length,
-      milestone: e.milestone, budget: e.budget, alerts: e.alerts.map((a) => a.key),
+      milestone: e.milestone, standing: { ...e.trade.standing }, ships: e.trade.ships.map((s) => `${s.side} ${s.offer.kind} ${s.state}`), store: { ...e.trade.store }, budget: e.budget, alerts: e.alerts.map((a) => a.key),
       minuteTicks: minuteCounter,
     };
   },
@@ -89,7 +94,7 @@ export const api = {
   getInfoView() { return services.infoView; },
   notify(kind, title, text) { ctx.events.emit('notification', { kind, title, text }); },
   /** Internals for debugging. */
-  internals() { return { clock, services, economy, milestones, visuals }; },
+  internals() { return { clock, services, economy, milestones, trade, visuals }; },
 };
 
 function simMinute(quiet) {
@@ -119,7 +124,8 @@ export async function init(c) {
   world.services.version = 0;
   world.services.infoView = null;
   economy = new Economy(world, events, services, rng);
-  milestones = new Milestones(world, events);
+  trade = new Trade(world, events, economy, services, world.rng.fork(hashString('ships')));
+  milestones = new Milestones(world, events, trade);
   api.services = services.api;
   world.simulation = { api };
   if (world.history) world.history.keep('services', services.keeper());

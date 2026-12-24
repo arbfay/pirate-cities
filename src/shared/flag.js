@@ -1,4 +1,4 @@
-/** The black flag: emblem texture and a wind-whipped cloth material, for the props module and the harbour. */
+/** Flags: the emblems, their textures and a wind-whipped cloth material, for the props module and the ships. */
 import * as THREE from 'three';
 import { makeRng } from './random.js';
 
@@ -20,6 +20,32 @@ export function drawSkull(g, cx, cy, k, ground = '#14120f', bone = '#d8ceb2') {
   g.beginPath(); g.moveTo(0, -10); g.lineTo(-10, 10); g.lineTo(10, 10); g.fill();
   for (let i = -2; i <= 2; i++) g.fillRect(i * 13 - 2, 22, 4, 26);
   g.restore();
+}
+
+/** A crown with three points, about 200 units wide at k = 1. */
+export function drawCrown(g, cx, cy, k, gold = '#d9a93c') {
+  g.save();
+  g.translate(cx, cy); g.scale(k, k);
+  g.fillStyle = gold;
+  g.beginPath(); g.moveTo(-72, 34); g.lineTo(-92, -46); g.lineTo(-42, -4); g.lineTo(0, -72); g.lineTo(42, -4); g.lineTo(92, -46); g.lineTo(72, 34); g.closePath(); g.fill();
+  g.beginPath(); g.roundRect(-74, 44, 148, 24, 6); g.fill();
+  for (const [x, y, r] of [[-92, -54, 11], [0, -84, 13], [92, -54, 11]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  g.restore();
+}
+
+/** The Crown's ensign: a gold crown on red. No kingdom in particular. */
+export function makeEnsignTexture() {
+  const w = 384, h = 256, c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d'), rng = makeRng(1680);
+  g.fillStyle = '#8c1f1b'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(${rng() < 0.5 ? '190,80,60' : '40,5,5'},0.12)`; g.fillRect(rng() * w, rng() * h, 1 + rng() * 26, 1); }
+  g.fillStyle = '#d9a93c'; g.fillRect(0, 0, w, 14); g.fillRect(0, h - 14, w, 14);
+  drawCrown(g, 186, 136, 1);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
 
 /** Skull over crossed bones on black, frayed at the fly. */

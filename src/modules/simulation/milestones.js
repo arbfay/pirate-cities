@@ -1,35 +1,18 @@
 /**
- * Milestones (population thresholds with cash rewards) and city alerts (service shortages,
- * unemployment, deficits). Emits `notification` { kind, title, text } and `milestone`.
+ * Ranks (a town that grows large enough gets a new name and a charter to choose, see shared/trade.js) and alerts
+ * (shortages, unemployment, deficits). Emits `notification` { kind, title, text } and `milestone`.
  */
+import { GOOD_IDS, RANKS } from '../../shared/trade.js';
 import { fmt } from './economy.js';
-
-export const MILESTONES = [
-  { name: 'Anchorage', population: 40, reward: 25000 },
-  { name: 'Fishing Village', population: 120, reward: 40000 },
-  { name: 'Trading Post', population: 250, reward: 60000 },
-  { name: 'Free Village', population: 500, reward: 90000 },
-  { name: 'Harbour Town', population: 900, reward: 120000 },
-  { name: 'Market Town', population: 1500, reward: 160000 },
-  { name: 'Merchant Port', population: 2300, reward: 200000 },
-  { name: 'Fortified Port', population: 3300, reward: 260000 },
-  { name: 'Free Port', population: 4500, reward: 320000 },
-  { name: 'Corsair Haven', population: 6000, reward: 400000 },
-  { name: 'Maritime City', population: 8000, reward: 500000 },
-  { name: 'Merchant Republic', population: 10500, reward: 650000 },
-  { name: 'Grand Republic', population: 13500, reward: 800000 },
-  { name: 'Sea Power', population: 17000, reward: 1000000 },
-  { name: 'Maritime Empire', population: 22000, reward: 1500000 },
-];
 
 const ALERT_COOLDOWN_HOURS = 24 * 3;
 
 export class Milestones {
-  constructor(world, events) {
+  constructor(world, events, trade = null) {
     this.world = world;
+    this.trade = trade;
     this.events = events;
-    this.index = -1; // last reached milestone
-    this.reached = [];
+    this.index = -1;           // last rank reached
     this._alertTimers = new Map(); // key → hour count when it may fire again
     this._activeAlerts = new Set();
     this.hour = 0;
@@ -39,15 +22,13 @@ export class Milestones {
 
   _update() {
     const e = this.world.economy;
-    const next = MILESTONES[this.index + 1] || null;
+    const next = RANKS[this.index + 1] || null;
     e.milestone = {
       index: this.index,
-      name: this.index >= 0 ? MILESTONES[this.index].name : 'Founding',
+      name: this.index >= 0 ? RANKS[this.index].name : 'Founding',
       next: next ? next.name : null,
       nextPopulation: next ? next.population : null,
-      nextReward: next ? next.reward : null,
       progress: next ? Math.min(1, e.population / next.population) : 1,
-      reached: this.reached.slice(),
     };
   }
 
@@ -61,24 +42,18 @@ export class Milestones {
       this._hadResidents = true;
       this.events.emit('notification', { kind: 'info', title: 'First residents', text: `The first families have moved into ${e.cityName}.` });
     }
-    // milestones (only one per hour so the notifications don't flood on fast-forward)
-    const next = MILESTONES[this.index + 1];
+    // ranks (only one per hour so the notifications don't flood on fast-forward)
+    const next = RANKS[this.index + 1];
     if (next && e.population >= next.population) {
       this.index++;
-      this.reached.push({ name: next.name, day: t.totalDays, population: e.population });
-      e.money += next.reward;
-      this.events.emit('milestone', { index: this.index, ...next });
-      this.events.emit('notification', {
-        kind: 'milestone',
-        title: `Milestone: ${next.name}`,
-        text: `${e.cityName} reached ${fmt(next.population)} residents. Reward ƒ${fmt(next.reward)}.`,
-      });
+      if (this.trade) this.trade.rank(this.index);
+      this.events.emit('milestone', { index: this.index, name: next.name, population: next.population });
+      this.events.emit('notification', { kind: 'milestone', title: `${e.cityName} is now ${/^[AEIOU]/.test(next.name) ? 'an' : 'a'} ${next.name}`, text: `${next.asks} Choose a charter for the town.`, open: 'harbour' });
     }
     this._update();
 
     // alerts
-    const pop = e.population;
-    const cov = e.coverage;
+    const pop = e.population, cov = e.coverage, port = e.trade;
     const alerts = [];
     const check = (key, cond, kind, title, text) => {
       if (!cond) { this._activeAlerts.delete(key); return; }
@@ -93,6 +68,8 @@ export class Milestones {
     check('well', pop >= 15 && cov.well < 0.5, 'warning', 'Water shortage', 'Dig water wells close to homes. Nearby pubs can then open their kitchens.');
     check('grain', pop >= 30 && e.food < 0.5, 'warning', 'Empty larders', 'Build a granary near hungry families, draw food crops on good soil, or zone fishing huts along the water.');
     check('dear', pop >= 250 && e.needs.fed < 0.35 && e.grain > 400, 'info', 'Grain is dear', `Ships bring in grain for ƒ${fmt(e.grain)} a week, and the more it takes, the more it costs. Draw food crops where the soil is rich, or zone fishing huts.`);
+    check('outlaws', port && pop >= 60 && port.standing.crown < 12, 'warning', 'The Crown has had enough', 'The navy keeps merchants away, and what you ship earns a quarter less. Refuse a pirate or two, and build a customs house and a watch.');
+    check('full', port && GOOD_IDS.some((g) => port.made[g] > 1 && port.store[g] >= port.room - 1), 'info', 'The warehouses are full', 'Goods are waiting for a ship. More warehouses hold more, and draw more ships.');
     check('watch', pop >= 60 && e.disorder > 0.25, 'warning', 'Rowdy patrons', 'Place the Town Watch near homes served by pubs.');
     check('church', pop >= 100 && cov.church < 0.3 && e.unemployment > 0.2, 'info', 'Families leaving', 'Church relief helps households stay until they find work.');
     check('hide', e.port?.theft > 300, 'info', 'Gold going missing', 'A treasure hide protects up to ƒ200,000 from theft. You can still spend the gold.');

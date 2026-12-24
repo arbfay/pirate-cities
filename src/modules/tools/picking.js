@@ -1,7 +1,7 @@
 /**
  * tools/picking — resolve the pointer to a city entity through public APIs only.
  *
- * Buildings and service buildings are volumes, so the ray is marched in XZ and tested against the
+ * Buildings, service buildings and ships are volumes, so the ray is marched in XZ and tested against the
  * record's oriented box (buildings.api.at is a spatial-hash lookup, services.list is short). Roads,
  * parks, lots and terrain are flat, so the terrain hit point resolves them. The first volume along the ray
  * wins, which gives CS2-like behaviour: a tower in front of a street is picked, not the street.
@@ -64,6 +64,10 @@ export function createPicker(ctx) {
         const t = rayBoxT(ray, b, world);
         if (t != null && t < bestT && t <= maxT + 1) { bestT = t; best = { kind: 'service', id: b.id, entity: b }; }
       }
+    }
+    if (!opts.skipShips && world.harbour) for (const s of world.harbour.api.ships()) {
+      const t = rayBoxT(ray, s, world);
+      if (t != null && t < bestT) { bestT = t; best = { kind: 'ship', id: s.id, entity: s.ship }; }
     }
     const bApi = world.buildings && world.buildings.api;
     if (!opts.skipBuildings && bApi && typeof bApi.at === 'function') {
@@ -144,6 +148,10 @@ export function footprintOf(hit, world) {
   // the overlay layer draws in the XZ plane, where THREE's +Y rotation runs the other way round
   if (hit.kind === 'building' || hit.kind === 'service') {
     return { x: e.x, z: e.z, w: e.w || 16, d: e.d || 16, yaw: -(e.yaw || 0), height: e.height || 10, y: e.y != null ? e.y : world.terrain.getHeight(e.x, e.z) };
+  }
+  if (hit.kind === 'ship') {
+    const b = world.harbour && world.harbour.api.boxOf(hit.id);
+    return b && { ...b, yaw: -b.yaw, y: b.y + 1, height: b.height * 0.4 };
   }
   if (hit.kind === 'lot') {
     return { x: e.x, z: e.z, w: e.w || 16, d: e.d || 16, yaw: -(e.yaw || 0), height: 0, y: world.terrain.getHeight(e.x, e.z), poly: e.poly };

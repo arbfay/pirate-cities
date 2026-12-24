@@ -1,10 +1,11 @@
 import { MATERIALS, MATERIAL_IDS } from '../../shared/materials.js';
 import { ZONE_IDS } from '../../shared/zoneCatalog.js';
+import { CHARTERS, RANKS } from '../../shared/trade.js';
 import { h, svg, setText, setClass, fmtInt, fmtMoney, fmtPct, fmtDate, fmtClock, fmtSigned, clamp01 } from './dom.js';
 import { icon, ICONS } from './icons.js';
 import { periodOf } from './tooltip.js';
 
-/** Name of the milestone the town has reached. */
+/** The town's rank. */
 export const milestoneName = (eco) => (eco.milestone && eco.milestone.name) || 'Founding';
 export function dayPhase(hour) {
   if (hour < 5) return 'Night';
@@ -45,8 +46,9 @@ export function createTopBar(hud) {
   tooltip.attach(brandSub, () => {
     const ms = eco.milestone || {};
     const rows = [{ k: 'Population', v: fmtInt(eco.population || 0) }];
-    if (ms.next) rows.push({ k: 'Next milestone', v: `${ms.next} · ${fmtInt(ms.nextPopulation || 0)}` }, { k: 'Reward', v: fmtMoney(ms.nextReward || 0), cls: 'free' });
-    return { icon: 'trophy', color: '#ffd66b', title: milestoneName(eco), desc: ms.next ? 'Each milestone pays a reward into the treasury when the town grows large enough.' : 'Highest milestone reached.', rows, progress: ms.next ? ms.progress || 0 : 1 };
+    if (ms.next) rows.push({ k: 'Next rank', v: `${ms.next} · ${fmtInt(ms.nextPopulation || 0)}` });
+    for (const id of (eco.trade && eco.trade.charters.signed) || []) rows.push({ k: RANKS[CHARTERS[id].rank].name, v: CHARTERS[id].name });
+    return { icon: 'trophy', color: '#ffd66b', title: milestoneName(eco), desc: ms.next ? 'A town that grows large enough gets a new name, and chooses a charter to go with it.' : 'There is no higher rank.', rows, progress: ms.next ? ms.progress || 0 : 1 };
   });
   // timber and stone in the town's yard, one above the other
   const stock = MATERIAL_IDS.map((id) => ({ id, v: h('b', '0') }));
@@ -169,7 +171,7 @@ export function createTopBar(hud) {
 
   const bellBadge = h('span.fc-badge');
   const bellBtn = h('button.fc-ibtn.fc-bell', { 'aria-label': 'Notifications', onClick: () => hud.toasts.centre.toggle() }, svg(icon('bell')), bellBadge);
-  tooltip.attach(bellBtn, () => ({ icon: 'bell', title: 'Notifications', key: 'N', desc: hud.toasts.unread ? `${hud.toasts.unread} unread. Milestones, budget reports and warnings collect here.` : 'Milestones, budget reports and warnings collect here.' }));
+  tooltip.attach(bellBtn, () => ({ icon: 'bell', title: 'Notifications', key: 'N', desc: hud.toasts.unread ? `${hud.toasts.unread} unread. Ships, budget reports and warnings collect here.` : 'Ships, budget reports and warnings collect here.' }));
   hud.toasts.onChange(({ unread }) => { setText(bellBadge, unread > 9 ? '9+' : String(unread)); setClass(bellBtn, 'has-unread', unread > 0); });
   // world grid overlay (terrain module): 8 m cells, heavier every 64 m
   const terrainApi = () => (world.terrain && world.terrain.api) || null;

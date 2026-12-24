@@ -76,17 +76,18 @@ export function createTreasury(hud) {
   });
   const net = account('Left over', () => (eco.income || 0) - (eco.expenses || 0));
   net.el.classList.add('is-total');
+  const deals = account('Deals with ships, last seven days', () => (eco.trade ? eco.trade.deals.reduce((n, d) => n + d.pay, 0) : 0));
 
   const el = h('div.fc-panel.fc-settings.fc-treasury', { role: 'dialog', 'aria-label': 'Treasury' },
     h('div.fc-set-head', svg(icon('coin')), h('h3', 'Treasury'), h('button.fc-info-close', { 'aria-label': 'Close treasury', onClick: () => close() }, svg(icon('close')))),
     h('div.fc-set-section', h('div.fc-set-label', 'Taxes', h('span', 'per week')), rows.map((r) => r.el), hint, h('div.fc-set-label', 'Effect on happiness', mood), h('div.fc-set-label', 'Paid by a town in this mood', paid)),
-    h('div.fc-set-section', h('div.fc-set-label', 'Accounts', h('span', 'per week')), h('div.fc-accounts', accounts.map((a) => a.el), net.el)),
+    h('div.fc-set-section', h('div.fc-set-label', 'Accounts', h('span', 'per week')), h('div.fc-accounts', accounts.map((a) => a.el), net.el, deals.el)),
     h('div.fc-set-section', h('div.fc-set-label', 'The town’s yard', h('span', 'loads per week')), h('div.fc-accounts', store.map((a) => a.el))),
   );
   hud.root.appendChild(el);
 
   function refresh() {
-    for (const r of [...rows, ...accounts, ...store, net]) r.refresh();
+    for (const r of [...rows, ...accounts, ...store, net, deals]) r.refresh();
     setText(hint, advice(TAXED.map((t) => pct((eco.taxRate && eco.taxRate[t.id]) || 0))));
     const m = Math.round((eco.taxMood || 0) * 100);
     setText(mood, m ? `${m > 0 ? '+' : '−'}${Math.abs(m)} %` : 'none');
@@ -98,6 +99,7 @@ export function createTreasury(hud) {
   function open() {
     tooltip.hide();
     if (hud.settings.isOpen) hud.settings.close();
+    if (hud.harbour.isOpen) hud.harbour.close();
     if (hud.toasts.centre.isOpen) hud.toasts.centre.close();
     el.classList.add('is-open');
     hud.root.classList.add('settings-open');

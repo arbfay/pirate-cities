@@ -24,6 +24,7 @@ export const MODULES = [
   { name: 'traffic', order: 70, load: () => import('./traffic/index.js') },
   { name: 'effects', order: 80, load: () => import('./effects/index.js') },
   { name: 'simulation', order: 90, load: () => import('./simulation/index.js') },
+  { name: 'harbour', order: 95, load: () => import('./harbour/index.js') },
   { name: 'tools', order: 100, load: () => import('./tools/index.js') },
   { name: 'ui', order: 110, load: () => import('./ui/index.js') },
   { name: 'audio', order: 120, load: () => import('./audio/index.js') },

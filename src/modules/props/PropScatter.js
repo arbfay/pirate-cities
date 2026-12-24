@@ -81,7 +81,7 @@ export class PropScatter {
 
   /**
    * Put down (or replace) everything one owner has standing about, without scattering the town again.
-   * Items are { kind, x, z, yaw, s?, far? }; lanterns and torches come with their light.
+   * Items are { kind, x, z, yaw, y?, s?, far? }, on the ground unless `y` says otherwise; lanterns and torches come with their light.
    */
   placeSet(id, items) {
     this.dropSet(id);
@@ -107,8 +107,8 @@ export class PropScatter {
   }
 
   /** One prop from a set, with the looks its kind gets anywhere else. Seeded by where it stands. */
-  standing({ kind, x, z, yaw = 0, s = 1, sx }) {
-    const rng = makeRng(hash2(this.world.seed ^ 0x9a7c, (Math.round(x * 8) << 14) ^ Math.round(z * 8))), y = this.groundY(x, z);
+  standing({ kind, x, z, y: on = null, yaw = 0, s = 1, sx }) {
+    const rng = makeRng(hash2(this.world.seed ^ 0x9a7c, (Math.round(x * 8) << 14) ^ Math.round(z * 8))), y = on != null ? on : this.groundY(x, z);
     if (kind === 'lantern_post') { this.lantern(x, y, z, yaw, rng); return; }
     if (kind === 'torch') { this.torch(x, y, z, rng); return; }
     const t = 0.80 + rng() * 0.34;
