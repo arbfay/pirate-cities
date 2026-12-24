@@ -662,7 +662,7 @@ function applyTint(e) {
 }
 
 function refreshInfo() {
-  const on = !!(infoView && infoOnBuildings);
+  const on = !!(infoView && infoOnBuildings && infoView !== 'land');      // that chart is about the ground
   FACADE_UNIFORMS.uInfo.value = on ? 1 : 0;
   if (!on) return;
   for (const e of entries.values()) applyTint(e);

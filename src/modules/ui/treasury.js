@@ -96,7 +96,7 @@ export function createTreasury(hud) {
     setClass(paid, 'is-neg', share < 0.9);
   }
   function open() {
-    tooltip.pin(null); tooltip.hide(true);
+    tooltip.hide();
     if (hud.settings.isOpen) hud.settings.close();
     if (hud.toasts.centre.isOpen) hud.toasts.centre.close();
     el.classList.add('is-open');

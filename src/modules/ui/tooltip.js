@@ -10,7 +10,7 @@ import { icon } from './icons.js';
  * anchor, or below it when there is no room; while the settings drawer is open a tooltip that would land
  * on it is pushed to the drawer's left. The arrow always points at the anchor's centre.
  *
- * Layering: modal overlays call `suspend(true)` — the tooltip hides, releases any pin and ignores hover
+ * Layering: modal overlays call `suspend(true)` — the tooltip hides and ignores hover
  * until `suspend(false)`. `setEnabled` is the user preference (Settings → Tooltips).
  */
 export function createTooltip(hud) {

@@ -35,7 +35,7 @@ export function createToolbar(hud) {
   const tray = h('div.fc-panel.fc-tray', trayHead, trayItems);
 
   function buildTray(cat) {
-    tooltip.pin(null); // the pinned anchor (if any) is about to be destroyed
+    tooltip.hide(); // its anchor is about to be destroyed
     clear(trayItems);
     itemBtns.clear();
     meters.clear();
@@ -129,8 +129,7 @@ export function createToolbar(hud) {
     tray.classList.remove('is-open');
     hud.root.classList.remove('tray-open');
     for (const b of catBtns.values()) b.classList.remove('is-open');
-    tooltip.pin(null);
-    tooltip.hide(true);
+    tooltip.hide();
     publishTrayHeight();
   }
   function toggleCategory(id) {
