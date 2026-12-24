@@ -11,8 +11,7 @@
  * uniform: `material.userData.noWetness = true` → 0, `material.userData.wetness = 0.5` → half strength,
  * names matching water/sky/glass → 0, transmission materials → 0. Puddles are a second per-material
  * uniform: `userData.noPuddles` / `userData.puddles = 0.5`, alpha-tested (foliage) and terrain / vegetation
- * names → 0, so pools form on roads, pavements and roofs but never in the grass. Materials that already use the
- * opt-in helper from src/shared/wetness.js are left alone.
+ * names → 0, so pools form on roads, pavements and roofs but never in the grass.
  *
  * Wetness itself is `engine.globalUniforms.uWetness` (0 dry … 1 soaked), written by index.js every
  * frame, so other modules / custom shaders can read the same value.
@@ -40,7 +39,6 @@
  *    high roughness and blue-tinted indirect light (shadows on snow read blue)
  */
 import * as THREE from 'three';
-import { WETNESS, WETNESS_SNOW } from '../../shared/wetness.js';
 import { FX_NOISE_GLSL } from './wetGlsl.js';
 
 /** Shared uniform objects (besides engine.globalUniforms.uWetness): every patched material references the same instances. */
@@ -335,7 +333,6 @@ export function installWetSurfaces(engine, scene, events) {
 
   const hook = (shader, material) => {
     if (!material || !(material.isMeshStandardMaterial || material.isMeshPhysicalMaterial)) return;
-    if (material.userData && material.userData.__wetness) return;          // opted into src/shared/wetness.js already
     if (material.userData && material.userData.fxSkipHook) return;         // effects' own water/decal materials
     const fs = shader.fragmentShader;
     if (fs.indexOf('#include <lights_physical_fragment>') < 0 || fs.indexOf('#include <lights_fragment_end>') < 0 || fs.indexOf('uFxWet') >= 0) return;
@@ -391,9 +388,6 @@ export function installWetSurfaces(engine, scene, events) {
       WET_UNIFORMS.uFxTime.value = time;
       if (skyRadiance) WET_UNIFORMS.uFxSky.value.copy(skyRadiance);
       WET_UNIFORMS.uFxSun.value = sunUp ?? 1;
-      // keep the round-1 shared helper alive for modules that adopted it
-      WETNESS.value = wet;
-      WETNESS_SNOW.value = snow;
     },
     dispose() {
       for (const o of offs) o();

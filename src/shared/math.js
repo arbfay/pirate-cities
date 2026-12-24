@@ -21,11 +21,5 @@ export const dampAngle = (current, target, lambda, dt) => {
 export const DEG2RAD = Math.PI / 180;
 export const RAD2DEG = 180 / Math.PI;
 export const TAU = Math.PI * 2;
-export const wrapAngle = (a) => {
-  a = a % TAU;
-  if (a > Math.PI) a -= TAU;
-  if (a < -Math.PI) a += TAU;
-  return a;
-};
 export const fract = (v) => v - Math.floor(v);
 export const mod = (a, n) => ((a % n) + n) % n;

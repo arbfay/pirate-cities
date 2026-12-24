@@ -48,7 +48,6 @@ export async function init(ctx) {
     /** Cut away ground that something else graded up through the paving. */
     clearBeds: (segIds) => network.clearBeds(segIds),
     rebuild: () => { network.refreshAll(); renderer.flush(); },
-    conformAll: () => network._conformTerrainFor([...network.segments.keys()], [...network.nodes.keys()]),
     stats: () => ({ segments: network.segments.size, nodes: network.nodes.size, version: world.roads.version, flattenCalls: network.flattenCalls, badFans: network.badFans || 0, ...renderer.stats }),
   };
 
