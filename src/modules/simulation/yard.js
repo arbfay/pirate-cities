@@ -43,9 +43,9 @@ export class Yard {
   /**
    * @param {{ logs, blocks, sawyers, dockers, houses, services, owed, builders }} s  loads a week from the woods and quarries;
    *   people at work in builders' yards and warehouses; what all houses and all public buildings are made of; what houses
-   *   that are going up still wait for; how well the town is supplied with builders, 0..1
+   *   that are going up still wait for; how well the town is supplied with builders, 0..1; what ships charge against the usual price
    */
-  hour({ logs = 0, blocks = 0, sawyers = 0, dockers = 0, houses = nothing(), services = nothing(), owed = nothing(), builders = 0 }) {
+  hour({ logs = 0, blocks = 0, sawyers = 0, dockers = 0, houses = nothing(), services = nothing(), owed = nothing(), builders = 0, freight = 1 }) {
     const e = this.economy, { stock } = e, raw = { timber: logs, stone: blocks }, all = logs + blocks;
     const room = ROOM + ROOM_PER_BUILDER * sawyers, sawn = all > 0 ? clamp01(sawyers * SAWS / all) : 1, use = HEWN + (1 - HEWN) * sawn, care = 1 - SERVES.repairs * builders;
     const made = each((m) => raw[m] * use * this.space(m, room)), repairs = each((m) => (houses[m] * DECAY.house + services[m] * DECAY.service) * care);
@@ -55,7 +55,7 @@ export class Yard {
     const lacking = each((m) => Math.max(0, this.reserve(m) + owed[m] - stock[m])), most = (LANDED + LANDED_PER_HAND * dockers) / WEEK * (e.money < 0 ? 0.25 : 1);
     const share = Math.min(1, most / Math.max(1e-9, lacking.timber + lacking.stone)), landed = each((m) => lacking[m] * share);
     for (const m of MATERIAL_IDS) stock[m] += landed[m];
-    this._due += valueOf(landed);
+    this._due += valueOf(landed) * freight;
     const paid = this._due * CREDIT;
     this._due -= paid;
 

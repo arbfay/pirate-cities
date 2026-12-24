@@ -36,12 +36,12 @@ export const valueOf = (a) => MATERIAL_IDS.reduce((sum, m) => sum + (a[m] || 0) 
 
 /**
  * Paying for something the player builds: what the yard holds is used, the rest is bought from a ship on the spot.
- * → { use, buy, cost } where cost is what the bought part adds to the price
+ * → { use, buy, cost } where cost is what the bought part adds to the price; `freight` is what ships charge against the usual
  */
-export function bill(stock, need) {
+export function bill(stock, need, freight = 1) {
   const use = nothing(), buy = nothing();
   for (const m of MATERIAL_IDS) { const n = Math.round(need[m] || 0); use[m] = stock ? Math.min(n, Math.floor(Math.max(0, stock[m]))) : n; buy[m] = n - use[m]; }
-  return { use, buy, cost: Math.round(valueOf(buy)) };
+  return { use, buy, cost: Math.round(valueOf(buy) * freight) };
 }
 export function settle(economy, { use }) { if (economy.stock) for (const m of MATERIAL_IDS) economy.stock[m] -= use[m]; }
 /** “40 timber, 90 stone”, leaving out what is not needed. */

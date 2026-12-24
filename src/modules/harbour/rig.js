@@ -1,5 +1,5 @@
 /**
- * demo — masts, yards, sails and standing rigging for the scanned hulls.
+ * Masts, yards, sails and standing rigging for the scanned hulls.
  *
  * The scans come with every rope modelled, which no real-time budget survives: decimated, the masts broke
  * into dashes at 200 m. So the hull is the scan and everything above the rail is built here, in metres of
@@ -7,8 +7,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeRng } from '../shared/random.js';
-import { drawSkull } from '../shared/flag.js';
+import { makeRng } from '../../shared/random.js';
+import { drawCrown, drawSkull } from '../../shared/flag.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
@@ -17,7 +17,7 @@ const UP = V(0, 1, 0);
 export const RIGS = {
   galleon: {
     masts: [
-      { x: -1.0, deck: 5.1, top: 30, beam: 4.2, w: 12.5, black: true },
+      { x: -1.0, deck: 5.1, top: 30, beam: 4.2, w: 12.5, emblem: true },
       { x: 9.7, deck: 5.0, top: 26, beam: 3.4, w: 10.5 },
       { x: -9.2, deck: 8.2, top: 22.5, beam: 3.0, w: 9.0, lateen: true },
     ],
@@ -59,10 +59,10 @@ function sheet(tl, tr, br, bl, lee, belly) {
 /**
  * @param {'galleon'|'pinnace'} kind
  * @param {{furled?:boolean, brace?:number}} o `brace`: how far the yards are hauled round, radians
- * @returns {{wood, rope, sail, black, ratline}} merged geometries (any may be null)
+ * @returns {{wood, rope, sail, emblem, ratline}} merged geometries (any may be null)
  */
 export function buildRig(kind, { furled = false, brace = -0.85 } = {}) {
-  const spec = RIGS[kind], out = { wood: [], rope: [], sail: [], black: [], ratline: [] };
+  const spec = RIGS[kind], out = { wood: [], rope: [], sail: [], emblem: [], ratline: [] };
   const yardDir = V(Math.sin(brace), 0, Math.cos(brace)), lee = V(Math.cos(brace), 0, -Math.sin(brace));
   const rope = (a, b, r = 0.045) => out.rope.push(spar(a, b, r, r, 4));
 
@@ -114,7 +114,7 @@ export function buildRig(kind, { furled = false, brace = -0.85 } = {}) {
       const inset = (a, b) => [a.clone().lerp(b, 0.05), b.clone().lerp(a, 0.05)];
       const course = inset(ya, yb), topsail = inset(ta, tb), gallant = inset(ga, gb);
       for (const pair of [course, topsail, gallant]) for (const q of pair) q.y -= 0.18;
-      out[m.black ? 'black' : 'sail'].push(sheet(course[0], course[1], drop(course[1], m.deck + 3.0, 1.04), drop(course[0], m.deck + 3.0, 1.04), lee, w * 0.17));
+      out[m.emblem ? 'emblem' : 'sail'].push(sheet(course[0], course[1], drop(course[1], m.deck + 3.0, 1.04), drop(course[0], m.deck + 3.0, 1.04), lee, w * 0.17));
       out.sail.push(sheet(topsail[0], topsail[1], drop(course[1], at(0.45), 0.96), drop(course[0], at(0.45), 0.96), lee, w * 0.14));
       out.sail.push(sheet(gallant[0], gallant[1], drop(topsail[1], at(0.755), 0.96), drop(topsail[0], at(0.755), 0.96), lee, w * 0.08));
     }
@@ -140,8 +140,9 @@ export function buildRig(kind, { furled = false, brace = -0.85 } = {}) {
   return merged;
 }
 
-/** Sailcloth: vertical seams, a few patches and tide marks. The black one carries the skull. */
-export function makeSailTexture(black) {
+/** Sailcloth: vertical seams, a few patches and tide marks. The main course carries a skull on black, or the crown. */
+export function makeSailTexture(emblem = null) {
+  const black = emblem === 'skull';
   const N = 512, c = document.createElement('canvas');
   c.width = c.height = N;
   const g = c.getContext('2d'), rng = makeRng(black ? 71 : 70);
@@ -153,6 +154,7 @@ export function makeSailTexture(black) {
     g.fillStyle = a; g.save(); g.translate(0, y); g.scale(1, 1.8); g.translate(0, -y); g.fillRect(x - r, y - r, 2 * r, 2 * r); g.restore();
   }
   if (black) drawSkull(g, N / 2, N * 0.47, 1.7, ground, '#cfc4a6');
+  if (emblem === 'crown') drawCrown(g, N / 2, N * 0.52, 1.6, '#93261f');
   for (let i = 0; i <= 11; i++) {                                        // cloths, sewn edge to edge
     const x = i * N / 11;
     g.fillStyle = black ? 'rgba(120,108,90,0.20)' : 'rgba(74,54,30,0.30)'; g.fillRect(x - 1, 0, 2, N);
@@ -164,7 +166,7 @@ export function makeSailTexture(black) {
   }
   for (let i = 0; i < 6; i++) {                                          // patches
     const x = rng() * N * 0.85, y = N * (0.34 + rng() * 0.55), w = 26 + rng() * 40, h = 24 + rng() * 34;
-    if (black && Math.hypot(x - N / 2, y - N / 2) < 170) continue;
+    if (emblem && Math.hypot(x - N / 2, y - N / 2) < 170) continue;
     g.fillStyle = black ? '#2a2620' : ['#b59a6c', '#d6c6a2', '#a98f6a'][i % 3]; g.fillRect(x, y, w, h);
     g.setLineDash([4, 4]); g.strokeStyle = 'rgba(40,28,14,0.6)'; g.strokeRect(x + 3, y + 3, w - 6, h - 6); g.setLineDash([]);
   }

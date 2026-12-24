@@ -2,16 +2,14 @@
  * The demo town: a small port that is already up and running, to look round in and to test with.
  *
  * It is laid out through the same calls the player's tools make, one or two of everything: streets, all eight uses, all
- * eight public buildings, the four kinds of park, fields, woodcutting and a quarry. The ships and jetties are the only
- * things a player cannot build (Harbour.js). Same seed, same town.
+ * eight public buildings, the four kinds of park, fields, woodcutting, a quarry, and three ships at anchor with something
+ * to offer. Same seed, same town.
  *
  * Everything is written in the town's own frame (see site.js): u along the shore, v out to sea, water from v = 0.
  */
 import { USES, ZONE_IDS, capacityOf, isHome, otherUse } from '../shared/zoneCatalog.js';
 import { clamp, lerp } from '../shared/math.js';
 import { hash2 } from '../shared/random.js';
-import { Gfx } from './gfx.js';
-import { buildHarbour } from './Harbour.js';
 import { COLS, DEEP, MARKET, WIDE, pickSite } from './site.js';
 
 /** What the blocks between them are for: first those along the front street, then the row behind, then the edge of town. */
@@ -43,7 +41,6 @@ export async function buildDemoCity(ctx) {
   events.emit('time:speed', 0);
 
   const roads = world.roads.api, zones = world.zones.api, buildings = world.buildings.api;
-  const gfx = new Gfx(ctx), pictures = gfx.load();      // loads while the streets are laid
   const site = pickSite(world.terrain.api.land), { L, toLocal, shore, rows, middle } = site, front = rows[0];
 
   const along = (row, u0, u1, step = 47) => { const n = Math.round((u1 - u0) / step); return Array.from({ length: n + 1 }, (_, i) => { const u = lerp(u0, u1, i / n); return [u, row(u)]; }); };
@@ -65,9 +62,6 @@ export async function buildDemoCity(ctx) {
     for (const lane of site.lanes) roads.build(lane.line, 'local', CURVE);
     roads.flush?.();
   });
-
-  let port = null;
-  await part('harbour', async () => { await pictures; port = buildHarbour(ctx, gfx, { L, yaw: site.yaw, shore }); });
 
   // Plots: a use for every block, then wharves and fishing huts wherever boats can land.
   const blockAt = (u, v) => { const j = rows.findIndex((row, k) => v < row(u) && (k === 2 || v > rows[k + 1](u))), i = COLS.findIndex((c, k) => u >= c && u < COLS[k + 1]); return [j, i]; };
@@ -155,7 +149,8 @@ export async function buildDemoCity(ctx) {
   await part('people', async () => {
     const sim = ctx.modules.simulation.api, { hour, minute, day, weekday, month, year, totalDays } = world.time;
     for (const zone of ZONE_IDS) sim.setTax(zone, 0.085);
-    sim.fastForward(WEEK * 10);
+    const sign = () => { for (const id of ['0-free', '1-crown', '2-free', '2-crown']) sim.trade.sign(id); };
+    for (let w = 0; w < 10; w++) { sim.fastForward(WEEK); sign(); }            // the last charter is left for whoever plays on
     Object.assign(world.time, { hour, minute, day, weekday, month, year, totalDays });     // the calendar, and with it the sun, stays put
     events.emit('time:set', hour);
     paint(later, BLOCKS[SITE[0]][SITE[1]]);
@@ -163,6 +158,16 @@ export async function buildDemoCity(ctx) {
   });
   Object.assign(stock, { timber: 460, stone: 190 });
   world.economy.money = Math.min(world.economy.money, 200000);     // as much as one treasure hide keeps safe
+
+  await part('ships', () => {
+    const { trade } = ctx.modules.simulation.api, port = world.economy.trade;
+    port.ships.length = 0; port.seen = 0; port.last = { side: null, kinds: [] };
+    Object.assign(port.standing, { crown: 42, pirates: 38 });
+    Object.assign(port.store, { provisions: port.room * 0.7, tobacco: port.room * 0.5, dyewood: port.room * 0.3 });
+    for (const [kind, hull] of [['loot', 'galleon'], ['navy', 'pinnace'], ['plunder', 'pinnace']]) trade.call(null, kind, { anchored: true, hull });
+    port.next = port.hours + 20;
+    events.emit('trade:changed', {});
+  });
 
   await part('traffic', () => {
     world.props.api?.refresh?.();
@@ -173,10 +178,10 @@ export async function buildDemoCity(ctx) {
   Object.assign(world.time, { speed, paused });
   events.emit('time:speed', speed);
   unmute();
-  cameras(ctx, site, port);
+  cameras(ctx, site);
   console.info(`[demo] port at ${site.x.toFixed(0)}, ${site.z.toFixed(0)}: ${world.buildings.list.length} houses, ${world.economy.population} people, ${world.roads.segments.size} streets, ` +
     `${world.services.list.length} public buildings, ${world.parks.list.length} parks, ${world.farms.list.length} fields, ${world.woods.list.length} woods, ${world.quarries.list.length} quarries, ` +
-    `${port ? port.ships.length : 0} ships in ${Math.round(performance.now() - t0)} ms ${JSON.stringify(took)}`);
+    `${world.economy.trade.ships.length} ships in ${Math.round(performance.now() - t0)} ms ${JSON.stringify(took)}`);
 }
 
 /** Wait for `n` rendered frames, so that every module has seen what was just built. */
@@ -228,12 +233,12 @@ function besideStreets(world, w, d, back, worth, least) {
 }
 
 /** Named views for `?cam=`, `tools/shot.mjs` and the settings menu. Each has its own hour, unless the address gives one. */
-function cameras({ world, config }, { L, vx, vz, rows }, port) {
+function cameras({ world, config }, { L, vx, vz, rows, toLocal }) {
   const game = window.__game;
   if (!game) return;
   const sea = Math.atan2(vx, vz), m = COLS[MARKET];                       // the yaw of a camera out at sea
   const at = (u, v, up = 0) => { const p = L(u, v); return { x: p.x, y: world.terrain.getHeight(p.x, p.z) + up, z: p.z }; };
-  const ship = port && port.ships[0], u = ship ? ship.u : 0;
+  const flag = world.harbour && world.harbour.api.ships()[0], ship = flag && toLocal(flag.x, flag.z), u = ship ? ship.u : 0;
   const views = {
     harbour: { target: at(u, rows[0](u) + 26, 4), distance: 235, yaw: sea + 0.24, pitch: 0.36, time: 16.4 },
     city: { target: at(0, rows[1](0)), distance: 420, yaw: sea + 0.56, pitch: 0.5, time: 16.4 },

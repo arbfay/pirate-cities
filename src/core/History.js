@@ -99,7 +99,7 @@ export class History {
     if (!stock) return;
     const short = nothing();
     for (const m of MATERIAL_IDS) { stock[m] += used[m] || 0; if (stock[m] < 0) { short[m] = -stock[m]; stock[m] = 0; } }
-    economy.money -= Math.round(valueOf(short));
+    economy.money -= Math.round(valueOf(short) * (economy.perks ? economy.perks.freight : 1));
   }
 
   _start(label) {

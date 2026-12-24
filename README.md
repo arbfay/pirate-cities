@@ -1,6 +1,6 @@
 # Pirate Cities
 
-Build a Mediterranean port in 1680. Choose where to land, lay muddy lanes and cobbled market streets, and decide what every plot and field is for: feeding and supplying the town, or filling the treasury. Riders, coaches and cargo carts follow the roads you build.
+Build a Mediterranean port in 1680. Choose where to land, lay muddy lanes and cobbled market streets, and decide what every plot and field is for: feeding and supplying the town, or filling the treasury. Then see who comes to buy: the Crown, or the pirates. Riders, coaches and cargo carts follow the roads you build.
 
 ![The demo port seen from the water in Pirate Cities](assets/pirate-harbour.jpg)
 
@@ -111,6 +111,27 @@ Open the treasury (**T**) to see where it all comes from and goes to.
 
 ![A copper quarry cut into the hill in benches, with its own panel open](assets/quarry.jpg)
 
+## Ships, the Crown and the pirates
+
+Once some thirty people live in your town, ships begin to call. Each one drops anchor as near as the water allows, up the river too, with an offer, and leaves after two or three days, or one day if the captain is in no mood to wait. Click a ship, or press **8** for the harbour, to see what she wants. Jetties go up by themselves as you build warehouses, and busy warehouses bring more ships.
+
+**Everything has two buyers.** Half of the provisions, tobacco, dye-wood and copper you make goes into the warehouses until they are full. Passing merchants take the rest at the usual price.
+
+| | The Crown | The pirates |
+| --- | --- | --- |
+| **Pays** | About 40 % more than the merchants | About 80 % more |
+| **Also brings** | Settlers, cheap grain, rewards for turning pirates away | Plunder at half price, sailors who want to settle, gold for shore leave or for hiding a chest |
+| **Trouble** | Hears of your deals with pirates, and sends an inspector with a fine | Brawls and theft while they are ashore, and tribute if they have no respect for you |
+
+- **A deal with one side cools the other.** Standing with each runs from 0 to 100. High standing brings better prices and protection. Let the Crown's fall below 12 and the navy keeps merchants away from you.
+- **The town itself takes sides.** Standing slowly drifts to the small mark under each bar. Customs houses and the watch move it for the Crown, pubs for the pirates.
+- **Turning a ship away** costs a little standing with her side and pleases the other.
+- **An inspector wants an answer.** Pay the fine, or lose a good deal of standing. A town the Crown already dislikes also gets a frigate across its harbour mouth for four days.
+
+**Charters.** At 40, 120, 300, 700, 1,500 and 3,000 people your town reaches a new rank and faces a question, such as "Who may trade here?". Three charters answer it: one from the Crown, one from the pirates and one of the town's own. You sign one, for good. It brings gold at once and a lasting advantage, and the later ones need good standing with the side that offers them. There is no hurry: a question stays open until you decide. But a charter doesn't make its side like you any better, so good standing has to come from your deals and your streets.
+
+![The harbour panel over the port, with standing, three offers and a pirate galleon at anchor](assets/harbour.jpg)
+
 ## Running the port
 
 | Service | What changes in the city |
@@ -138,7 +159,7 @@ The same menu has palms, benches, lanterns, stalls, cannon and ten other things 
 
 ![A Physic Garden laid out between the houses, with the Parks menu open](assets/parks.jpg)
 
-**What comes next.** Saving and loading, then ships that buy what the port makes, for the Crown or for pirates. The demo's sailing ships and piers are still scenery. [DESIGN.md](DESIGN.md) has the plan and the reasons.
+**What comes next.** Saving and loading, then setbacks such as fires, storms and raids. [DESIGN.md](DESIGN.md) has the plan and the reasons.
 
 ## Controls
 
@@ -148,6 +169,7 @@ The same menu has palms, benches, lanterns, stalls, cannon and ten other things 
 | Back to where you landed | Home |
 | Roads / zoning / land | 1 / 2 / 3 |
 | Services / parks / demolish / charts | 4 / 5 / 6 / 7 |
+| Harbour: ships, standing and charters | 8 or B, or click a ship |
 | Place a service off the street, at any angle | Shift, then comma or period to turn it |
 | Turn a decoration before placing it | Comma or period |
 | Brush size for zones, parks, fields, woods and quarries | [ and ] |
@@ -160,7 +182,7 @@ The same menu has palms, benches, lanterns, stalls, cannon and ten other things 
 
 ## Development
 
-Pirate Cities uses Three.js and Vite. The [architecture guide](ARCHITECTURE.md) describes how the [simulation](src/modules/simulation), [interface](src/modules/ui) and other modules share the world. The [zone catalogue](src/shared/zoneCatalog.js) holds everything that tells the uses of land apart, the [service catalogue](src/shared/portServices.js) defines prices, upkeep, capacities and coverage radii, and the [park](src/shared/parkCatalog.js), [field](src/shared/farmCatalog.js) and [works](src/shared/workCatalog.js) catalogues do the same for parks, decorations, crops, woods and quarries. What everything is built of is in [materials.js](src/shared/materials.js).
+Pirate Cities uses Three.js and Vite. The [architecture guide](ARCHITECTURE.md) describes how the [simulation](src/modules/simulation), [interface](src/modules/ui) and other modules share the world. The [zone catalogue](src/shared/zoneCatalog.js) holds everything that tells the uses of land apart, the [service catalogue](src/shared/portServices.js) defines prices, upkeep, capacities and coverage radii, and the [park](src/shared/parkCatalog.js), [field](src/shared/farmCatalog.js) and [works](src/shared/workCatalog.js) catalogues do the same for parks, decorations, crops, woods and quarries. What everything is built of is in [materials.js](src/shared/materials.js), and goods, standing and charters are in [trade.js](src/shared/trade.js).
 
 ```sh
 node --test tools/*.test.mjs

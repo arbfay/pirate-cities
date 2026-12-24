@@ -5,7 +5,8 @@ import test from 'node:test';
 import { History } from '../src/core/History.js';
 import { groundKeeper } from '../src/modules/terrain/undo.js';
 import { Economy, taxMood } from '../src/modules/simulation/economy.js';
-import { Milestones, MILESTONES } from '../src/modules/simulation/milestones.js';
+import { Milestones } from '../src/modules/simulation/milestones.js';
+import { RANKS } from '../src/shared/trade.js';
 import { ZONE_IDS } from '../src/shared/zoneCatalog.js';
 import { MATERIALS } from '../src/shared/materials.js';
 import { town, CURVE } from './town.mjs';
@@ -344,10 +345,11 @@ test('taxes: every rate can be set, and the books and the mood follow', () => {
   assert.ok(Math.abs(Object.values(e.costs).reduce((a, b) => a + b, 0) + e.port.theft - e.expenses) < 1, 'the costs shown add up');
 });
 
-test('the next milestone says what it pays', () => {
+test('a new town knows what it can become', () => {
   const t = town();
   new Milestones(t.world, t.events);
-  assert.equal(t.world.economy.milestone.nextReward, MILESTONES[0].reward);
+  const m = t.world.economy.milestone;
+  assert.deepEqual([m.name, m.next, m.nextPopulation, m.progress], ['Founding', RANKS[0].name, RANKS[0].population, 0]);
 });
 
 test('a house keeps its plot on the terrace it cut into a hillside', () => {

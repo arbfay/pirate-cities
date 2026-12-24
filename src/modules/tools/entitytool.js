@@ -14,6 +14,7 @@ import { AREA_KINDS, isArea } from '../../shared/areaKinds.js';
 import { WORK } from './landtool.js';
 import { drawRegion, takeAway } from './parktool.js';
 import { arc } from './gfx.js';
+import { SIDES } from '../../shared/trade.js';
 
 const ROAD_LIFT = 0.22;  // road surfaces (kerb + sidewalk) sit above the conformed terrain
 const ROAD_LABEL = { local: 'Muddy lane', avenue: 'Cobbled market street', path: 'Boardwalk' };
@@ -37,6 +38,7 @@ export function describe(hit, world) {
   }
   if (hit.kind === 'park') return { title: e.name, value: `${Math.round(e.area).toLocaleString('en-US')} m²`, sub: PARK_STYLES[e.style].name };
   if (WORK[hit.kind]) { const w = WORK[hit.kind], ground = w.ground(e); return { title: e.name, value: `${Math.round(e.area).toLocaleString('en-US')} m²`, sub: `${w.uses[e.use].name} · ${ground[0].toLowerCase()}${ground.slice(1)}${e.reached ? '' : ' · no street comes near it'}` }; }
+  if (hit.kind === 'ship') return { title: `The ${e.name}`, value: SIDES[e.side].short, sub: { arriving: 'Standing in', anchored: e.over ? 'About to sail' : 'Click to hear what they want', leaving: 'Outward bound' }[e.state] };
   if (hit.kind === 'decor') return { title: e.name, value: 'Take away', sub: 'Decoration' };
   if (hit.kind === 'parkitem') return { title: hit.thing.park.name, value: 'Take away', sub: 'Click the ground instead to remove the whole park' };
   if (hit.kind === 'lot') {
@@ -133,9 +135,13 @@ export function createSelectTool(env) {
   function currentSelection() {
     const sel = world.selection;
     if (!sel) return null;
+    if (sel.kind === 'ship' && !world.harbour.api.boxOf(sel.id)) { select(null); return null; }       // she has sailed
     if (sel.entity) return sel;
     return null;
   }
+
+  /** What floats is outlined on the water, not on the ground below it. */
+  const about = (box) => (box.afloat ? { ...env, groundY: () => box.y } : env);
 
   function draw() {
     const staged = S.staged;
@@ -146,7 +152,7 @@ export function createSelectTool(env) {
       if (hover.kind === 'road') drawRoad(env, hover.entity, PAL.white, { width: 2.0 });
       else if (!drawOpen(env, hover, PAL.white, { alpha: 0.03, width: 1.8, glow: 0.5 })) {
         const box = footprintOf(hover, world);
-        if (box) drawFootprint(env, box, PAL.white, { width: 2.0, alpha: 0.8, glow: 0.6, inset: 0.2 });
+        if (box) drawFootprint(about(box), box, PAL.white, { width: 2.0, alpha: 0.8, glow: 0.6, inset: 0.2 });
       }
     }
     if (!sel) return;
@@ -155,9 +161,9 @@ export function createSelectTool(env) {
     } else if (!drawOpen(env, sel, PAL.accentHi)) {
       const box = footprintOf(sel, world);
       if (box) {
-        drawFootprint(env, box, PAL.accentHi, { width: 3.4, glow: 1.6, brackets: true, inset: 0.2 });
-        drawSelectionRing(env, box, PAL.accentHi, env.time);
-        if (box.height > 1.5) drawCage(env, box, PAL.accentHi, { walls: true, wallAlpha: 0.11, width: 2.8 });
+        drawFootprint(about(box), box, PAL.accentHi, { width: 3.4, glow: 1.6, brackets: true, inset: 0.2 });
+        drawSelectionRing(about(box), box, PAL.accentHi, env.time);
+        if (box.height > 1.5) drawCage(about(box), box, PAL.accentHi, { walls: true, wallAlpha: 0.11, width: 2.8 });
       }
     }
     const info = describe(sel, world);
@@ -242,7 +248,7 @@ export function createBulldozeTool(env) {
 
   function update() {
     S.flash = Math.max(0, S.flash - env.dt * 3);
-    S.hover = env.overUI ? null : env.picker.pick(env.pickNdc(), { things: true });
+    S.hover = env.overUI ? null : env.picker.pick(env.pickNdc(), { things: true, skipShips: true });
     const dragging = env.input.drag && env.input.drag.button === 0 && env.input.drag.active && !env.input.alt;
     if (!env.input.drag) S.removedThisDrag.clear();
     // sweeping over a park picks off what stands in it; the park itself, and a field, goes only on a click

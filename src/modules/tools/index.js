@@ -376,6 +376,7 @@ function lookup(world, kind, id) {
   if (kind === 'road') return world.roads.segments.get(id) || null;
   if (kind === 'lot') return (world.zones.api && world.zones.api.lotById && world.zones.api.lotById(id)) || null;
   if (kind === 'service') return (world.services.api && world.services.api.get && world.services.api.get(id)) || null;
+  if (kind === 'ship') return world.economy.trade ? world.economy.trade.ships.find((s) => s.id === id) || null : null;
   return areaOf(world, kind, id);
 }
 

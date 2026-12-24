@@ -1,8 +1,8 @@
 import { h, svg, moneyNodes, setText, setClass, clear, fmtClock, fmtDate } from './dom.js';
 import { icon } from './icons.js';
 
-const TONE_ICON = { info: 'info', success: 'check', warning: 'warning', error: 'warning', money: 'coin', milestone: 'sparkle' };
-const TONE_LIFE = { info: 6000, success: 5000, warning: 8000, error: 9000, money: 6000, milestone: 8000 };
+const TONE_ICON = { info: 'info', success: 'check', warning: 'warning', error: 'warning', money: 'coin', milestone: 'sparkle', crown: 'crown', pirates: 'skull' };
+const TONE_LIFE = { info: 6000, success: 5000, warning: 8000, error: 9000, money: 6000, milestone: 8000, crown: 12000, pirates: 12000 };
 /** At most this many chirps on screen; older ones slide into the bell. */
 const MAX_VISIBLE = 3;
 const LOG_MAX = 40;
@@ -11,7 +11,7 @@ const LOG_MAX = 40;
  * Notifications (Cities: Skylines II style): compact chirps in the top-right that auto-dismiss into a
  * top-bar bell with an unread badge; the bell opens a notification centre listing the recent history.
  * `push({ kind, title, text, life })`; life 0 = sticky (stays until clicked, still capped at MAX_VISIBLE);
- * `quiet: true` shows it once and leaves the bell alone.
+ * `quiet: true` shows it once and leaves the bell alone; `open: 'harbour'` opens that panel on a click (`ship` picks one out, or is 'charter').
  */
 export function createToasts(hud) {
   const { world } = hud;
@@ -33,20 +33,23 @@ export function createToasts(hud) {
     if (i >= 0) live.splice(i, 1);
   }
 
+  /** Where a message leads, if anywhere. */
+  const follow = (entry) => { if (entry.open && hud[entry.open]) { hud[entry.open].open(entry.ship); return true; } return false; };
+
   function push(n) {
     if (!n) return null;
     const kind = TONE_ICON[n.kind] ? n.kind : 'info';
     const life = n.life != null ? n.life : TONE_LIFE[kind];
     // stamp with the in-game calendar date ('1 May · 16:03'), not an engine day counter
     const date = fmtDate(world.time);
-    const entry = { kind, icon: n.icon || TONE_ICON[kind], title: n.title || '', text: n.text || '', when: `${world.time.day || 1} ${(date.month || '').slice(0, 3)}`, hour: world.time.hour, read: false };
+    const entry = { kind, icon: n.icon || TONE_ICON[kind], title: n.title || '', text: n.text || '', open: n.open || null, ship: n.ship || null, when: `${world.time.day || 1} ${(date.month || '').slice(0, 3)}`, hour: world.time.hour, read: false };
     if (!n.quiet) {
       log.unshift(entry);
       if (log.length > LOG_MAX) log.length = LOG_MAX;
       unread++;
     }
     const t = { el: null, timer: 0, dead: false, entry };
-    t.el = h('div', { class: `fc-toast fc-panel tone-${kind}`, style: life ? { '--life': `${life}ms` } : null, onClick: () => dismiss(t) },
+    t.el = h('div', { class: `fc-toast fc-panel tone-${kind}`, style: life ? { '--life': `${life}ms` } : null, onClick: () => { dismiss(t); follow(entry); } },
       h('div.fc-toast-icon', svg(icon(entry.icon))),
       h('div.fc-toast-body', h('div.fc-toast-title', entry.title), entry.text ? h('div.fc-toast-text', moneyNodes(entry.text)) : null),
       h('button.fc-toast-close', { title: 'Dismiss', onClick: (e) => { e.stopPropagation(); dismiss(t); } }, svg(icon('close'))),
@@ -81,7 +84,7 @@ export function createToasts(hud) {
     clearBtn.disabled = !log.length;
     for (const e of log) {
       const when = e.when ? `${e.when} · ${fmtClock(e.hour || 0)}` : fmtClock(e.hour || 0);
-      list.appendChild(h('div', { class: `fc-notif-item tone-${e.kind}${e.read ? '' : ' is-unread'}` },
+      list.appendChild(h('div', { class: `fc-notif-item tone-${e.kind}${e.read ? '' : ' is-unread'}${e.open ? ' is-link' : ''}`, onClick: () => { if (e.open) { centre.close(); follow(e); } } },
         h('div.fc-toast-icon', svg(icon(e.icon))),
         h('div.fc-notif-body', h('div.fc-notif-title', h('span', e.title), h('time', when)), e.text ? h('div.fc-notif-text', moneyNodes(e.text)) : null),
       ));
@@ -95,6 +98,7 @@ export function createToasts(hud) {
       hud.tooltip.hide();
       if (hud.settings && hud.settings.isOpen) hud.settings.close();
       if (hud.treasury && hud.treasury.isOpen) hud.treasury.close();
+      if (hud.harbour && hud.harbour.isOpen) hud.harbour.close();
       renderCentre();
       centreEl.classList.add('is-open');
       hud.root.classList.add('notif-open');

@@ -24,6 +24,8 @@
  *    pollution — what settlers expect of a new town until somebody lives there.
  *  - Demand is kept per use (`demandByUse`): how far the town is from having enough of it. A zone's own figure
  *    (`demand`) is the larger of its two.
+ *  - Ships that call (trade.js) buy what the warehouses kept back for them. What that and the charters change is in
+ *    `economy.perks`: plain factors, applied here where the figure they belong to is worked out.
  *  - Money flows continuously (per game minute); income / expenses are quoted **per game week**
  *    (`economy.period === 'week'`, ARCHITECTURE §4; the HUD labels flows from `economy.period`) and
  *    a budget report closes every Monday 00:00 from the same hourly loop that accumulates it.
@@ -36,6 +38,7 @@ import { USES, USE_IDS, ZONES, ZONE_IDS, SERVES, zoneOf, capacityOf } from '../.
 import { FARM_USES, RAW_LEAF, CURES } from '../../shared/farmCatalog.js';
 import { SAWS, houseNeeds, nothing } from '../../shared/materials.js';
 import { SERVICE_TYPES } from '../../shared/portServices.js';
+import { GOODS, PLAIN, SMOKES, noGoods } from '../../shared/trade.js';
 import { Yard } from './yard.js';
 import { MONTHS } from './clock.js';
 import { roadUpkeep } from '../../shared/roadPrices.js';
@@ -76,6 +79,8 @@ const FED_AT_MOST = 0.6;           // nobody lives on fish alone
 const WANTED = { shop: 1 / SERVES.shop, trade: 0.09, craft: 0.08, curing: 0.13, fishing: FED_AT_MOST / SERVES.fishing };
 const DOCKHANDS = 0.4;             // warehouse workers it takes to ship what one merchant or curer turns over
 const EXPORTS = ['trade', 'curing'];
+const TAUGHT = 0.15;               // what old sailors add to the training of the crews while they go round with them
+const BRAWLS = 0.06;               // happiness lost while crews ashore turn the town upside down
 const COMPANY = 0.08;              // settled families lift the mood by this much, a town of lodgers lowers it
 const SUPPLIES = 0.25;             // happiness between a town without shops and one that lacks nothing
 const GRAIN = 2;                 // ƒ a week for the grain one person eats: it comes by ship, fish and garden greens do not
@@ -98,7 +103,7 @@ export function departureRate(hardship, water, grain, relief) {
  * What a use earns against its full worth. An exporter sells half when no warehouse can ship the rest; shops, builders,
  * fishermen and warehouses live off what the town needs of them (`economy.busy`), and stand idle once it has enough.
  */
-export const worth = (e, use) => (EXPORTS.includes(use) ? 0.5 + 0.5 * e.needs.cargo : use in e.busy ? 0.4 + 0.6 * e.busy[use] : 1);
+export const worth = (e, use) => (EXPORTS.includes(use) ? (0.5 + 0.5 * e.needs.cargo) * (e.perks || PLAIN).exports : use in e.busy ? 0.4 + 0.6 * e.busy[use] : 1);
 /** ƒ a week for one person's grain, when so many live on it. */
 export const grainPrice = (mouths) => GRAIN * (1 + Math.min(1, mouths / GRAIN_FLEET));
 /** What a harvest of leaf fetches of its best price: a third raw, the rest as far as it is cured and shipped. */
@@ -120,10 +125,11 @@ export function portAccounts(e, storage) {
   const gold = Math.max(0, e.money);
   const protectedGold = Math.min(gold, storage);
   const exposed = gold - protectedGold;
-  const theft = exposed * 0.005 * Math.min(1, e.population / 100) * (1 - 0.8 * e.coverage.watch);
-  const excise = e.population * e.thirst * e.coverage.pub * 1.3;
+  const perks = e.perks || PLAIN, trouble = e.trade ? e.trade.trouble : 0;      // crews ashore drink, and help themselves
+  const theft = exposed * 0.005 * Math.min(1, e.population / 100) * (1 - 0.8 * e.coverage.watch) * perks.theft * (1 + 1.5 * trouble) * (e.trade && e.trade.robbedFor > 0 ? 3 : 1);
+  const excise = e.population * e.thirst * e.coverage.pub * 1.3 * perks.excise * (1 + 0.5 * trouble);
   const goods = USE_IDS.reduce((sum, u) => sum + (e.uses[u] ? e.uses[u].jobs * USES[u].duty * worth(e, u) : 0), 0) * e.jobFill * e.spirit;
-  const duties = goods * e.coverage.customs * (0.65 + e.education * 0.55);
+  const duties = goods * e.coverage.customs * (0.65 + e.education * 0.55) * perks.duties;
   return { protectedGold, storage, exposed, theft, excise, duties };
 }
 
@@ -160,11 +166,14 @@ export class Economy {
       thirst: 1,
       spirit: 1,                 // what a town in this mood pays and gets done, 0.55..1
       coverage: Object.fromEntries(LOCAL_IDS.map((id) => [id, 0])),
+      /** What charters and standing change (shared/trade.js), and all there is to know about ships (trade.js). */
+      perks: { ...PLAIN }, trade: null,
       budget: null,
       milestone: null,
       alerts: [],
     });
     this.yard = new Yard(e);
+    this.trade = null;         // trade.js puts itself here
     if (!e.taxRate) e.taxRate = perZone(() => 0.1);
     for (const u of USE_IDS) e.demandByUse[u] = e.demand[zoneOf(u)] || 0;
     this._occ = new Map(); // building id → { occ, cls, cap, cov: Float32Array(LOCAL_IDS.length), covVersion, seen }
@@ -188,7 +197,7 @@ export class Economy {
   }
 
   _emptyPeriod() {
-    return { income: 0, expenses: 0, taxes: perZone(() => 0), services: 0, parks: 0, farms: 0, works: 0, grain: 0, materials: 0, roads: 0, admin: 0, excise: 0, duties: 0, leaf: 0, wares: 0, theft: 0, hours: 0 };
+    return { income: 0, expenses: 0, taxes: perZone(() => 0), services: 0, parks: 0, farms: 0, works: 0, grain: 0, materials: 0, roads: 0, admin: 0, excise: 0, duties: 0, leaf: 0, wares: 0, ships: 0, theft: 0, hours: 0 };
   }
   hoursInPeriod() { return HOURS_PER_WEEK; }
 
@@ -199,6 +208,22 @@ export class Economy {
     if (back) this._occ.set(id, back);
     return this._occ.get(id) || null;
   }
+
+  /** Places in finished homes that newcomers can take: families of three at most, where they would fill the last rooms. */
+  _beds(st) { return st.cls === 'homes' ? Math.max(0, Math.min(Math.floor(st.cap - st.occ), (st.homes - st.hh) * 3)) : 0; }
+  freeBeds() { let n = 0; for (const st of this._occ.values()) n += this._beds(st); return n; }
+  /** Put `n` newcomers in empty homes, family by family → how many found a place: all of them, up to freeBeds(). */
+  settle(n) {
+    let left = n;
+    for (const st of this._occ.values()) for (let room = this._beds(st); room > 0 && left > 0;) {
+      const size = Math.min(left, room, Math.max(Math.ceil(room / (st.homes - st.hh)), HOUSEHOLD_SIZES[(this.rng() * HOUSEHOLD_SIZES.length) | 0]));
+      st.hh++; st.occ += size; left -= size; room -= size;
+    }
+    this.world.economy.population += n - left;
+    return n - left;
+  }
+  /** Gold that changes hands at once: a deal with a ship, a charter. */
+  deal(pay) { this.world.economy.money += pay; this._period.ships += pay; }
 
   setTax(type, rate) {
     const cls = ZONES[type] ? type : zoneOf(type);
@@ -229,6 +254,8 @@ export class Economy {
     const t = world.time;
     const svc = this.services;
     this.hourCount++;
+    if (this.trade) this.trade.hour();
+    const { perks } = e;
 
     // ---------- 0. week bookkeeping (same loop that accumulates → a week always sums its own hours) ----------
     const wkey = Math.floor((t.totalDays || 0) / 7);
@@ -258,7 +285,7 @@ export class Economy {
     // move-in / move-out rates for this hour (per empty home / per resident household)
     const happy = e.happiness;
     const provisions = this._provisionFactor(e);
-    const moveIn = (use) => FILL_PER_HOUR * (0.25 + 0.75 * e.demandByUse[use]) * lerp(0.55, 1, happy) * welcome(happy, e.unemployment) * provisions * this._newCityBonus;
+    const moveIn = (use) => FILL_PER_HOUR * (0.25 + 0.75 * e.demandByUse[use]) * lerp(0.55, 1, happy) * welcome(happy, e.unemployment) * provisions * this._newCityBonus * perks.settle;
     const moveInRate = { cottage: moveIn('cottage'), lodging: moveIn('lodging') * 1.4 };    // a room is quickly let
     const moveOutRate = Math.max(0, 0.45 - happy) * 0.35 / HOURS_PER_DAY;
     const unemploymentOut = Math.max(0, e.unemployment - 0.15) * 0.4 / HOURS_PER_DAY;
@@ -378,27 +405,32 @@ export class Economy {
     const exporting = EXPORTS.reduce((sum, u) => sum + crew(u), 0) + (fields.tobacco.hands + dyewood.hands + ore.hands) * e.jobFill;
     const logs = timber.gives * e.jobFill, blocks = stone.gives * e.jobFill;       // loads a week, before anybody saws them
     const enough = (needed, have) => (have > 0 ? clamp01(needed / have) : 1);
-    e.busy = { shop: enough(pop, crew('shop') * SERVES.shop), craft: enough(WANTED.craft * pop + 4 + (logs + blocks) / SAWS, crew('craft')), fishing: enough(FED_AT_MOST * pop, crew('fishing') * SERVES.fishing), wharf: enough(exporting * DOCKHANDS, crew('wharf')) };
+    const customers = crew('shop') * SERVES.shop, catches = crew('fishing') * SERVES.fishing;     // what charters add to it is a gift, nobody stands idle for that
+    e.busy = { shop: enough(pop, customers), craft: enough(WANTED.craft * pop + 4 + (logs + blocks) / SAWS, crew('craft')), fishing: enough(FED_AT_MOST * pop, catches), wharf: enough(exporting * DOCKHANDS, crew('wharf')) };
     // the catch is eaten first, it does not keep; the fields fill what is left
-    const harvest = fields.crops.good * FARM_USES.crops.feeds * e.jobFill, leaf = fields.tobacco.good * e.jobFill;
-    const fish = inhabited ? Math.min(FED_AT_MOST, crew('fishing') * SERVES.fishing / pop) : 0, crops = inhabited ? Math.min(1 - fish, harvest / pop) : 0;
+    const harvest = fields.crops.good * FARM_USES.crops.feeds * e.jobFill * perks.harvest, leaf = fields.tobacco.good * e.jobFill;
+    const fish = inhabited ? Math.min(FED_AT_MOST, catches * perks.harvest / pop) : 0, crops = inhabited ? Math.min(1 - fish, harvest / pop) : 0;
     e.needs = {
-      supplied: inhabited ? clamp01(crew('shop') * SERVES.shop / pop) : 0,
+      supplied: inhabited ? clamp01(customers * perks.shops / pop) : 0,
       fed: fish + crops, fish, crops,
-      builders: clamp01(crew('craft') / (WANTED.craft * pop + 4)),
+      builders: clamp01(crew('craft') * perks.builders / (WANTED.craft * pop + 4)),
       cargo: exporting > 0 ? clamp01(crew('wharf') / (exporting * DOCKHANDS)) : 0,
     };
 
-    const cured = leaf > 0 ? clamp01(crew('curing') * CURES / leaf) : 0;
-    e.farms = { hands: farmhands, eaten: enough((1 - fish) * pop, harvest), leaf, cured, sold: leaf * FARM_USES.tobacco.earns * leafWorth(cured, e.needs.cargo) };
+    // part of what goes abroad waits in the warehouses for a ship with a better offer; passing merchants buy the rest
+    const cured = leaf > 0 ? clamp01(crew('curing') * CURES / leaf) : 0, shipped = rawWorth(e.needs.cargo) * e.jobFill, { exports } = perks, best = FARM_USES.tobacco.earns;
+    const made = { ...noGoods(), provisions: crew('curing') * SMOKES, tobacco: leaf * cured * best / GOODS.tobacco.price, dyewood: dyewood.gives * e.jobFill / GOODS.dyewood.price, copper: ore.gives * e.jobFill / GOODS.copper.price };
+    const kept = this.trade ? this.trade.fill(made, crew('wharf')) : noGoods(), sold = (good, all) => (made[good] > 0 ? 1 - kept[good] / made[good] : 1) * all * exports;
+    const raw = leaf * best * leafWorth(0, 0), dry = leaf * best * leafWorth(cured, e.needs.cargo) - raw;
+    e.farms = { hands: farmhands, eaten: enough((1 - fish) * pop, harvest), leaf, cured, sold: raw * exports * (1 - cured) + sold('tobacco', raw * cured + dry) };
     if (farms && farms.api) farms.api.hour(e.jobFill);
-    const shipped = rawWorth(e.needs.cargo) * e.jobFill;
-    e.works = { hands: crews, dyewood: dyewood.gives * shipped, ore: ore.gives * shipped, sold: (dyewood.gives + ore.gives) * shipped };
+    e.works = { hands: crews, dyewood: sold('dyewood', dyewood.gives * shipped), ore: sold('copper', ore.gives * shipped) };
+    e.works.sold = e.works.dyewood + e.works.ore;
     if (this.world.woods && this.world.woods.api) this.world.woods.api.hour(e.jobFill, this.yard.space('timber'));
     if (this.world.quarries && this.world.quarries.api) this.world.quarries.api.hour(e.jobFill);
     const built = nothing();
     for (const s of svc.list) { const def = SERVICE_TYPES[s.type]; if (def) { built.timber += def.timber || 0; built.stone += def.stone || 0; } }
-    this.yard.hour({ logs, blocks, sawyers: crew('craft'), dockers: crew('wharf'), houses, services: built, owed, builders: e.needs.builders });
+    this.yard.hour({ logs, blocks, sawyers: crew('craft'), dockers: crew('wharf'), houses, services: built, owed, builders: e.needs.builders, freight: perks.freight });
 
     // ---------- 3. service coverage & strain ----------
     const hungry = pop * (1 - e.needs.fed) * (1 - SERVES.garden * share('cottage'));      // those who live on bought grain, counted whole
@@ -421,8 +453,8 @@ export class Economy {
       cov[id] = clamp01(covOf(k) * svc.strain[id]);
     }
     e.food = pop > 0 ? 1 - (1 - cov.granary) * hungry / pop : cov.granary;
-    e.grainPrice = grainPrice(hungry * cov.granary);
-    e.grain = hungry * cov.granary * e.grainPrice;
+    e.grainPrice = grainPrice(hungry * cov.granary) * perks.grain;
+    e.grain = this.trade && this.trade.state.grainFor > 0 ? 0 : hungry * cov.granary * e.grainPrice;      // a grain ship has filled the granaries
 
     // ---------- 4. pollution, congestion, education, land value ----------
     const smoky = USE_IDS.reduce((sum, u) => sum + uses[u].jobs * USES[u].smoke, 0), smokeShare = pop > 0 ? smoky / (pop + smoky) : 0;
@@ -453,7 +485,7 @@ export class Economy {
     }
     e.amenity = this._averageAmenity(pop);
     if (inhabited) {
-      e.education = damp(e.education, 0.1 + 0.85 * cov.guild, 0.08, 1);
+      e.education = damp(e.education, Math.min(1, 0.1 + perks.school + (this.trade && this.trade.state.taughtFor > 0 ? TAUGHT : 0) + 0.85 * cov.guild), 0.08, 1);
       e.landValue = clamp01(0.25 + 0.3 * e.happiness + 0.25 * (cov.watch * 0.5 + cov.church * 0.3 + cov.guild * 0.2) + PARK_VALUE * e.amenity - 0.35 * e.pollution);
     }
     // Local land value: the city formula above evaluated with the coverage and industry found at one
@@ -471,9 +503,9 @@ export class Economy {
     if (inhabited) {
       const util = (cov.well + e.food) / 2, town = clamp01(pop / 60);      // nobody expects shops of a landing place
       const care = (cov.watch + cov.church + cov.guild + cov.pub) / 4;
-      e.disorder = clamp01(unpatrolled * svc.strain.pub / pop);
+      e.disorder = clamp01(unpatrolled * svc.strain.pub / pop + 0.5 * (e.trade ? e.trade.trouble : 0));
       const target = clamp(
-        0.42 + 0.28 * util + 0.18 * care - 0.035 * e.disorder - taxPressure - 0.5 * e.unemployment - 0.15 * e.congestion - 0.22 * e.pollution + 0.08 * (e.landValue - 0.3) + PARK_CHEER * e.amenity
+        0.42 + 0.28 * util + 0.18 * care - 0.035 * e.disorder - taxPressure - 0.5 * e.unemployment - 0.15 * e.congestion - 0.22 * e.pollution + 0.08 * (e.landValue - 0.3) + PARK_CHEER * e.amenity + perks.mood - BRAWLS * (e.trade ? e.trade.trouble : 0)
           + town * (SUPPLIES * (e.needs.supplied - 0.5) + COMPANY * (share('cottage') - share('lodging'))),
         0.05, 0.98,
       );
@@ -593,7 +625,7 @@ export class Economy {
     for (const u of USE_IDS) {
       const def = USES[u], use = e.uses[u], rate = tr[def.zone];
       use.worth = e.spirit * worth(e, u) * (def.zone === 'homes' ? 1 - (1 - JOBLESS_TAX) * e.unemployment : 1);     // of what the catalogue says
-      use.pays = use.taxed * def.tax * rate * elasticity(rate) * use.worth * (def.zone === 'homes' ? 1 : fill);
+      use.pays = use.taxed * def.tax * rate * elasticity(rate) * e.perks.taxes * use.worth * (def.zone === 'homes' ? 1 : fill);
       this._taxes[def.zone] += use.pays;
     }
     let roadCost = 0;
@@ -603,7 +635,7 @@ export class Economy {
     const repair = 1 - SERVES.repairs * e.needs.builders;
     roadCost *= repair;
     this._roadCost = roadCost;
-    this._serviceCost = this.services.weeklyUpkeep() * repair;
+    this._serviceCost = this.services.weeklyUpkeep() * repair * e.perks.upkeep;
     e.port = portAccounts(e, this.services.capacity.hide);
     const income = e.port.duties + e.port.excise + e.farms.sold + e.works.sold + ZONE_IDS.reduce((sum, z) => sum + this._taxes[z], 0);
     this._parkCost = e.parkUpkeep = this.world.parks && this.world.parks.api ? this.world.parks.api.weeklyUpkeep() : 0;
@@ -628,12 +660,12 @@ export class Economy {
     const prev = this._lastReport;
     const report = {
       week: key + 1, start: st, label,
-      income: Math.round(p.income),
-      expenses: Math.round(p.expenses),
-      net: Math.round(p.income - p.expenses),
+      income: Math.round(p.income + Math.max(0, p.ships)),
+      expenses: Math.round(p.expenses + Math.max(0, -p.ships)),
+      net: Math.round(p.income - p.expenses + p.ships),
       taxes: Object.fromEntries(ZONE_IDS.map((k) => [k, Math.round(p.taxes[k])])),
       services: Math.round(p.services), parks: Math.round(p.parks), farms: Math.round(p.farms), works: Math.round(p.works), materials: Math.round(p.materials), grain: Math.round(p.grain),
-      excise: Math.round(p.excise), duties: Math.round(p.duties), leaf: Math.round(p.leaf), wares: Math.round(p.wares), theft: Math.round(p.theft),
+      excise: Math.round(p.excise), duties: Math.round(p.duties), leaf: Math.round(p.leaf), wares: Math.round(p.wares), ships: Math.round(p.ships), theft: Math.round(p.theft),
       roads: Math.round(p.roads),
       admin: Math.round(p.admin),
       hours: p.hours,

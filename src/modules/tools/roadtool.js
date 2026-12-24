@@ -107,7 +107,7 @@ export function createRoadTool(env) {
         maxSlope = Math.max(maxSlope, Math.abs(samples[i + win].y - samples[i].y) / d);
       }
     }
-    const needs = bill(world.economy && world.economy.stock, times(STREETS[evalType] || STREETS.local, length));
+    const needs = bill(world.economy && world.economy.stock, times(STREETS[evalType] || STREETS.local, length), world.economy && world.economy.perks ? world.economy.perks.freight : 1);
     const cost = Math.round(length * costPerM(evalType)) + needs.cost;
     const money = world.economy ? world.economy.money : Infinity;
     let reason = null;
