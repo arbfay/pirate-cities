@@ -143,7 +143,11 @@ export function createSettings(hud) {
   soundToggle.addEventListener('click', () => { const s = sound(); if (!s) return; s.muted = !s.muted; refreshToggles(); s.play('coins'); });
   toggleEls.push([soundToggle, () => !!sound() && !sound().muted]);
   tooltip.attach(soundToggle, { icon: 'bell', title: 'Sounds', desc: 'A few short ones: something is built, a ship arrives, a bargain is struck, a house is improved, the town reaches a new rank.' });
-  uiToggles.append(soundToggle, tipsToggle, hudToggle);
+  const rewards = () => world.rewards && world.rewards.api, calmToggle = h('button.fc-toggle', { role: 'switch' }, h('span', 'Calm effects'), h('span.sw'));
+  calmToggle.addEventListener('click', () => { const r = rewards(); if (r) r.calm = !r.calm; refreshToggles(); });
+  toggleEls.push([calmToggle, () => !!rewards() && rewards().calm]);
+  tooltip.attach(calmToggle, { icon: 'sparkle', title: 'Calm effects', desc: 'No flashes, no shaking, and no coins flying across the screen when something goes well. The messages stay.' });
+  uiToggles.append(soundToggle, calmToggle, tipsToggle, hudToggle);
   const camRow = h('div.fc-set-row');
   for (const [label, preset] of [['City', 'city'], ['Street', 'street'], ['Skyline', 'skyline'], ['Aerial', 'aerial']]) {
     const b = h('button.fc-btn', { onClick: () => { const p = window.__game && window.__game.presets && window.__game.presets[preset]; if (p) ctx.cameraController.setView(p, false); } }, svg(icon('camera')), label);

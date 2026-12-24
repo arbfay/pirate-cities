@@ -1,7 +1,9 @@
 /**
  * The few sounds of the game, made on the spot: no recordings. Everything is something you could hear on a quayside, such as a
- * maul on a pile, coins, a ship's bell or a gun. Each is `(kit, t) => when it has died away` and says its piece once; nothing loops.
+ * maul on a pile, coins, a ship's bell or a gun. Each is `(kit, t, score) => when it has died away` and says its piece once; nothing loops.
  */
+import { GUNS } from '../../shared/salute.js';
+
 export const SOUNDS = {
   /** Two blows of a maul and it is home. */
   place(k, t) {
@@ -52,12 +54,14 @@ export const SOUNDS = {
     for (const [d, a, f] of [[0.7, 0.16, 420], [1.4, 0.09, 280], [2.2, 0.05, 200]]) k.noise(t + d, 1.2, a, 'lowpass', f, f * 0.6, 0.7, 0.14);
     return t + 3.6;
   },
-  /** A new rank: a tune on the concertina, and three guns over the harbour. */
-  rank(k, t) {
+  /** A new rank: a tune on the concertina, three guns over the harbour, and fireworks. */
+  rank(k, t, { shells = [] } = {}) {
     [[0, 587.3, 0.16], [0.18, 587.3, 0.1], [0.3, 784, 0.2], [0.52, 987.8, 0.2], [0.74, 1174.7, 0.62]].forEach(([d, f, len]) => k.reed(t + d, len, f, 0.09));
     for (const f of [587.3, 784, 987.8]) k.reed(t + 0.74, 0.62, f, 0.06);
-    [1.3, 2.2, 3.1].forEach((d) => SOUNDS.cannon(k, t + d));
-    return t + 6.7;
+    for (const d of GUNS) SOUNDS.cannon(k, t + d);
+    // far away and high up: a soft thud, and the stars crackling
+    for (const d of shells) { k.tone(t + d, 0.4, 96, 44, 0.20, 0.006); k.noise(t + d, 0.5, 0.10, 'bandpass', 1500, 500, 0.6, 0.01); for (let i = 0; i < 7; i++) k.noise(t + d + 0.35 + Math.random() * 0.7, 0.018, 0.02 + 0.03 * Math.random(), 'bandpass', 3000 + Math.random() * 2500, 2500, 1.5, 0.001); }
+    return t + Math.max(GUNS.at(-1) + 3.6, (shells.at(-1) || 0) + 1.2);
   },
 };
 

@@ -214,6 +214,13 @@ export class BuildingRenderer {
     ref.pool.setMatrix(ref, this.worldMatrix(b, part));
   }
   removeStatic(ref) { ref.pool.remove(ref); }
+  matrixOf(ref) { return new THREE.Matrix4().fromArray(ref.pool.mesh.instanceMatrix.array, ref.i * 16); }
+  /** A part as it `was`, with the whole house round it pulled `up` and `out` from the spot it stands on. */
+  scaled(ref, was, { x, y, z }, up, out) {
+    if (ref.i < 0) return;
+    _m.makeScale(out, up, out).setPosition(x * (1 - out), y * (1 - up), z * (1 - out)).multiply(was);
+    ref.pool.setMatrix(ref, _m);
+  }
   beginDynamic() { for (const p of this.dynamicPools) p.begin(); }
   pushDynamic(b, part) {
     const m = this.worldMatrix(b, part);

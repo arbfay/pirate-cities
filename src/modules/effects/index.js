@@ -33,6 +33,7 @@ import { USES } from '../../shared/zoneCatalog.js';
 import { makeSmokeAtlas, makeRainStreak, makeSpray, makeRing, makeSnowflake } from './sprites.js';
 import { SmokeSystem, MAX_LOCAL_LIGHTS } from './SmokeSystem.js';
 import { PrecipitationSystem, SplashSystem } from './Precipitation.js';
+import { Bursts } from './Bursts.js';
 import { VehicleSpray } from './VehicleSpray.js';
 import { ColorGradingPass, MAX_SHIMMER } from './ColorGradingPass.js';
 import { EffectsPass } from './EffectsPass.js';
@@ -128,7 +129,8 @@ export async function init(ctx) {
   S.spray = new VehicleSpray({
     emitters: Math.max(8, Math.round(44 * pScale)), perEmitter: 14, texture: sprayTex,
   });
-  S.systems = [S.smoke, S.rain, S.rainNear, S.rainFar, S.snow, S.splash, S.spray];
+  S.bursts = new Bursts({ count: Math.round(1600 + 1800 * Math.min(1, pScale)) });
+  S.systems = [S.smoke, S.rain, S.rainNear, S.rainFar, S.snow, S.splash, S.spray, S.bursts];
   for (const sys of S.systems) {
     sys.mesh.layers.enable(engine.LAYER_NO_AO);
     group.add(sys.mesh);
@@ -483,6 +485,15 @@ export function update(dt, elapsed) {
     }
   }
 
+  // ---------- coins, sparkles, gun smoke, fireworks ----------
+  if (S.bursts.update(S.time)) {
+    const u = S.bursts.uniforms, bright = 1 / Math.max(0.05, env.exposure ?? 1);
+    u.uPixel.value = fovScale;
+    u.uShine.value = (2.6 - 0.4 * night) * bright;
+    u.uDark.value = night;
+    u.uLight.value.copy(env.sunColor).multiplyScalar(sunI * 0.26).add(tmpC2.copy(ambRad).multiplyScalar(0.8)).addScalar(0.22 * night * bright);
+  }
+
   // ---------- colour grading, sun glare, shimmer ----------
   {
     const g = S.grading;
@@ -776,6 +787,8 @@ function makeApi() {
       S.dirty = true;
       return id;
     },
+    /** Let something fly once: a list of particles, see Bursts.js. → how many */
+    burst(list) { return S.bursts.add(list, S.time); },
     removeSource(id) { if (S.sources.delete(id)) S.dirty = true; },
     clearSources() { S.sources.clear(); S.dirty = true; },
     /** Register a flat ground plate (plaza, yard) so splashes sit on it: { x0, z0, x1, z1, y }. */

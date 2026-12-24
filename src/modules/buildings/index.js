@@ -345,6 +345,26 @@ function setLevel(id, level) {
   return e.b;
 }
 
+// A house that has something to celebrate stretches: up, back a little too far, and still. Only its walls and roofs do; what
+// hangs on them is drawn anew as the camera moves and too small to miss at the distance from which one sees a whole house.
+const STRETCH = 0.55, stretching = [];
+function stretch(id) {
+  const e = entries.get(id);
+  if (!e || !e.refs.length || stretching.some((s) => s.e === e)) return false;
+  stretching.push({ e, refs: e.refs, was: e.refs.map((r) => renderer.matrixOf(r)), t: 0 });
+  return true;
+}
+function stretchOn(dt) {
+  for (let i = stretching.length - 1; i >= 0; i--) {
+    const s = stretching[i], { b } = s.e;
+    s.t += dt / STRETCH;
+    if (s.e.refs !== s.refs) { stretching.splice(i, 1); continue; }          // rebuilt or pulled down meanwhile
+    const t = Math.min(1, s.t), up = t < 1 ? Math.sin(t * Math.PI * 3) * (1 - t) ** 1.6 * 0.16 : 0;
+    s.refs.forEach((r, k) => renderer.scaled(r, s.was[k], b, 1 + up, 1 - up * 0.45));
+    if (t >= 1) stretching.splice(i, 1);
+  }
+}
+
 function complete(e) {
   const b = e.b;
   b.state = 'built';
@@ -762,6 +782,7 @@ export async function init(ctx) {
     at: buildingAt,
     levelUp: (id) => { const e = entries.get(id); return e ? setLevel(id, e.b.level + 1) : null; },
     setLevel,
+    stretch,
     refresh: () => { detailDirty = true; refreshDetail(true); },
     setInfoView,
     setGrowthRate: (m) => { growthRate = Math.max(0, m); },
@@ -875,6 +896,7 @@ export function update(dt) {
     gameDt = dt * mult * (3600 / (t.secondsPerHour || 20));
   }
   if (gameDt > 0) advance(Math.min(gameDt, 120 * DAY));
+  if (stretching.length) stretchOn(dt);
   refreshDetail(false);
 }
 

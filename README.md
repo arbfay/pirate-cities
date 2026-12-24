@@ -145,6 +145,15 @@ Once some thirty people live in your town, ships begin to call. Each one drops a
 
 **Charters.** At 40, 120, 300, 700, 1,500 and 3,000 people your town reaches a new rank and faces a question, such as "Who may trade here?". Three charters answer it: one from the Crown, one from the pirates and one of the town's own. You sign one, for good. It brings gold at once and a lasting advantage, and the later ones need good standing with the side that offers them. There is no hurry: a question stays open until you decide. But a charter doesn't make its side like you any better, so good standing has to come from your deals and your streets.
 
+![Fireworks over the port and a banner with its new rank](assets/new-rank.jpg)
+
+**When things go well, you can see it.**
+
+- A deal throws up coins at the ship, and they fly to your treasury.
+- Shops and trading houses toss a coin for every ƒ10 they bring in, so a busy market glitters.
+- Houses sparkle when they are improved.
+- A new rank gets three guns and fireworks, more of them the higher the rank.
+
 ![The harbour panel over the port, with standing, three offers and a pirate galleon at anchor](assets/harbour.jpg)
 
 ## Running the port
@@ -187,6 +196,7 @@ The game saves your town by itself, every two minutes and whenever you close or 
 - **Keep a copy** puts the town as it is now aside, before you try something daring. Going on from a copy leaves the copy as it was.
 - **Save to a file** lets you keep a town somewhere safe, move it to another computer or give it to a friend. **Your towns** on the start screen opens it again.
 - **Start screen** saves your town and goes back to the start screen, where **Your towns** lists them all.
+- **Calm effects** leaves out the flashes, the shaking and the flying coins. It is on from the start if your computer asks for less motion.
 - **Sounds** turns off the few there are. The game has no music and no background noise: you only hear something when something happens, such as a ship dropping anchor, a deal paid or a new rank.
 
 Towns are kept in your browser, so clearing its data clears them too, and some browsers do that by themselves if you stay away for a while. Save a town you care about to a file. You cannot undo what you did before a town was closed.

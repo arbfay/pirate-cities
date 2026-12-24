@@ -9,7 +9,7 @@
  *   world.harbour.api   boxOf(id) → { x, z, w, d, yaw, height, y, parts } of a ship: the box round all of her for the cage of a
  *                       selection, and `parts`, the hull and the rigging, for picking
  *                       ships() → [{ id, ship, …box }], ready → Promise
- * Events in: trade:changed, roads:changed. Out: audio:play (a gun or a bell when a ship anchors).
+ * Events in: trade:changed, roads:changed. Out: audio:play (a gun or a bell when a ship anchors), ship:moored.
  */
 import { Gfx, Kit } from './gfx.js';
 import { jetty, wreck } from './jetty.js';
@@ -110,7 +110,9 @@ function launch(ship) {
 function moor(a) {
   a.moored = true;
   a.hull.userData.setSails(a.ship.hull === 'galleon');       // the big ones air their sails, and everybody can see whose they are
-  if (!a.quiet) ctx.events.emit('audio:play', a.ship.side === 'crown' ? 'bell' : 'cannon');
+  if (a.quiet) return;
+  ctx.events.emit('audio:play', a.ship.side === 'crown' ? 'bell' : 'cannon');
+  ctx.events.emit('ship:moored', { id: a.ship.id, side: a.ship.side });
 }
 
 function boxOf(id) {

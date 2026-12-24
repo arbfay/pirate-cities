@@ -115,6 +115,33 @@
 .fc-stat-value.bump { animation: fc-bump 0.45s var(--fc-ease); }
 @keyframes fc-bump { 0% { transform: translateY(0); } 30% { transform: translateY(-2px); } 100% { transform: translateY(0); } }
 
+/* gold on its way to the treasury, and the sum over the ship that paid it (cheer.js) */
+.fc-air { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 60; }
+.fc-fly { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #b87a16;
+  background: radial-gradient(circle at 34% 30%, #fff4c4 0 14%, #ffd45c 34%, #efab2b 78%); box-shadow: 0 2px 7px rgba(60, 30, 0, 0.45), inset 0 0 0 2px rgba(255, 236, 160, 0.65); }
+.fc-gain { position: absolute; transform: translate(-50%, -100%); font: 700 27px/1 var(--fc-display); color: #ffe08a; white-space: nowrap; z-index: 1;
+  text-shadow: 0 2px 0 #6b3d08, 0 0 3px #3a1f02, 0 3px 14px rgba(0, 0, 0, 0.65); animation: fc-gain 1.85s var(--fc-ease) both; }
+.fc-gain.is-neg { color: #ffb0a0; text-shadow: 0 2px 0 #6e1d10, 0 0 3px #2b0803, 0 3px 14px rgba(0, 0, 0, 0.65); }
+.fc-gain.is-still { animation: fc-fade 0.4s both; }
+@keyframes fc-gain { 0% { opacity: 0; transform: translate(-50%, -60%) scale(0.5); } 14% { opacity: 1; transform: translate(-50%, -130%) scale(1.18); } 26% { transform: translate(-50%, -135%) scale(1); } 74% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -260%) scale(1); } }
+.fc-stat.is-paid .fc-stat-icon { animation: fc-paid 0.26s var(--fc-ease); }
+@keyframes fc-paid { 35% { transform: scale(1.22); box-shadow: 0 0 16px rgba(255, 214, 107, 0.75); } }
+
+/* the banner of a new rank */
+.fc-rank { position: absolute; left: 50%; top: calc(var(--fc-gap) + var(--fc-top-h) + 26px); transform: translateX(-50%); z-index: 32; width: max-content; max-width: calc(100% - 2 * var(--fc-gap));
+  display: grid; justify-items: center; gap: 5px; padding: 34px 44px 18px; text-align: center; animation: fc-rank-in 0.62s cubic-bezier(0.2, 1.5, 0.35, 1) both;
+  transition: opacity 0.28s, transform 0.28s var(--fc-ease); }
+.fc-rank-crest { position: absolute; top: -30px; width: 60px; height: 60px; filter: drop-shadow(0 4px 9px rgba(0, 0, 0, 0.55)); }
+.fc-rank-says { display: grid; gap: 1px; }
+.fc-rank-says span { font-size: 14px; color: var(--fc-text-dim); }
+.fc-rank-says b { font: 700 34px/1.12 var(--fc-display); color: #ffe08a; text-shadow: 0 2px 0 rgba(70, 38, 4, 0.9), 0 0 22px rgba(255, 200, 90, 0.35); }
+.fc-rank-asks { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 7px; padding-top: 11px; border-top: 1px solid var(--fc-line); font-size: 14px; }
+.fc-rank .fc-btn { flex: none; padding: 7px 14px; }
+.fc-rank .fc-info-close { position: absolute; top: 10px; right: 10px; }
+.fc-rank.is-still { animation: fc-fade 0.4s both; }
+.fc-rank.is-leaving { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+@keyframes fc-rank-in { from { opacity: 0; transform: translateX(-50%) translateY(-26px) scale(0.72); } 45% { opacity: 1; } to { opacity: 1; transform: translateX(-50%); } }
+
 /* happiness meter */
 .fc-meter { position: relative; width: 74px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.09); overflow: hidden; }
 .fc-meter > i { position: absolute; inset: 0 auto 0 0; width: 50%; border-radius: 2px;
@@ -899,6 +926,8 @@
   .fc-hud .fc-settings.fc-harbour { width: auto; }
   .fc-hud.harbour-open .fc-toasts, .fc-hud.settings-open .fc-toasts, .fc-toasts { right: var(--fc-gap); left: var(--fc-gap); width: auto;
     top: calc(var(--fc-topstack) + var(--fc-gap)); }
+  .fc-rank { top: calc(var(--fc-topstack) + var(--fc-gap) + 34px); padding: 32px 26px 14px; }
+  .fc-hud.has-rank .fc-toasts { display: none; }       /* one thing at a time: they are under the bell */
   .fc-toast-close { opacity: 1; }
   .fc-sc-panel { width: calc(100% - 2 * var(--fc-gap)); max-height: 80vh; overflow: auto; }
   .fc-sc-grid { grid-template-columns: 1fr; }
@@ -960,6 +989,7 @@
   .fc-top {grid-template-columns:auto 1fr}
   .fc-top .fc-time {grid-column:1 / -1;grid-row:2;justify-self:center}
   .fc-left, .fc-settings, .fc-notif, .fc-toasts {top:calc(var(--fc-gap) + 2 * var(--fc-top-h) + 12px)}
+  .fc-rank {top:calc(var(--fc-gap) + 2 * var(--fc-top-h) + 48px);padding:32px 26px 14px}
   .fc-cat {width:60px}
   .fc-bottom-left .fc-demand {gap:4px;padding:8px}
 }

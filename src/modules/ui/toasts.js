@@ -11,7 +11,7 @@ const LOG_MAX = 40;
  * Notifications (Cities: Skylines II style): compact chirps in the top-right that auto-dismiss into a
  * top-bar bell with an unread badge; the bell opens a notification centre listing the recent history.
  * `push({ kind, title, text, life })`; life 0 = sticky (stays until clicked, still capped at MAX_VISIBLE);
- * `quiet: true` shows it once and leaves the bell alone; `open: 'harbour'` opens that panel on a click (`ship` picks one out, or is 'charter').
+ * `quiet: true` shows it once and leaves the bell alone, `filed: true` only puts it under the bell; `open: 'harbour'` opens that panel on a click (`ship` picks one out, or is 'charter').
  */
 export function createToasts(hud) {
   const { world } = hud;
@@ -53,6 +53,7 @@ export function createToasts(hud) {
       if (log.length > LOG_MAX) log.length = LOG_MAX;
       unread++;
     }
+    if (n.filed) { notify(); if (centre.isOpen) renderCentre(); return null; }
     const t = { el: null, timer: 0, dead: false, entry };
     t.el = h('div', { class: `fc-toast fc-panel tone-${kind}`, style: life ? { '--life': `${life}ms` } : null, onClick: () => { dismiss(t); follow(entry); } },
       h('div.fc-toast-icon', svg(icon(entry.icon))),

@@ -60,6 +60,8 @@ export async function init(ctx) {
      */
     placeSet: (id, items) => { scatter.placeSet(id, items); renderer.fit(); },
     removeSet: (id) => { if (scatter.removeSet(id)) renderer.fit(); },
+    /** Everything of one kind that somebody has stood about: [{ kind, x, z, yaw }]. */
+    find: (kind) => [...scatter.sets.values()].flatMap((items) => items.filter((it) => it.kind === kind)),
   };
 
   const bump = () => schedule(0.3);

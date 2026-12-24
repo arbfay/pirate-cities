@@ -3,7 +3,7 @@
  *
  * Emits:   tool:select (tool, options), time:speed, time:set, weather:set, city:renamed, ui:hud, infoview:changed
  * Listens: sim:tick, economy:changed, time:tick, time:set, time:speed, tool:changed, entity:selected,
- *          notification, weather:set, building:levelup, milestone, trade:changed, engine:resize
+ *          notification, weather:set, building:levelup, milestone, reward:gold, reward:rank, trade:changed, engine:resize
  * Reads:   world.economy, world.time, world.env, world.tool, world.selection, world.buildings/roads/zones/services
  *
  * The simulation module owns the clock (world.time) — the HUD only reads it.
@@ -19,6 +19,7 @@ import { createInfoView } from './infoview.js';
 import { createSettings } from './settings.js';
 import { createTreasury } from './treasury.js';
 import { createHarbour } from './harbour.js';
+import { createCheer } from './cheer.js';
 import { createShortcuts } from './shortcuts.js';
 import { createOnboarding } from './onboarding.js';
 import { CATEGORIES } from './catalog.js';
@@ -91,6 +92,7 @@ export async function init(ctx) {
     if (hud.treasury.isOpen) return hud.treasury.close();
     if (hud.harbour.isOpen) return hud.harbour.close();
     if (hud.toasts.centre.isOpen) return hud.toasts.centre.close();
+    if (hud.cheer.isOpen) return hud.cheer.close();
     if (world.tool.active !== 'select') { hud.toolbar.closeTray(); return hud.selectTool('select', {}); }
     if (hud.toolbar.openId) return hud.toolbar.closeTray();
     if (hud.info.isOpen) return hud.deselect();
@@ -107,6 +109,7 @@ export async function init(ctx) {
   hud.treasury = createTreasury(hud);
   hud.harbour = createHarbour(hud);
   hud.shortcuts = createShortcuts(hud);
+  hud.cheer = createCheer(hud);
   hud.onboarding = createOnboarding(hud); // after top + toolbar: it rings their buttons
 
   // Input class on the root so touch-only devices lose keyboard-only affordances instead of showing
@@ -134,7 +137,7 @@ export async function init(ctx) {
   });
   events.on('notification', (a, b, c) => {
     const n = typeof a === 'string' ? { kind: a, title: b, text: c } : a;
-    hud.toasts.push(n);
+    hud.toasts.push(hud.cheer.isOpen && n.kind === 'milestone' && n.ship === 'charter' ? { ...n, filed: true } : n);      // the banner is saying so already
   });
   // Undoing something is often out of sight, so say what it was. The buttons live in the toolbar.
   events.on('history:changed', (p) => {
