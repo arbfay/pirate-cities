@@ -20,12 +20,12 @@ import * as THREE from 'three';
 
 const SHARED = '/assets/shared/';
 
-/** set → { files } (see MANIFEST.md; the two file-naming families are both present) */
+/** set → { files } (see public/assets/CREDITS.md) */
 const SETS = {
   // half-buried cobbles with sand and weeds between them, and packed earth full of small stones
   cobbles: { map: SHARED + 'cobblestone_large_01/color.jpg', normalMap: SHARED + 'cobblestone_large_01/normal.jpg', roughnessMap: SHARED + 'cobblestone_large_01/arm.jpg', aoMap: SHARED + 'cobblestone_large_01/arm.jpg' },
   earth: { map: SHARED + 'brown_mud_dry/color.jpg', normalMap: SHARED + 'brown_mud_dry/normal.jpg', roughnessMap: SHARED + 'brown_mud_dry/arm.jpg', aoMap: SHARED + 'brown_mud_dry/arm.jpg' },
-  grass: { map: SHARED + 'grass/albedo.jpg', normalMap: SHARED + 'grass/normal.jpg', roughnessMap: SHARED + 'grass/roughness.jpg' },
+  grass: { map: SHARED + 'Grass004/color.jpg', normalMap: SHARED + 'Grass004/normal.jpg', roughnessMap: SHARED + 'Grass004/roughness.jpg' },
   dirt: { map: SHARED + 'Ground048/color.jpg', normalMap: SHARED + 'Ground048/normal.jpg' },
 };
 

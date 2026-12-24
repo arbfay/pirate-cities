@@ -5,10 +5,6 @@ import { bill, settle } from '../../shared/materials.js';
 import { fromLocal, inPoly, inRect, rectPoly, sharedArea } from '../../shared/plots.js';
 export { SERVICE_TYPES, SERVICE_IDS, LOCAL_IDS, PROVISIONS };
 
-// Accept old tool requests at the boundary. Live records use the port's own service names.
-const LEGACY = { power: 'granary', water: 'well', police: 'watch', fire: 'pub',
-  health: 'church', education: 'guild', sewage: 'customs', garbage: 'hide' };
-
 /** Coverage falloff: full strength inside 70 % of the radius, fading to 0 at the radius. */
 export function falloff(dist, radius) {
   return smoothstep(1.0, 0.7, dist / radius);
@@ -17,7 +13,6 @@ export function falloff(dist, radius) {
 const SETBACK = 2.5;      // metres of forecourt between the street and the front wall
 const MAX_FALL = 8;       // metres the ground may drop across a plot before it counts as a cliff
 const CELL = 8;
-const HOLDER = { landmark: 'this ground is taken' };
 
 export class ServicesModel {
   constructor(world, events, economyRef) {
@@ -77,7 +72,6 @@ export class ServicesModel {
     if (!type) return null;
     const t = String(type).trim().toLowerCase();
     if (Object.hasOwn(SERVICE_TYPES, t)) return t;
-    if (Object.hasOwn(LEGACY, t)) return LEGACY[t];
     return SERVICE_IDS.find(id => SERVICE_TYPES[id].name.toLowerCase() === t) || null;
   }
 
@@ -139,7 +133,7 @@ export class ServicesModel {
     if (land.water) return no('cannot build on water');
     if (land.claims.length) {
       const c = land.claims[0];
-      return no(HOLDER[c.kind] || (isArea(c.kind) && AREA_KINDS[c.kind].blocks) || `${c.entity && c.entity.name ? 'the ' + c.entity.name.toLowerCase() : 'another building'} stands here`);
+      return no((isArea(c.kind) && AREA_KINDS[c.kind].blocks) || `${c.entity && c.entity.name ? 'the ' + c.entity.name.toLowerCase() : 'another building'} stands here`);
     }
     if (land.road && !opts.ignoreRoads) return no('a street runs through it');
     if (land.hi - land.lo > MAX_FALL) return no('the ground is too steep');

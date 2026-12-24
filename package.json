@@ -1,8 +1,8 @@
 {
-  "name": "fable-cities",
+  "name": "pirate-cities",
   "version": "0.1.0",
   "type": "module",
-  "description": "A browser-based city builder in Three.js, written by AI agents",
+  "description": "Build a pirate port in 1680: a city builder for the browser, made with Three.js",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5180",
     "build": "vite build",
@@ -20,9 +20,9 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/rawprogress/fable-cities.git"
+    "url": "https://github.com/arbfay/pirate-cities.git"
   },
-  "homepage": "https://fablecities.rawscollections.com",
+  "homepage": "https://cities.arbfay.com",
   "engines": {
     "node": ">=20.19"
   },

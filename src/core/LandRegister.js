@@ -1,7 +1,7 @@
 /**
  * LandRegister — who holds which piece of ground (`world.land`).
  *
- * Streets, public buildings, parks and the demo's landmarks all enter their ground here, and everything
+ * Streets, public buildings, parks, fields, woods and quarries all enter their ground here, and everything
  * that wants ground asks here first. Zoning drops the cells a claim covers, so houses cannot grow through
  * a church; parks flow round whatever is already claimed; a public building is refused on taken land.
  * Zoned plots are not claims: they give way to whoever is.

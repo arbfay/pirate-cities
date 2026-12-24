@@ -11,7 +11,7 @@
  * gathers. Each lays a warm pool on the ground and hangs a halo on its flame; the ones nearest the
  * camera (up to ~14) also get a real PointLight.
  *
- * `world.props.api.place(kind, items)` pins set dressing that other modules own (landmarks, the
+ * `world.props.api.place(kind, items)` pins set dressing that other modules own (jetties, the
  * waterfront). It stays put when `refresh()` re-scatters after the network changes.
  * `placeSet(owner, items)` / `removeSet(owner)` do the same for things that come and go: parks, yards
  * and the player's own decorations.
@@ -73,11 +73,6 @@ export async function init(ctx) {
      */
     placeSet: (id, items) => { scatter.placeSet(id, items); renderer.fit(); },
     removeSet: (id) => { if (scatter.removeSet(id)) renderer.fit(); },
-    /** Debug: every placement of one kind (used by the showcase to aim the cameras). */
-    itemsOf: (kindId) => {
-      const k = assets.kinds.get(kindId);
-      return k ? k.items.slice() : [];
-    },
   };
 
   const bump = () => schedule(0.3);

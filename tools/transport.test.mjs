@@ -8,7 +8,7 @@ import { makeRng } from '../src/shared/random.js';
 import { readVehicles } from '../src/modules/audio/TrafficEmitters.js';
 import { makeHoofbeats } from '../src/modules/audio/buffers.js';
 
-test('the road picker and the lane graph use the same unmarked port streets', () => {
+test('the road picker and the lane graph use the same port streets', () => {
   const types = publicTypes();
   assert.deepEqual(Object.keys(types).sort(), ['avenue', 'local', 'path']);
   assert.deepEqual(Object.keys(menu).sort(), Object.keys(types).sort());
@@ -16,8 +16,6 @@ test('the road picker and the lane graph use the same unmarked port streets', ()
     assert.equal(menu[id].speed, types[id].speed);
     assert.ok(def.speed <= 15);
     assert.equal(def.laneOffsets.length * 2, def.lanes);
-    assert.equal(def.lines.length, 0);
-    assert.ok(!def.trees && !def.lamps && !def.medianHalf);
   }
 });
 

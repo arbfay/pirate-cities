@@ -166,7 +166,7 @@ export class PropAssets {
     this.mat('bark', S({ map: bark, color: 0xcfc4ae, roughness: 0.88, metalness: 0, vertexColors: true }));
 
     // card foliage: alpha-cut, double sided, vertex colour = baked crown AO (× per-instance tint)
-    // roughness 0.70 (MATERIAL_TARGET): a leaf has a waxy cuticle, so the canopy carries a broad
+    // roughness 0.70: a leaf has a waxy cuticle, so the canopy carries a broad
     // specular sheen off the sky probe. At 0.88-0.90 it sampled the PMREM as a uniform blur and the
     // whole crown read as matte cardboard.
     const foliage = (map, colour) => S({
@@ -175,7 +175,7 @@ export class PropAssets {
     });
     // albedo is deliberately well under white: CS2 daytime foliage sits near Y 0.05 — near-black in
     // silhouette with colour only on the sunlit tops. White-albedo leaf cards are what made our
-    // greens read 4.8x too bright against the reference (LOOK_TARGET rows 4-5).
+    // greens read 4.8x too bright against the reference.
     const F = (m) => { m.color.multiplyScalar(FOLIAGE_GAIN); return m; };
     this.nightLit(this.sway(this.mat('leaves', F(foliage(leafA, 0xa8c47c))), 'leaf', 0.055, 2.0));
     this.nightLit(this.sway(this.mat('leaves_b', F(foliage(leafB, 0xa2c078))), 'leaf', 0.055, 2.0));

@@ -2,8 +2,7 @@
  * Hardware detection and quality-preset selection.
  *
  * Pure functions — no THREE, no engine, no side effects — so they can run before the renderer
- * exists (the right place is `main.js`, one line after `new Config()`; see
- * docs/requests/perfguard.md) and can be unit-tested from node with a stub `gl`.
+ * exists (the right place is `main.js`, one line after `new Config()`) and can be unit-tested from node with a stub `gl`.
  *
  * The game is tuned on an Apple M5 Pro and costs ~2100 draw calls / 8.6 M triangles at
  * `quality=high`. On a mid-range laptop that is a slideshow, and a slideshow is worse than a

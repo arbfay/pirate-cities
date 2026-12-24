@@ -250,8 +250,7 @@ export class RoadNetwork {
     const seg = {
       id, a: nodeA.id, b: nodeB.id, type: type.id, width: type.width, length, curve,
       points: [], lanes: [], pedestrianLanes: [],
-      trimA: 0, trimB: 0, gapA: 0, gapB: 0, capA: true, capB: true, bridgeA: false, bridgeB: false,
-      kindA: 'dead', kindB: 'dead', flagsA: 0, flagsB: 0,
+      trimA: 0, trimB: 0, deadA: true, deadB: true,
       phase: 0, samples: null, heights: null, heightStep: 1, bbox: null, slot: 0, traffic: 0,
     };
     seg.slot = this._takeSlot();
@@ -699,7 +698,7 @@ export class RoadNetwork {
       this.flattenCalls++;
       // keep trees off the verge: conformPath only clears width + 3, which leaves pines against the rail
       if (typeof api.clearVegetationPath === 'function') {
-        const extra = ROAD_TYPES[seg.type].lamps ? 6 : 3;
+        const extra = 3;
         api.clearVegetationPath(pts, seg.width + extra);
       }
     }

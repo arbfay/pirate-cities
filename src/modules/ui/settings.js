@@ -135,7 +135,7 @@ export function createSettings(hud) {
     refreshToggles();
     refreshPerf();
   }
-  function open() { tooltip.pin(null); tooltip.hide(true); if (hud.treasury && hud.treasury.isOpen) hud.treasury.close(); el.classList.add('is-open'); hud.root.classList.add('settings-open'); hud.top.settingsBtn.classList.add('is-on'); refresh(); }
+  function open() { tooltip.hide(); if (hud.treasury && hud.treasury.isOpen) hud.treasury.close(); el.classList.add('is-open'); hud.root.classList.add('settings-open'); hud.top.settingsBtn.classList.add('is-on'); refresh(); }
   function close() { el.classList.remove('is-open'); hud.root.classList.remove('settings-open'); hud.top.settingsBtn.classList.remove('is-on'); }
   function toggle() { el.classList.contains('is-open') ? close() : open(); }
 

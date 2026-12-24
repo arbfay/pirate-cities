@@ -9,7 +9,7 @@
  *    scene depth of the frame (depthTest off, no GTAO halos) and can read the scene colour (rain fades
  *    against bright backgrounds).
  *  - Wet-look / rain ripples / snow cover on EVERY lit material through engine.addMaterialHook, driven
- *    by engine.globalUniforms.uWetness (WetSurfaces.js): wet asphalt lands on the MATERIAL_TARGET
+ *    by engine.globalUniforms.uWetness (WetSurfaces.js): wet asphalt lands on a
  *    roughness of 0.20 with its aggregate grain intact, and gets the sky specular back that a
  *    half-strength environment probe takes away.
  *  - Standing water as REAL geometry in the road camber and gutters (PuddleField.js): pools built from
@@ -283,12 +283,12 @@ export function update(dt, elapsed) {
     u.uRipple.value = S.rainAmt;
     // what a mirror sees when the ray leaves the screen: the sky, not the diffuse irradiance
     u.uSkyColor.value.copy(skyRad).multiplyScalar(1.05).addScalar(0.003 * (1 - night));
-    // aerial perspective: lifts distant blacks toward the sky colour and drains chroma (LOOK_TARGET 11/12)
+    // aerial perspective: lifts distant blacks toward the sky colour and drains chroma
     const hazeC = fogC || skyRad;
     u.uHaze.value.copy(hazeC);
     const hazeL = Math.max(hazeC.r, hazeC.g, hazeC.b);
     const aerial = S.enabled.aerial ? 1 : 0;
-    // Aerial perspective LIFTS distant blacks toward the haze colour (LOOK_TARGET 11/12: the far third
+    // Aerial perspective LIFTS distant blacks toward the haze colour (the far third
     // should be 1.4-4.1x brighter than the near third; we measured 0.3-1.2, i.e. backwards).
     u.uAerial.value.set(0.00055 * aerial * sf.aerial, 0.42 * sf.desat, hazeL > 1e-4 ? 0.42 * sf.aerial : 0, 0);
     // the drainage map from PuddleField: the SSR march sharpens and strengthens exactly on the pools
@@ -498,7 +498,7 @@ export function update(dt, elapsed) {
     // --- the S-curve first (the white point is solved through it below) ---
     // day: filmic contrast 1.45 with a shadow crush — night: softer, lifted toe; overcast / snow flatter
     // snow: contrast ~1.3, raised black level, no crush — the frame stays crisp, the sky blue-grey
-    // LOOK_TARGET rows 1-3: the reference black floor is lum_p10 ≈ 0.010 and the ground shadow ratio ≈ 19:1.
+    // the reference black floor is lum_p10 ≈ 0.010 and the ground shadow ratio ≈ 19:1.
     // Ours measured 0.158 / 4.4 — nothing reached black. The correction is contrast + a REAL crush, not
     // desaturation (row 14: at matched lightness our chroma is already on target).
     u.uContrast.value = damp(u.uContrast.value, (1.52 - night * 0.26 - cloud * 0.05 - wet * 0.03 - snowing * 0.08 - snow * 0.06) * gm.contrast, L, dt);
@@ -523,7 +523,7 @@ export function update(dt, elapsed) {
       if (lcp > 2.9) lcp = (lcp - 2.9 * 0.3 * sh) / (1 - 0.3 * sh);
       const wPre = 0.18 * Math.pow(2, lcp / ct);
       // The gain is a SAFETY NET, not the exposure. A wide range let it lift a correctly-exposed dark
-      // frame back to a milky mid-grey and fight the environment's own key/fill balance (LOOK_TARGET 1).
+      // frame back to a milky mid-grey and fight the environment's own key/fill balance.
       // headroom scales with how much light the WEATHER took away: a clear noon frame is trusted
       // (gain ≈ 1.2), a heavy overcast / rain afternoon may be lifted up to ~2x so 17:30 in a downpour
       // still reads as afternoon rather than as night.
@@ -535,7 +535,7 @@ export function update(dt, elapsed) {
     g.adaptRate = 1.5;
     u.uExposure.value = damp(u.uExposure.value, gm.exposure, L, dt);
     // saturation: ≥ 1 in clear weather (CS2 colour), desaturation reserved for rain / snow / night
-    // LOOK_TARGET row 14: chroma at matched lightness is ALREADY on target — the fix is lightness, not a
+    // chroma at matched lightness is ALREADY on target — the fix is lightness, not a
     // global desaturation. Saturation stays near 1; the highlight desaturation does the filmic work.
     u.uSaturation.value = damp(u.uSaturation.value, (1.16 - night * 0.10 - wet * 0.08 - cloud * 0.03 - snowing * 0.06 - snow * 0.02 + lowSun * 0.03) * gm.saturation, L, dt);
     u.uMidSat.value = damp(u.uMidSat.value, 0.17 * (1 - night * 0.6) * (1 - wet * 0.5) * (1 - snowing * 0.4), L, dt);
@@ -548,7 +548,7 @@ export function update(dt, elapsed) {
     tmpV.lerp(tmpT.set(0.985, 0.995, 1.025), snowing * 0.6);
     u.uTint.value.lerp(tmpV, k);
     // split tone: cool shadows / warm highlights by day, nearly neutral at night
-    // LOOK_TARGET row 13: CS2 shadows are 0.45-2.0 units bluer per unit luminance than lit surfaces
+    // CS2 shadows are 0.45-2.0 units bluer per unit luminance than lit surfaces
     // (ours measured 0.08). Warm key / cool fill is a grade-side split as well as a light-side one.
     tmpV.set(0.85, 0.94, 1.20).lerp(tmpT.set(0.94, 0.97, 1.08), night).lerp(tmpT.set(0.85, 0.93, 1.20), snow * 0.7);
     u.uShadowTint.value.lerp(tmpV, k);

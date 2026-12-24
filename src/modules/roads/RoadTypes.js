@@ -1,5 +1,5 @@
 /**
- * Road type catalogue — Cities: Skylines II style cross-sections.
+ * What streets are made of, as cross-sections.
  *
  * All profile coordinates are metres. `lat` is the signed lateral offset from the road
  * centreline (positive = right of a→b travel, i.e. the side that carries a→b traffic with
@@ -11,11 +11,6 @@
  * `TERRAIN` (buried below the terrain); `alpha` (default 1) is the vertex opacity used by the
  * skirt material so the embankment fades into the ground instead of showing a seam; `dark` (default 0)
  * is baked ambient occlusion (0..1 darkening) for kerb faces and gutters, read by the paved shader.
- *
- * `lamps` describes the street lighting that is part of the road asset (as in CS2): spacing along
- * the road, pole lateral offset from the centreline (0 = median mast), arm length toward the
- * carriageway, mounting height, colour and pool radius. The asphalt/sidewalk shaders paint the
- * light pools analytically from the same numbers, so pools and poles always line up.
  */
 export const TERRAIN = 'T';
 export const SURFACE = 'S';
@@ -27,7 +22,7 @@ export const BURY = 0.45;
 export const SKIN = 0.035;
 /** Verge (alpha-faded skirt) width beyond the sidewalk — only the slope-fill region next to the road.
  * Kept short and dark: a long bright lawn skirt reads as a halo hugging every kerb. */
-export const VERGE = 3.0;
+const VERGE = 3.0;
 /** How far the roadside dirt/gravel band reaches out from the sidewalk edge (baked into the skirt tint). */
 export const SHOULDER_DIRT = 1.5;
 
@@ -55,49 +50,33 @@ function pathEdge() {
 export const ROAD_TYPES = {
   local: {
     id: 'local', name: 'Muddy lane', width: 12, lanes: 2, speed: 11, laneWidth: 3.8,
-    cwHalf: 3.8, medianHalf: 0, sidewalk: 2.0, hasCurb: true, crosswalks: false, stopLines: false, grime: 1.0,
+    cwHalf: 3.8, sidewalk: 2.0, hasCurb: true,
     asphaltMat: 'asphalt_local', rank: 2,
     asphaltPts: [[-3.8, -0.076], [0, 0], [3.8, -0.076]],
     edge: curbEdge,
-    centre: [],
-    centreGap: { intersection: 0, deadEnd: 0 },
     laneOffsets: [1.9],
-    lines: [], arrowLanes: [],
     pedestrianOffsets: [5.0],
     cornerRadius: 3.0,
-    shoulderLat: 0,
-    lamps: null,
   },
   avenue: {
     id: 'avenue', name: 'Cobbled market street', width: 24, lanes: 4, speed: 15, laneWidth: 4.5,
-    cwHalf: 9.0, medianHalf: 0, sidewalk: 2.8, hasCurb: true, crosswalks: false, stopLines: false, grime: 1.0,
+    cwHalf: 9.0, sidewalk: 2.8, hasCurb: true,
     asphaltMat: 'asphalt_avenue', rank: 3,
     asphaltPts: [[-9.0, -0.15], [0, 0], [9.0, -0.15]],
     edge: curbEdge,
-    centre: [],
-    centreGap: { intersection: 0, deadEnd: 0 },
     laneOffsets: [2.25, 6.75],
-    lines: [], arrowLanes: [],
     pedestrianOffsets: [10.6],
     cornerRadius: 6.0,
-    shoulderLat: 0,
-    lamps: null,
   },
   path: {
     id: 'path', name: 'Boardwalk', width: 3, lanes: 0, speed: 5, laneWidth: 1.2,
-    cwHalf: 1.2, medianHalf: 0, sidewalk: 0.0, hasCurb: false, crosswalks: false, stopLines: false, grime: 0,
+    cwHalf: 1.2, sidewalk: 0.0, hasCurb: false,
     asphaltMat: 'path', rank: 1,
     asphaltPts: [[-1.2, -0.012], [0, 0.01], [1.2, -0.012]],
     edge: pathEdge,
-    centre: [],
-    centreGap: { intersection: 0, deadEnd: 0 },
     laneOffsets: [],
-    lines: [],
-    arrowLanes: [],
     pedestrianOffsets: [0.5],
     cornerRadius: 1.2,
-    shoulderLat: 0,
-    lamps: null,
   },
 };
 
@@ -117,13 +96,6 @@ export function surfaceOffset(type, lat) {
 /** How far the terrain is cut below the centreline surface in the corridor (keeps it under the cambered edges). */
 export function bedDrop(type) {
   return Math.abs(surfaceOffset(type, type.cwHalf)) + BED + 0.05;
-}
-
-/** Lateral position of a type's lamp heads (pool centre) — shared by the mesher and the shaders. */
-export function lampHeadLat(type) {
-  const lm = type.lamps;
-  if (!lm) return 0;
-  return lm.kind === 'mast' ? 0 : lm.poleLat - lm.arm;
 }
 
 /** Public, contract-shaped `types` object ({ local:{ width, lanes, speed }, … }) plus the full definition. */

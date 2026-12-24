@@ -53,7 +53,7 @@ export class World {
 
     /** Road network — filled by the roads module. */
     this.roads = { version: 0, nodes: new Map(), segments: new Map(), api: null };
-    /** Who holds which ground: streets, public buildings, parks, landmarks (see LandRegister). */
+    /** Who holds which ground: streets, public buildings, parks, fields (see LandRegister). */
     this.land = new LandRegister(this);
     /** How far it is to open water (see Coast). */
     this.coast = new Coast(this);

@@ -177,7 +177,6 @@ export class Economy {
     this._prevReport = null;
     this._demandTarget = { ...e.demandByUse };
     this._happinessTarget = e.happiness;
-    this._buildingSource = null;
     this._lastBuildingsVersion = -1;
     this._lastServicesVersion = -1;
     this._sumCov = new Float64Array(LOCAL_IDS.length);
@@ -193,12 +192,7 @@ export class Economy {
   }
   hoursInPeriod() { return HOURS_PER_WEEK; }
 
-  /** Override where buildings come from (showcase fallback). fn() → array of building records. */
-  setBuildingSource(fn) { this._buildingSource = fn; }
-  buildings() {
-    if (this._buildingSource) { const l = this._buildingSource(); if (l && l.length) return l; }
-    return this.world.buildings.list || [];
-  }
+  buildings() { return this.world.buildings.list || []; }
 
   /** Who lives in a building; given what this returned earlier, moves them back in. */
   household(id, back) {
@@ -354,7 +348,7 @@ export class Economy {
         if (USES[b.type].smoke) pollutionSources.push(b);
       }
     }
-    if (bVersion !== this._lastBuildingsVersion || this._buildingSource) {
+    if (bVersion !== this._lastBuildingsVersion) {
       for (const [id, st] of this._occ) if (st.seen !== seenTag) this._occ.delete(id);
       this._lastBuildingsVersion = bVersion;
     }

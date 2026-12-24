@@ -14,7 +14,7 @@ import { QUALITY } from './Config.js';
  * RenderPass. `composer.readBuffer.depthTexture` is only the real scene depth while the buffer
  * parity happens to be right, and any pass that samples the attachment of the target it is also
  * drawing into is a GL feedback loop. The resolved copy is never a render target of any other
- * pass, so every later pass can sample it safely (docs/requests/effects.md #1).
+ * pass, so every later pass can sample it safely.
  */
 class SceneDepthResolvePass extends Pass {
   constructor(target) {
@@ -131,8 +131,8 @@ export class Engine {
      * Shadow tuning in WORLD units. One bias cannot serve four cascades: cascade 0 covers ~60 m
      * over `shadowMapSize` texels (≈3 cm/texel) while the far cascade covers ~2 km (≈1 m/texel).
      * A single value either peter-pans kerbs, wheels and street furniture in the near field or
-     * leaves diamond acne on distant mountain faces at grazing incidence
-     * (docs/requests/terrain.md #1). Everything below is therefore derived per cascade from that
+     * leaves diamond acne on distant mountain faces at grazing incidence.
+     * Everything below is therefore derived per cascade from that
      * cascade's own texel footprint in `_applyCascadeShadow()`.
      *   penumbra          soft-edge width in metres (→ a texel radius, so the edge stays the same
      *                     physical width whichever cascade a surface falls in)
@@ -147,7 +147,7 @@ export class Engine {
       depthBiasPerTexel: 0.55,
       // Hard cap in METRES. At 2.4 m the far cascades offset the receiver sample by more than a
       // car's ground clearance, so vehicles and street furniture past ~80 m cast no visible shadow
-      // at all (docs/requests/traffic.md #8) — which is half of why objects read as floating.
+      // at all — which is half of why objects read as floating.
       maxNormalBias: 0.9,
       minRadius: 1.15,
       maxRadius: 4.2,
@@ -251,7 +251,7 @@ export class Engine {
     // The AO is composited by the engine, IN PLACE onto the read buffer, and the pass does not
     // swap. GTAOPass normally copies the scene into the write buffer, multiplies the AO over it
     // and swaps — and that swap is what made `readBuffer.depthTexture` a buffer nobody had
-    // written this frame for every later depth-aware pass (docs/requests/effects.md #1). The
+    // written this frame for every later depth-aware pass. The
     // visible symptom was hard black slabs lying on the ground wherever a downstream pass read
     // that garbage depth. Multiplying in place keeps the parity, costs one fullscreen blit less,
     // and is feedback-free because the blend samples the AO target, never the buffer it draws to.

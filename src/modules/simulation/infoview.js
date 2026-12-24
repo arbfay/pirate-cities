@@ -4,7 +4,7 @@
  * cannot reach (hatched, strong), amber at the thin edge of the radius, the service's own colour as a
  * whisper (≤ 12 % alpha) where it is fully served — so colour encodes magnitude instead of painting
  * the map one alarming tone. Undeveloped countryside stays untouched. One crisp radius ring with a
- * soft glow is drawn per facility, the stand-in massing is tinted by coverage and the world is gently
+ * soft glow is drawn per facility, and the world is gently
  * desaturated through the effects grading. Emits `infoview:changed { view, legend, … }` for the UI.
  * 'all' / 'utilities' show the composite (weakest service) with a boundary line instead of rings.
  */
@@ -85,10 +85,9 @@ const FS = /* glsl */`
 `;
 
 export class InfoViewOverlay {
-  constructor(ctx, services, standins = null) {
+  constructor(ctx, services) {
     this.ctx = ctx;
     this.services = services;
-    this.standins = standins;
     this.type = null;
     this.mesh = null;
     this._dirty = true;
@@ -144,7 +143,6 @@ export class InfoViewOverlay {
     if (!type) {
       if (this.mesh) this.mesh.visible = false;
       if (was) this._setDesaturate(false);
-      if (this.standins) this.standins.setCoverage(null);
       this._emit(null);
       return;
     }
@@ -241,7 +239,6 @@ export class InfoViewOverlay {
     };
     const world = this.ctx.world;
     for (const b of world.buildings.list || []) if (b && Number.isFinite(b.x)) mark(b.x, b.z, 44);
-    if (this.standins && this.standins.list) for (const b of this.standins.list) mark(b.x, b.z, Math.max(b.w, b.d) * 0.8 + 6);
     for (const b of svc.list) mark(b.x, b.z, Math.max(b.w, b.d) + 10);
     if (world.roads.segments) for (const s of world.roads.segments.values()) {
       const pts = s.points;
@@ -293,11 +290,6 @@ export class InfoViewOverlay {
     this._lastB = world.buildings.version;
     this._lastR = world.roads.version;
     this._updateRings(true);
-    if (this.standins) this.standins.setCoverage((x, z) => {
-      let c = 1;
-      for (const t of types) { const v = svc.rawCoverageAt(x, z, t) * svc.strain[t]; if (v < c) c = v; }
-      return types.length ? c : 0;
-    }, this._color);
   }
 
   /** Rings fade with distance from the camera target and vanish when far larger than the view. */

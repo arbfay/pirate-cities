@@ -1,5 +1,5 @@
 /**
- * Procedural heightmap for Fable Cities — pure JS (no three.js) so it can be previewed in Node.
+ * Procedural heightmap for Pirate Cities — pure JS (no three.js) so it can be previewed in Node.
  *
  * Layout (seed-dependent details, stable overall composition so other modules can rely on it):
  *   - a wide flat valley / coastal plain around the map centre (buildable, 5-12 m above water)

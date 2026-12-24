@@ -11,8 +11,7 @@
  * uniform: `material.userData.noWetness = true` → 0, `material.userData.wetness = 0.5` → half strength,
  * names matching water/sky/glass → 0, transmission materials → 0. Puddles are a second per-material
  * uniform: `userData.noPuddles` / `userData.puddles = 0.5`, alpha-tested (foliage) and terrain / vegetation
- * names → 0, so pools form on roads, pavements and roofs but never in the grass. Materials that already use the
- * opt-in helper from src/shared/wetness.js are left alone.
+ * names → 0, so pools form on roads, pavements and roofs but never in the grass.
  *
  * Wetness itself is `engine.globalUniforms.uWetness` (0 dry … 1 soaked), written by index.js every
  * frame, so other modules / custom shaders can read the same value.
@@ -27,7 +26,7 @@
  * wind sway, splat maps, road markings).
  *
  * Effect:
- *  - wet: albedo ×0.55 on upward faces (MATERIAL_TARGET), ×0.24 on walls with vertical streak noise, and
+ *  - wet: albedo ×0.55 on upward faces, ×0.24 on walls with vertical streak noise, and
  *    **roughness 0.20** — the target number for wet asphalt, up from a 0.28-0.40 floor that read matte.
  *    The normal map is KEPT (flatten ≤ 0.30): damp tarmac must not end up smoother than dry tarmac.
  *  - wet sheen: indirect specular ×1.85 + a Fresnel sky term on wet upward faces, because
@@ -40,7 +39,6 @@
  *    high roughness and blue-tinted indirect light (shadows on snow read blue)
  */
 import * as THREE from 'three';
-import { WETNESS, WETNESS_SNOW } from '../../shared/wetness.js';
 import { FX_NOISE_GLSL } from './wetGlsl.js';
 
 /** Shared uniform objects (besides engine.globalUniforms.uWetness): every patched material references the same instances. */
@@ -124,7 +122,7 @@ float fxWetSheen = 0.0;
                    + fxValueNoise(vec2(fxWorld.x - fxWorld.z, fxWorld.y * 0.35) * vec2(7.0, 1.0)) * 0.45;
       float wallW = fxW * (0.30 + 0.45 * smoothstep(0.35, 0.8, streak));
       float wetW = mix(wallW, fxW, fxUp);
-      // Wet asphalt: albedo x0.55 on the flat (docs/MATERIAL_TARGET.md). The previous x0.44 crushed the
+      // Wet asphalt: albedo x0.55 on the flat. The previous x0.44 crushed the
       // road into the black floor; the target is a DARK surface with a specular lobe, not a black card.
       diffuseColor.rgb *= 1.0 - mix(0.26, 0.45, fxUp) * wetW;
       // THE number this whole pass exists for: wet asphalt roughness 0.20 (dry is 0.65-0.90). Below ~0.20
@@ -134,8 +132,8 @@ float fxWetSheen = 0.0;
       float wetRough = mix(0.20, 0.34, fxLod);
       roughnessFactor = mix(roughnessFactor, min(roughnessFactor, wetRough), wetW);
       // Water fills the pores a LITTLE. The old 0.82-0.98 flatten erased the aggregate grain and made the
-      // wet road measurably flatter than the dry one (local luminance std 0.218 -> 0.164) — the exact
-      // regression the critic named. Damp tarmac keeps its normal map; only standing water is glass.
+      // wet road measurably flatter than the dry one (local luminance std 0.218 -> 0.164).
+      // Damp tarmac keeps its normal map; only standing water is glass.
       normal = normalize(mix(normal, fxN0, wetW * mix(0.16, 0.30, fxLod)));
 
       // ---- where the water actually stands ----
@@ -159,7 +157,7 @@ float fxWetSheen = 0.0;
         roughnessFactor = mix(roughnessFactor, mix(0.22, 0.36, fxLod), rim);
       }
       if (fxPuddle > 0.001) {
-        // inside the pool: standing water over a dark bed at the MATERIAL_TARGET puddle roughness of
+        // inside the pool: standing water over a dark bed at the puddle roughness of
         // 0.06. The IMAGE in the mirror comes from the sky probe plus the GroundFXPass screen-space
         // march; the material supplies the dark water, the flat normal and the specular lobe.
         diffuseColor.rgb = mix(diffuseColor.rgb, fxDry * 0.18, fxPuddle);
@@ -335,7 +333,6 @@ export function installWetSurfaces(engine, scene, events) {
 
   const hook = (shader, material) => {
     if (!material || !(material.isMeshStandardMaterial || material.isMeshPhysicalMaterial)) return;
-    if (material.userData && material.userData.__wetness) return;          // opted into src/shared/wetness.js already
     if (material.userData && material.userData.fxSkipHook) return;         // effects' own water/decal materials
     const fs = shader.fragmentShader;
     if (fs.indexOf('#include <lights_physical_fragment>') < 0 || fs.indexOf('#include <lights_fragment_end>') < 0 || fs.indexOf('uFxWet') >= 0) return;
@@ -391,9 +388,6 @@ export function installWetSurfaces(engine, scene, events) {
       WET_UNIFORMS.uFxTime.value = time;
       if (skyRadiance) WET_UNIFORMS.uFxSky.value.copy(skyRadiance);
       WET_UNIFORMS.uFxSun.value = sunUp ?? 1;
-      // keep the round-1 shared helper alive for modules that adopted it
-      WETNESS.value = wet;
-      WETNESS_SNOW.value = snow;
     },
     dispose() {
       for (const o of offs) o();

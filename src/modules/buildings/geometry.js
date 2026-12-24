@@ -27,42 +27,17 @@ function build(pos, nrm, uv) {
   return g;
 }
 
-/** Gable roof: ridge along x at y = 1, eaves at z = ±0.5. u along the ridge, v from eave (0) to ridge (1). */
-export function gableGeometry() {
+/** Four slopes to a point, at y = 1. */
+function hipGeometry() {
   const pos = [], nrm = [], uv = [];
-  const A = [-0.5, 0, 0.5], B = [0.5, 0, 0.5], C = [0.5, 1, 0], D = [-0.5, 1, 0];
-  const E = [0.5, 0, -0.5], F = [-0.5, 0, -0.5];
-  quad(pos, nrm, uv, A, B, C, D, faceNormal(A, B, C), [0, 0], [1, 0], [1, 1], [0, 1]);       // +z slope
-  quad(pos, nrm, uv, E, F, D, C, faceNormal(E, F, D), [0, 0], [1, 0], [1, 1], [0, 1]);       // -z slope
-  tri(pos, nrm, uv, B, E, C, [1, 0, 0], [0, 0], [1, 0], [0.5, 1]);                           // +x gable end
-  tri(pos, nrm, uv, F, A, D, [-1, 0, 0], [0, 0], [1, 0], [0.5, 1]);                          // -x gable end
-  quad(pos, nrm, uv, F, E, B, A, [0, -1, 0], [0, 0], [1, 0], [1, 1], [0, 1]);               // soffit
-  return build(pos, nrm, uv);
-}
-
-/** Hip roof: ridge along x from -0.5+r to 0.5-r at y = 1 (r = 0.5 → pyramid). */
-export function hipGeometry(r = 0.25) {
-  const pos = [], nrm = [], uv = [];
-  const A = [-0.5, 0, 0.5], B = [0.5, 0, 0.5], E = [0.5, 0, -0.5], F = [-0.5, 0, -0.5];
-  const R1 = [-0.5 + r, 1, 0], R2 = [0.5 - r, 1, 0];
-  if (r >= 0.499) {
-    const T = [0, 1, 0];
-    tri(pos, nrm, uv, A, B, T, faceNormal(A, B, T), [0, 0], [1, 0], [0.5, 1]);
-    tri(pos, nrm, uv, E, F, T, faceNormal(E, F, T), [0, 0], [1, 0], [0.5, 1]);
-    tri(pos, nrm, uv, B, E, T, faceNormal(B, E, T), [0, 0], [1, 0], [0.5, 1]);
-    tri(pos, nrm, uv, F, A, T, faceNormal(F, A, T), [0, 0], [1, 0], [0.5, 1]);
-  } else {
-    quad(pos, nrm, uv, A, B, R2, R1, faceNormal(A, B, R2), [0, 0], [1, 0], [1 - r, 1], [r, 1]);
-    quad(pos, nrm, uv, E, F, R1, R2, faceNormal(E, F, R1), [0, 0], [1, 0], [1 - r, 1], [r, 1]);
-    tri(pos, nrm, uv, B, E, R2, faceNormal(B, E, R2), [0, 0], [1, 0], [0.5, 1]);
-    tri(pos, nrm, uv, F, A, R1, faceNormal(F, A, R1), [0, 0], [1, 0], [0.5, 1]);
-  }
+  const A = [-0.5, 0, 0.5], B = [0.5, 0, 0.5], E = [0.5, 0, -0.5], F = [-0.5, 0, -0.5], T = [0, 1, 0];
+  for (const [p, q] of [[A, B], [E, F], [B, E], [F, A]]) tri(pos, nrm, uv, p, q, T, faceNormal(p, q, T), [0, 0], [1, 0], [0.5, 1]);
   quad(pos, nrm, uv, F, E, B, A, [0, -1, 0], [0, 0], [1, 0], [1, 1], [0, 1]);
   return build(pos, nrm, uv);
 }
 
 /** Wedge (awning / shed roof): full height at z = -0.5 sloping to 0 at z = +0.5. */
-export function wedgeGeometry() {
+function wedgeGeometry() {
   const pos = [], nrm = [], uv = [];
   const A = [-0.5, 0, 0.5], B = [0.5, 0, 0.5], E = [0.5, 0, -0.5], F = [-0.5, 0, -0.5];
   const G = [0.5, 1, -0.5], H = [-0.5, 1, -0.5];
@@ -76,10 +51,10 @@ export function wedgeGeometry() {
 
 /**
  * Weather-beaten gable roof: a slab with real thickness, a ridge that sags in the middle and eaves that
- * kick out. Ridge along x like gableGeometry, but the gable ends are open so the wall below shows its own
+ * kick out. Ridge along x at y = 1, eaves at z = ±0.5, and the gable ends are open so the wall below shows its own
  * material. `round` swells the slope and softens the ridge for thatch.
  */
-export function saggingRoofGeometry({ cols = 4, sag = 0.12, thick = 0.09, round = 0, kick = 0.05 } = {}) {
+function saggingRoofGeometry({ cols = 4, sag = 0.12, thick = 0.09, round = 0, kick = 0.05 } = {}) {
   const pos = [], nrm = [], uv = [];
   const rows = round ? [0, 0.34, 0.72, 0.92, 1] : [0, 0.45, 1];
   const top = (i, r, s) => {
@@ -119,7 +94,7 @@ export function saggingRoofGeometry({ cols = 4, sag = 0.12, thick = 0.09, round 
 }
 
 /** Just the two triangular walls under a gable, so a sagging roof never lets the wall show through it. */
-export function gableEndsGeometry() {
+function gableEndsGeometry() {
   const pos = [], nrm = [], uv = [];
   tri(pos, nrm, uv, [0.5, 0, 0.5], [0.5, 0, -0.5], [0.5, 1, 0], [1, 0, 0], [0, 0], [1, 0], [0.5, 1]);
   tri(pos, nrm, uv, [-0.5, 0, -0.5], [-0.5, 0, 0.5], [-0.5, 1, 0], [-1, 0, 0], [0, 0], [1, 0], [0.5, 1]);
@@ -147,7 +122,7 @@ function smoothSlopes(g) {
 }
 
 /** Upturned ship's hull used as a roof: keel along x, bow at +x, transom stern at -x. */
-export function hullRoofGeometry() {
+function hullRoofGeometry() {
   const pos = [], nrm = [], uv = [];
   const N = 8, M = 6;
   const at = (i, j) => {
@@ -181,7 +156,7 @@ export function hullRoofGeometry() {
 }
 
 /** One frame of a ship on the stocks: a U-shaped timber in the x/y plane, 1 wide, 1 tall. */
-export function ribGeometry() {
+function ribGeometry() {
   const pos = [], nrm = [], uv = [];
   const N = 8, T = 0.055, D = 0.5;
   const at = (i, r) => {
@@ -202,7 +177,7 @@ export function ribGeometry() {
 }
 
 /** Coopered barrel: bulged staves. The hoops are painted by the cooperage texture (see materials.js). */
-export function barrelGeometry() {
+function barrelGeometry() {
   const pts = [[0, 0], [0.41, 0], [0.48, 0.26], [0.5, 0.5], [0.48, 0.74], [0.41, 1], [0, 0.97]];
   return new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 8).toNonIndexed();
 }
@@ -214,21 +189,13 @@ export function makeGeometries() {
   cyl.translate(0, 0.5, 0);
   const cylLow = new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 1);
   cylLow.translate(0, 0.5, 0);
-  const cone = new THREE.ConeGeometry(0.5, 1, 10, 1);
-  cone.translate(0, 0.5, 0);
-  const dome = new THREE.SphereGeometry(0.5, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2);
-  dome.scale(1, 2, 1); // unit height
-  const blob = new THREE.SphereGeometry(0.5, 7, 3, 0, Math.PI * 2, 0, Math.PI * 0.62);
-  blob.scale(1, 1 / 0.6, 1);
   const plane = new THREE.PlaneGeometry(1, 1);
   plane.rotateX(-Math.PI / 2);
   const panel = new THREE.PlaneGeometry(1, 1); // vertical, facing +z, base at y = 0
   panel.translate(0, 0.5, 0);
   return {
-    box, cyl, cylLow, cone, dome, blob, plane, panel,
-    gable: gableGeometry(),
-    hip50: hipGeometry(0.5), hip35: hipGeometry(0.35), hip25: hipGeometry(0.25),
-    wedge: wedgeGeometry(),
+    box, cyl, cylLow, plane, panel,
+    hip: hipGeometry(), wedge: wedgeGeometry(),
     // port town: roofs with age in them, a hull for a roof, ship frames and cooperage
     gableEnds: gableEndsGeometry(),
     roofSag: saggingRoofGeometry({ cols: 3 }),

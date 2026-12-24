@@ -13,6 +13,7 @@
  *     survey(x, z)  { dry, room, soil, woods, stone, sea, quay, copper } for the ground within SURVEY metres:
  *                   shares of the dry land, metres to the sea, to water a ship's boat can reach and to the nearest copper
  *     veins()       where the copper is: [{ x, z, r }]
+ *     coast(x)      the z where the open sea begins, before the coves
  *     landings()    the places worth landing at, best first (see findLandings)
  */
 import { SimplexNoise } from '../../shared/noise.js';
@@ -97,7 +98,7 @@ export function makeLand(hm, ground, heightAt = (x, z) => hm.getHeight(x, z)) {
     return best > 0 && stone(x, z) >= 0.3 ? best : 0;
   };
 
-  const land = { seed: hm.seed, soil, woods, stone, ore, veins, quay, survey, half, waterLevel: wl, height, slope: slopeAt, dry: (x, z) => height(x, z) - wl > 0.9 };
+  const land = { seed: hm.seed, soil, woods, stone, ore, veins, quay, coast: (x) => hm.coastZ(x), survey, half, waterLevel: wl, height, slope: slopeAt, dry: (x, z) => height(x, z) - wl > 0.9 };
   let flags = null;
   land.landings = () => (flags = flags || findLandings(land));
   return land;

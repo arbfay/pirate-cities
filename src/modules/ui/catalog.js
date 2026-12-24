@@ -106,9 +106,7 @@ export const SERVICES = Object.fromEntries(Object.entries(SERVICE_TYPES).map(([i
  */
 export const INFO_VIEWS = {
   land: { label: 'The Land', icon: 'crops', color: '#d8b83c', desc: 'What the ground is good for: rich soil along the river, plain soil that yields a third of it, woods, rock, and on some maps copper.', legend: { chips: [{ id: 'soil', label: 'Rich soil', color: '#cfa521' }, { id: 'plain', label: 'Plain soil', color: '#9d9462' }, { id: 'woods', label: 'Woods', color: '#2f6b38' }, { id: 'rock', label: 'Rock', color: '#a9a5b3' }, { id: 'copper', label: 'Copper', color: '#3fae94' }] } },
-  traffic: { label: 'Traffic Flow', icon: 'traffic', color: '#ff8a65', desc: 'Colour roads by congestion — green free-flowing, red jammed.', legend: { low: 'Free flow', high: 'Jammed', stops: ['#3ddc84', '#ffd54f', '#ff7043', '#d50000'] }, stat: 'congestion', invert: true },
   landvalue: { label: 'Land Value', icon: 'landvalue', color: '#ffd66b', desc: 'Where the city is worth the most. Patrols, parish relief, guilds and happy residents raise values. Nearby workshops lower them.', legend: { low: 'Low', high: 'High', stops: ['#1e3a5f', '#2b8ac6', '#6fe08c', '#ffd66b'] }, stat: 'landValue' },
-  pollution: { label: 'Pollution', icon: 'pollution', color: '#b58cff', desc: 'Ground and air pollution from workshops and traffic.', legend: { low: 'Clean', high: 'Toxic', stops: ['#2ea86f', '#c8b560', '#9b6b3f', '#5d2e8c'] }, stat: 'pollution', invert: true },
   happiness: { label: 'Happiness', icon: 'happiness', color: '#6fe08c', desc: 'How content each household is. Fix the red blocks first.', legend: { low: 'Unhappy', high: 'Delighted', stops: ['#ff5252', '#ffc247', '#8fd95a', '#2ea86f'] }, stat: 'happiness' },
   ...Object.fromEntries(LOCAL_IDS.map(id => {
     const { label, color, icon, desc } = SERVICES[id];
@@ -181,7 +179,7 @@ export const CATEGORIES = [
   },
   {
     id: 'info', label: 'Charts', icon: 'compass', key: '7', color: '#b57cf0',
-    desc: 'What the land is good for, and how the town is doing: traffic, land value, pollution, happiness…',
+    desc: 'What the land is good for, and how the town is doing: land value, happiness, and who the public buildings reach.',
     items: Object.entries(INFO_VIEWS).map(([id, v]) => ({ id, thumbId: `view:${id}`, tool: 'info', label: v.label, icon: v.icon, color: v.color, cost: null, desc: v.desc, options: { view: id } })),
   },
 ];

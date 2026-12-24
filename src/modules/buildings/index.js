@@ -5,7 +5,7 @@
  *   api.spawn(lot, { level, seed, state, progress })   → building record (emits building:added)
  *   api.remove(id)                                      (emits building:removed)
  *   api.fastForward(gameSeconds)                        grow instantly according to world.economy.demand
- *   + extras: get, at(x,z), levelUp, setLevel, setLots (fallback lots when no zoning module), refresh,
+ *   + extras: get, at(x,z), levelUp, setLevel, refresh,
  *     setInfoView, stats, internals
  *
  * Records: { id, lotId, type, level, x, y, z, yaw, w, d, height, floors, residents, jobs, state, progress,
@@ -27,7 +27,6 @@ import { constructionMass, constructionDetail } from './construction.js';
 import { portArchitecture } from './port.js';
 import { recipeFor } from './levelRecipe.js';
 import { USES, USE_IDS, SERVES, zoneOf } from '../../shared/zoneCatalog.js';
-import { generateLots, defaultTypeFor } from './lots.js';
 import { houseNeeds, lessOf, times } from '../../shared/materials.js';
 import { FACADE_UNIFORMS } from './facadeShader.js';
 import { fromLocal, holds, inRect, rectPoly } from '../../shared/plots.js';
@@ -44,7 +43,7 @@ const DAY = 86400;
  *
  * Construction time per use is `hours` in shared/zoneCatalog.js (× level factor). Builders' yards shorten it by up to
  * BUILDERS. Kept around 1 h or more so a single bulk growth step (see LIVE_STEP / BULK_STEP) rarely takes a lot from
- * empty to finished — that is what leaves live scaffolding standing at the end of the demo city's final fast-forward.
+ * empty to finished — that is what leaves scaffolding standing in the demo port's last block.
  */
 const BUILDERS = SERVES.builders;
 /** Another use for a house that already stands takes this share of building it anew. */
@@ -86,7 +85,6 @@ const entries = new Map(); // id → { b, lot, recipe, refs, detail, detailStep 
 const byLot = new Map(); // lotId → entry
 const grid = new Map(); // spatial hash "cx:cz" (64 m) → entries
 const GRID = 64;
-let fallbackLots = null; // lots supplied by api.setLots when no zoning module exists
 let offs = [];
 let lastGameT = null;
 let growthAcc = 0;
@@ -145,13 +143,9 @@ function demandFor(type) {
 }
 
 function currentLots() {
-  const zones = ctxRef.world.zones;
-  if (zones && zones.api && typeof zones.api.lotsFor === 'function') {
-    try { return zones.api.lotsFor(); } catch (err) { /* zoning mid-rebuild */ }
-    return zones.lots || [];
-  }
-  if (zones && Array.isArray(zones.lots) && zones.lots.length) return zones.lots;
-  return fallbackLots || [];
+  const { zones } = ctxRef.world;
+  if (!zones.api) return [];
+  try { return zones.api.lotsFor(); } catch (err) { return zones.lots || []; }      // zoning mid-rebuild
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -644,10 +638,6 @@ function infoValue(b) {
     case 'happiness': return (Number.isFinite(b.happiness) ? b.happiness : Number.isFinite(eco.happiness) ? eco.happiness : 0.6) + j * 0.2;
     // the simulation's own per-building value (the same number growth and level-ups use)
     case 'landvalue': return Number.isFinite(b.landValue) ? b.landValue : Number.isFinite(eco.landValue) ? eco.landValue : 0.4;
-    case 'pollution': {
-      const p = 0.12 + 0.75 * (USES[b.type] ? USES[b.type].smoke : 0);
-      return 1 - Math.min(1, p + Math.max(0, Number.isFinite(eco.pollution) ? eco.pollution - 0.3 : 0) + j * 0.1);
-    }
     default: {
       const svc = w.services && w.services.api;
       if (svc && typeof svc.coverageAt === 'function') {
@@ -672,7 +662,7 @@ function applyTint(e) {
 }
 
 function refreshInfo() {
-  const on = !!(infoView && infoOnBuildings && infoView !== 'traffic');
+  const on = !!(infoView && infoOnBuildings && infoView !== 'land');      // that chart is about the ground
   FACADE_UNIFORMS.uInfo.value = on ? 1 : 0;
   if (!on) return;
   for (const e of entries.values()) applyTint(e);
@@ -711,7 +701,7 @@ export async function init(ctx) {
   FACADE_UNIFORMS.uSkyHz.value = new THREE.Vector3(0.62, 0.66, 0.74);
   FACADE_UNIFORMS.uSkyDn.value = new THREE.Vector3(0.42, 0.42, 0.44);
   FACADE_UNIFORMS.uGndBounce.value = new THREE.Vector3(0.03, 0.026, 0.022);
-  const created = await createMaterials(ctx, { port: true });
+  const created = await createMaterials(ctx);
   mats = created.mats;
   renderer = new BuildingRenderer({ scene, geometries: makeGeometries(), mats, layerReflected: engine.LAYER_REFLECTED, layerNoAo: engine.LAYER_NO_AO });
 
@@ -727,14 +717,6 @@ export async function init(ctx) {
     at: buildingAt,
     levelUp: (id) => { const e = entries.get(id); return e ? setLevel(id, e.b.level + 1) : null; },
     setLevel,
-    /** Fallback lots for a world without a zoning module (showcase / tests). */
-    setLots: (lots) => { fallbackLots = Array.isArray(lots) ? lots : null; detailDirty = true; },
-    /** Generate fallback lots from the road network (no zoning module). */
-    autoZone: (opts = {}) => {
-      const lots = generateLots(world, { rng: world.rng.fork(hashString('buildings-autozone')), typeFor: opts.typeFor || defaultTypeFor(world, config.seed), existing: fallbackLots || [], idStart: (fallbackLots ? fallbackLots.length : 0) + 1 });
-      fallbackLots = (fallbackLots || []).concat(lots);
-      return lots;
-    },
     refresh: () => { detailDirty = true; refreshDetail(true); },
     setInfoView,
     setGrowthRate: (m) => { growthRate = Math.max(0, m); },
@@ -753,7 +735,7 @@ export async function init(ctx) {
       for (const p of renderer.pools.values()) { pools++; instances += p.count; }
       return { buildings: entries.size, byType, ...byState, residents, jobs, pools, instances, ...stats, version: world.buildings.version };
     },
-    internals: () => ({ entries, renderer, mats, grid, fallbackLots }),
+    internals: () => ({ entries, renderer, mats, grid }),
   };
   world.buildings.api = api;
   if (world.history) world.history.keep('buildings', keeper);
@@ -835,12 +817,6 @@ export function update(dt) {
   updateSkyProbe(world.env, night);
   if (mats.sign) mats.sign.emissiveIntensity = 0.03 + 0.85 * night;
   if (mats.lamp) mats.lamp.emissiveIntensity = 0.02 + 2.4 * night;
-  if (mats.beacon) {
-    // slow aviation-warning blink, in phase across the city. The daytime floor is high enough that
-    // the lens reads as a lit lamp rather than a red cube (critique p4, major #3).
-    const t = ctxRef.engine.elapsed || 0;
-    mats.beacon.emissiveIntensity = (1.15 + 4.2 * night) * (0.34 + 0.66 * Math.pow(Math.max(0, Math.sin(t * 1.6)), 6));
-  }
   // game clock → growth
   const t = world.time || {};
   let gameDt;

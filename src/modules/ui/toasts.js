@@ -92,7 +92,7 @@ export function createToasts(hud) {
     el: centreEl,
     get isOpen() { return centreEl.classList.contains('is-open'); },
     open() {
-      hud.tooltip.pin(null); hud.tooltip.hide(true);
+      hud.tooltip.hide();
       if (hud.settings && hud.settings.isOpen) hud.settings.close();
       if (hud.treasury && hud.treasury.isOpen) hud.treasury.close();
       renderCentre();

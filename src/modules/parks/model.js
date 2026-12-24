@@ -20,7 +20,7 @@ const NAMES = {
   battery: ['King’s Teeth', 'The Half Moon', 'Black Battery', 'Gunner’s Rest', 'Old Thunder', 'The Watchdogs', 'Powder Point'],
 };
 /** Decorations stand anywhere else: in parks, in yards, on open ground. */
-const HOLDS = { landmark: 'this ground is taken', ...Object.fromEntries(['farm', 'wood', 'quarry'].map((k) => [k, AREA_KINDS[k].blocks])) };
+const HOLDS = Object.fromEntries(['farm', 'wood', 'quarry'].map((k) => [k, AREA_KINDS[k].blocks]));
 
 const PARK = { kind: 'park', key: 'style', noun: 'park', types: PARK_STYLES, refund: PARK_REFUND, min: PARK_MIN, max: PARK_MAX };
 
