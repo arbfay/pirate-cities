@@ -57,6 +57,10 @@ export class Trade {
     };
   }
 
+  /** Everything is in `economy.trade`, which a saved town brings back before this (see economy.js). */
+  save() { return { rng: this.rng.state }; }
+  load({ rng }) { this.rng.state = rng; this.state = this.world.economy.trade; }
+
   ship(id) { return this.state.ships.find((s) => s.id === id) || null; }
   /** What offers.js gets to see of the town. */
   _town() {

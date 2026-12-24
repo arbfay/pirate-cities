@@ -54,18 +54,19 @@ export async function init(c) {
 
   woods.onArea = (wood, what) => {
     if (what === 'gone') { woodLook.gone(wood.id); tracks.drop(wood.id); props(wood.id, null); return; }
-    const yard = yardOf(world, wood, 9);
-    woodLook.laid(wood, yard);
+    const yard = wood.yard = what === 'laid' ? yardOf(world, wood, 9) : wood.yard;
+    if (what === 'laid') woodLook.laid(wood, yard); else woodLook.opened(wood, yard);
     track(wood, yard);
     props(wood.id, campItems(wood, yard));
   };
   quarries.onArea = (quarry, what) => {
     if (what === 'gone') { quarryLook.drop(quarry.id); tracks.drop(quarry.id); props(quarry.id, null); return; }
-    const t = world.terrain.api;
-    quarryLook.dig(quarry.region, quarry.before);
+    const t = world.terrain.api, yard = quarry.yard = what === 'laid' ? yardOf(world, quarry, 7) : quarry.yard;
+    if (what === 'laid') {
+      quarryLook.dig(quarry.region, quarry.before);
+      if (t && t.clearVegetationPolygon && quarry.outline[0]) t.clearVegetationPolygon(quarry.outline[0]);
+    } else quarryLook.dug(quarry.region);
     quarry.before = quarry.region;
-    if (t && t.clearVegetationPolygon && quarry.outline[0]) t.clearVegetationPolygon(quarry.outline[0]);
-    const yard = yardOf(world, quarry, 7);
     quarryLook.build(quarry);
     track(quarry, yard);
     props(quarry.id, quarryItems(world, quarry, yard));
@@ -76,6 +77,14 @@ export async function init(c) {
 
   const settle = () => { if (reshape) { reshape = 0; reshapeAll(); } };
   if (world.history) { world.history.keep('woods', { ...woods.keeper(), settle: () => { settle(); woods.gauge(); }, after: () => woods.gauge() }); world.history.keep('quarries', { ...quarries.keeper(), settle }); }
+
+  if (world.saves) {
+    world.saves.keep('woods', {
+      save: () => ({ ...woods.save(), trees: woodLook.save() }),
+      load: ({ trees, ...saved }) => { woodLook.load(trees); woods.load(saved); woodLook.settle(); },
+    });
+    world.saves.keep('quarries', quarries);
+  }
 
   offs = [
     events.on('roads:changed', () => { reshape = 2; }),

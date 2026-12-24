@@ -14,6 +14,7 @@ import { TerrainChunks } from './TerrainChunks.js';
 import { Water } from './Water.js';
 import { Vegetation } from './Vegetation.js';
 import { groundKeeper } from './undo.js';
+import { savedGround } from './saved.js';
 import { clamp, smoothstep, lerp } from '../../shared/math.js';
 import { polyBounds } from '../../shared/plots.js';
 
@@ -252,9 +253,11 @@ export async function init(ctx) {
     /** Cut benches into a hillside, `rise` metres each (Heightmap.terrace). */
     terrace: (b, rise, depth, wander) => {
       const m = 8;
-      chunks.keepFine(b.x0 - m, b.z0 - m, b.x1 + m, b.z1 + m);
+      terrain.api.keepFine(b);
       pushDirty(hm.terrace(b, rise, depth, wander), b.x0 - m, b.z0 - m, b.x1 + m, b.z1 + m);
     },
+    /** Draw the ground in these bounds one step finer than the rest: benches are too narrow for the usual grid. */
+    keepFine: (b, m = 8) => chunks.keepFine(b.x0 - m, b.z0 - m, b.x1 + m, b.z1 + m),
     /** Fell trees, or let them grow: fn(tree, index) → its size 0..1, or null to leave it alone. → how many changed */
     resizeTrees: (bounds, fn) => vegetation.resize(bounds, fn),
     /**
@@ -292,6 +295,7 @@ export async function init(ctx) {
     isCleared: (x, z) => vegetation.isCleared(x, z),
     treeCount: () => vegetation.aliveCount(),
     trees: vegetation.trees,
+    treeMark: vegetation.mark,
     /** Force LOD/instance refresh (e.g. after bulk edits). */
     refresh: () => { vegetation._forceUpdate = true; vegetation._undergrowthDirty = true; },
     /** World grid overlay: 8 m cells (the zoning cell size), heavier lines every 64 m. */
@@ -331,6 +335,7 @@ export async function init(ctx) {
   };
 
   if (world.history) world.history.keep('ground', groundKeeper({ world, hm, vegetation, changed: pushDirty }));
+  if (world.saves) world.saves.keep('ground', savedGround({ world, hm, vegetation, changed: pushDirty }));
 
   // --- keep vegetation out of roads, lots, buildings and service pads built by other modules ---
   events.on('roads:changed', () => {

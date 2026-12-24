@@ -213,7 +213,8 @@ export const SHORTCUTS = [
   { group: 'Interface', keys: [['H']], desc: 'Hide / show the HUD (cinematic)' },
   { group: 'Interface', keys: [['8'], ['B']], desc: 'Harbour: ships, standing and charters' },
   { group: 'Interface', keys: [['T']], desc: 'Treasury and taxes' },
-  { group: 'Interface', keys: [['O']], desc: 'Settings' },
+  { group: 'Interface', keys: [['O']], desc: 'Settings, saving' },
+  { group: 'Interface', keys: [['Ctrl', 'S']], chord: true, desc: 'Save now (the town saves itself every two minutes)' },
   { group: 'Interface', keys: [['N']], desc: 'Notifications' },
   { group: 'Interface', keys: [['?'], ['F1']], desc: 'This shortcut list' },
 ];

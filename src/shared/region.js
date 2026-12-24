@@ -6,6 +6,7 @@
  *   openGround(world, bounds, opts)   the samples an area may use, as a window
  *   sweepRect / sweepBrush / fillBlock → Region | { reason }
  *   regionOf(world, cells, opts), joinRegions(world, a, b, opts)   what is left of one after a street, two made into one
+ *   packRegion(region), unpackRegion(world, data)                  as plain data for a saved town, and back
  *
  * opts (all optional): min, max  square metres; noun, for the reasons given; suits(x, z), is this ground any good for
  * it; level, how upright the ground has to be (y of its normal); pocket, square metres of ground that is no good for it which it
@@ -15,11 +16,18 @@
  *           inside(x, z), edge(x, z) (metres to the edge, positive inside), outline: [[{x, z}…]…] }
  */
 import { inPoly, polyBounds, rectPoly } from './plots.js';
+import { packRuns, unpackRuns } from './pack.js';
 
 const MIN = 100, MAX = 16000;
 const FILL_REACH = 96;      // how far from the click a block may stretch
 const BRIDGE = 3;           // metres: what two regions side by side may leave between them and still become one
 const NECK = 2.5;           // metres: gaps narrower than twice this do not let a fill leak through
+
+/** Part of the register, W × H samples from (i0, j0), and where they lie. */
+const frame = (N, h, i0, j0, W, H) => ({
+  i0, j0, W, H, N, h, x: (i) => i0 + i - h, z: (j) => j0 + j - h,
+  at: (x, z) => { const i = Math.round(x + h) - i0, j = Math.round(z + h) - j0; return i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i; },
+});
 
 /** Window of register samples covering `bounds`; `open[i]` is 1 where the area may lie, `free[i]` where nothing but the ground itself is against it. */
 export function openGround(world, bounds, { keepZoned = false, ignore = null, suits = null, level = 0.8 } = {}) {
@@ -27,7 +35,7 @@ export function openGround(world, bounds, { keepZoned = false, ignore = null, su
   const i0 = Math.max(1, Math.floor(bounds.x0 + h)), i1 = Math.min(N - 3, Math.ceil(bounds.x1 + h));
   const j0 = Math.max(1, Math.floor(bounds.z0 + h)), j1 = Math.min(N - 3, Math.ceil(bounds.z1 + h));
   const W = Math.max(0, i1 - i0 + 1), H = Math.max(0, j1 - j0 + 1), open = new Uint8Array(W * H), free = new Uint8Array(W * H);
-  const win = { i0, j0, W, H, open, free, N, h, x: (i) => i0 + i - h, z: (j) => j0 + j - h, at: (x, z) => { const i = Math.round(x + h) - i0, j = Math.round(z + h) - j0; return i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i; } };
+  const win = { ...frame(N, h, i0, j0, W, H), open, free };
   const steep = terrain.getNormal ? (x, z) => terrain.getNormal(x, z).y < level : () => false;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const k = (j0 + j) * N + i0 + i, x = win.x(i), z = win.z(j);
@@ -235,6 +243,14 @@ export function regionOf(world, cells, opts = {}) {
   const want = new Set(cells), win = openGround(world, pad(b), opts), mask = new Uint8Array(win.W * win.H);
   for (let j = 0; j < win.H; j++) for (let i = 0; i < win.W; i++) { const k = j * win.W + i; if (win.open[k] && want.has((win.j0 + j) * N + win.i0 + i)) mask[k] = 1; }
   return toRegion(win, mask, opts);
+}
+
+/** A region as plain data, for saved towns, and back: just the same one, whatever stands beside it by now. */
+export function packRegion({ cells, window: { i0, j0, W, H } }) { return [i0, j0, W, H, packRuns(cells)]; }
+export function unpackRegion(world, [i0, j0, W, H, text]) {
+  const { N, half: h } = world.land, win = frame(N, h, i0, j0, W, H), keep = new Uint8Array(W * H), cells = unpackRuns(text);
+  for (const c of cells) { const i = c % N; keep[((c - i) / N - j0) * W + i - i0] = 1; }
+  return measure(win, keep, cells.length, { min: 0, max: Infinity });
 }
 
 /**

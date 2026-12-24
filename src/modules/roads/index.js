@@ -52,6 +52,7 @@ export async function init(ctx) {
   };
 
   if (world.history) world.history.keep('roads', network.keeper());
+  if (world.saves) world.saves.keep('roads', network);
 
   // terrain may (re)initialise after us — re-fit heights when it does
   offs.push(events.on('terrain:ready', () => { if (network.segments.size) network.refreshAll(); }));

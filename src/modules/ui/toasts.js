@@ -36,6 +36,11 @@ export function createToasts(hud) {
   /** Where a message leads, if anywhere. */
   const follow = (entry) => { if (entry.open && hud[entry.open]) { hud[entry.open].open(entry.ship); return true; } return false; };
 
+  if (world.saves) world.saves.keep('messages', {
+    save: () => ({ log, unread }),
+    load: (was) => { log.splice(0, LOG_MAX, ...was.log); unread = was.unread; notify(); },
+  });
+
   function push(n) {
     if (!n) return null;
     const kind = TONE_ICON[n.kind] ? n.kind : 'info';

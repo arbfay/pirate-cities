@@ -14,8 +14,9 @@
  *   _bump(type, entity)   tell the world
  *   _facts(area)          what else undo has to put back; _differs(facts), whether any of it has changed; and
  *                         _restore(area, facts, same) to put it back, `same` if the type stays what it is
+ *   _keeps(area)          what a saved town has to know about it besides its ground, as plain data; _opened(area) once it is back
  */
-import { fillBlock, joinRegions, regionOf, sweepBrush, sweepRect } from './region.js';
+import { fillBlock, joinRegions, packRegion, regionOf, sweepBrush, sweepRect, unpackRegion } from './region.js';
 import { hash2, hashString } from './random.js';
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -164,6 +165,24 @@ export class Areas {
         kept = new Set(other.cells);
       }
     }
+  }
+
+  // ------------------------------------------------------------------ saved towns (see core/Save)
+  _keeps({ kind, region, area, x, z, bounds, outline, ...own }) { return own; }
+  _opened() {}
+  save() { return { next: this._next, list: this.list.map((a) => ({ ...this._keeps(a), ground: packRegion(a.region) })) }; }
+  /** The ground is taken as it was: nobody pays, nothing is measured again, and no tree falls for it. */
+  load({ next, list }) {
+    const { kind, key, types } = this.is;
+    this._next = next;
+    for (const { ground, ...own } of list) if (types[own[key]]) {
+      const region = unpackRegion(this.world, ground), area = { ...own, kind, region, area: region.area, x: region.x, z: region.z, bounds: region.bounds, outline: region.outline };
+      this.list.push(area);
+      this._byId.set(area.id, area);
+      this.world.land.claim(area.id, { kind, cells: region.cells, entity: area });
+      this._opened(area);
+    }
+    this._bump('opened', null);
   }
 
   // ------------------------------------------------------------------ undo (see core/History)

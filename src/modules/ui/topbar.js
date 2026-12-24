@@ -183,7 +183,7 @@ export function createTopBar(hud) {
   const syncGrid = () => { const on = !!(terrainApi() && terrainApi().gridVisible); gridBtn.classList.toggle('is-on', on); gridBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); };
   events.on('grid:changed', syncGrid);
   const settingsBtn = h('button.fc-ibtn', { 'aria-label': 'Settings', onClick: () => hud.settings.toggle() }, svg(icon('settings')));
-  tooltip.attach(settingsBtn, { icon: 'settings', title: 'Settings', key: 'O', desc: 'Graphics quality, weather, time of day and interface options.' });
+  tooltip.attach(settingsBtn, { icon: 'settings', title: 'Settings', key: 'O', desc: 'Save the town or go back to the start screen; graphics quality, weather and time of day.' });
   const keysBtn = h('button.fc-ibtn', { 'aria-label': 'Keyboard shortcuts', onClick: () => hud.shortcuts.toggle() }, svg(icon('keyboard')));
   tooltip.attach(keysBtn, { icon: 'keyboard', title: 'Keyboard shortcuts', key: '?', desc: 'Everything you can do without touching the mouse.' });
   const right = h('div.fc-panel.fc-top-right', moneyEl, h('div.fc-divider'), popEl, h('div.fc-divider'), happyEl, h('div.fc-divider'), gridBtn, bellBtn, settingsBtn, keysBtn);

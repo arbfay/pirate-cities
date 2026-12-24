@@ -723,6 +723,8 @@ export class Vegetation {
     }
     this.trees = trees;
     this.treeCount = trees.length;
+    /** Tells one planting from another: a saved town names its trees by number. */
+    this.mark = `${trees.length}:${trees.reduce((h, t) => hash2(h, Math.round(t.x * 10) * 40961 + Math.round(t.z * 10)), 0)}`;
     // spatial grid (32 m cells) for fast clearing (in-map only)
     this.cell = 32;
     this.grid = new Map();

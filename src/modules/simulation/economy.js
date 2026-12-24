@@ -91,6 +91,9 @@ const JOBLESS_TAX = 0.2;           // what somebody without work still pays of t
 const RESTLESS = { cottage: 0.7, lodging: 1.5 };
 const THIRST = { cottage: 0.7, lodging: 1.7 };   // what they drink, and the trouble it makes, against the average
 
+/** What the books hold between one hour and the next, besides `world.economy`. */
+const BOOKS = ['_hourlyNet', '_minuteInHour', '_period', '_weekKey', '_weekStart', '_lastReport', '_prevReport', '_demandTarget', '_happinessTarget', 'hourCount', '_newCityBonus', '_lv'];
+
 const SLOT = Object.fromEntries(LOCAL_IDS.map((id, index) => [id, index]));
 
 // A local parish can absorb half the pressure to leave during hard times.
@@ -207,6 +210,21 @@ export class Economy {
   household(id, back) {
     if (back) this._occ.set(id, back);
     return this._occ.get(id) || null;
+  }
+
+  /** The books of a saved town (see core/Save), and who lives where. */
+  save() {
+    return {
+      town: this.world.economy, rng: this.rng.state, due: this.yard._due, handed: this.yard._handed, books: Object.fromEntries(BOOKS.map((k) => [k, this[k]])),
+      homes: [...this._occ].map(([id, { occ, hh, homes, cls, cap, seen, since, x, z }]) => [id, { occ, hh, homes, cls, cap, seen, since, x, z }]),
+    };
+  }
+  load({ town, rng, due, handed, books, homes }) {
+    Object.assign(this.world.economy, town);
+    Object.assign(this, books);
+    this.rng.state = rng;
+    this.yard._due = due; this.yard._handed = handed;
+    this._occ = new Map(homes.map(([id, home]) => [id, { ...home, cov: Float32Array.from(LOCAL_IDS, (k) => this.services.rawCoverageAt(home.x, home.z, k)), covVersion: this.services.version }]));
   }
 
   /** Places in finished homes that newcomers can take: families of three at most, where they would fill the last rooms. */

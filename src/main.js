@@ -7,6 +7,8 @@ import { EventBus } from './core/EventBus.js';
 import { Engine } from './core/Engine.js';
 import { World } from './core/World.js';
 import { History } from './core/History.js';
+import { Saves, trouble } from './core/Save.js';
+import * as towns from './core/TownStore.js';
 import { Input } from './core/Input.js';
 import { CameraController } from './core/CameraController.js';
 import { AssetLoader } from './core/AssetLoader.js';
@@ -32,6 +34,7 @@ async function boot() {
   const engine = new Engine({ canvas, config, events });
   const world = new World(config);
   world.history = new History(world, events);
+  world.saves = new Saves(world, events);
   const assets = new AssetLoader(engine.renderer, events, engine.maxAnisotropy);
   const input = new Input(canvas);
   const cameraController = new CameraController(engine.camera, input, world, canvas);
@@ -59,15 +62,20 @@ async function boot() {
   });
   engine.onAfterRender(() => input.endFrame());
 
+  // --- a saved town: asked for before the page was loaded again, or chosen on the start screen ---
+  let saved = config.showcase || config.headless ? null : await towns.asked().catch(() => null);
+
   // --- start screen: runs BEFORE module init so it can choose the seed the world is built from ---
-  if (config.menu) {
+  if (config.menu && !saved) {
     try {
+      ctx.towns = await towns.list().catch(() => []);
       const menu = await import('./modules/menu/index.js');
       ctx.modules.menu = menu;
       menuModule = menu;
       document.getElementById('loading')?.classList.add('hidden');
       const choice = await menu.showStartScreen(ctx);
-      if (choice) {
+      if (choice && choice.mode === 'open') saved = choice.saved;
+      else if (choice) {
         if (Number.isFinite(choice.seed)) {
           config.seed = choice.seed;
           world.seed = choice.seed;
@@ -76,13 +84,25 @@ async function boot() {
         if (choice.cityName) world.economy.cityName = choice.cityName;
         config.demo = choice.mode === 'demo';
         ctx.startChoice = choice;
-        events.emit('game:start', choice);
       }
+      if (choice) events.emit('game:start', choice);
       document.getElementById('loading')?.classList.remove('hidden');
     } catch (err) {
       console.error('[main] start screen failed, continuing without it', err);
       ctx.moduleStatus.menu = { ok: false, error: String(err && err.stack || err) };
     }
+  }
+
+  if (saved) {
+    try {
+      saved.town = JSON.parse(saved.text);
+      const why = trouble(saved.town) || (saved.town.size !== world.size ? 'It was built on a map of another size.' : null);
+      if (why) throw new Error(why);
+      config.seed = world.seed = saved.town.seed;
+      world.rng = makeRng(world.seed);
+      config.demo = false;
+      ctx.opened = saved.info;
+    } catch (err) { sorry(saved, err); return; }
   }
 
   // --- load modules in order ---
@@ -148,8 +168,21 @@ async function boot() {
     }
   }
 
+  // --- saved town ---
+  if (saved) {
+    setLoading(0.92, 'Everybody back to their places');
+    try {
+      const broken = Object.entries(ctx.moduleStatus).find(([, s]) => !s.ok);
+      if (broken) throw new Error(`The game itself did not start properly (${broken[0]}).`);
+      world.saves.read(saved.town);
+    } catch (err) { sorry(saved, err); return; }
+    saved.town = saved.text = null;
+    if (world.props.api) world.props.api.refresh();
+    await debug.waitStable(4);
+  }
+
   // A new town opens where the player chose to land, or at the first place the map has to offer.
-  if (!config.demo && !config.showcase) {
+  if (!config.demo && !config.showcase && !saved) {
     const spot = world.landing = landingFor(ctx);
     if (spot) {
       debug.presets.newcity = { target: { x: spot.x, z: spot.z }, distance: 250, yaw: 0.6, pitch: 0.56 };
@@ -159,7 +192,7 @@ async function boot() {
     }
   }
   if (config.demo && !config.params.has('cam') && !config.headless && debug.presets.harbour) config.cam = 'harbour';
-  debug.setCamera(config.cam, true) || debug.setCamera('city', true);
+  if (!saved || config.params.has('cam')) debug.setCamera(config.cam, true) || debug.setCamera('city', true);
   if (!engine.renderEnabled) {
     setLoading(0.97, 'Preparing graphics');
     engine.stop();
@@ -179,9 +212,21 @@ async function boot() {
   setLoading(1, 'Ready');
   document.getElementById('loading')?.classList.add('hidden');
   debug.ready = true;
+  world.saves.start();
   events.emit('game:ready');
   if (near) drawBack(cameraController, near, debug.presets.newcity);
   if (config.debug) console.log('[main] ready', debug.stats());
+}
+
+/**
+ * A saved town that does not open. It is left alone, to try again some other day, and the player is told on the start screen:
+ * what stands here now is half a town at best, and must never be saved over the real one.
+ */
+function sorry({ info }, err) {
+  console.error('[main] could not open the saved town', err);
+  towns.excuse(`${info.name} could not be opened. ${err && err.message}`);
+  const quality = new URLSearchParams(window.location.search).get('quality');
+  window.location.replace(window.location.pathname + (quality ? `?quality=${quality}` : ''));
 }
 
 /** Where a new town starts: the start screen's choice, `?land=x,z`, or the best place of this seed. */

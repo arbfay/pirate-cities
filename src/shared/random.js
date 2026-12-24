@@ -19,6 +19,8 @@ export function makeRng(seed) {
     return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
   };
   rng.fork = (salt) => makeRng(hash2(seed, salt));
+  /** How far along it is: a saved town reads it, and sets it again to go on from there. */
+  Object.defineProperty(rng, 'state', { get: () => a, set: (v) => { a = v | 0; } });
   return rng;
 }
 

@@ -24,7 +24,7 @@ const SIZE = { galleon: { w: 46, d: 13, height: 36 }, pinnace: { w: 28, d: 9, he
 /** What of that box is ship: the hull, and the masts and sails over it. */
 const PARTS = { galleon: [{ w: 44, d: 11, height: 11 }, { w: 30, d: 4.5, height: 36 }], pinnace: [{ w: 26, d: 7, height: 6 }, { w: 17, d: 3, height: 17 }] };
 const DRIFTED = 150;            // the town has moved this far before ships look for other moorings
-let ctx = null, gfx = null, berths = [], centre = null, water = null, dirty = true, timer = 0, quayside = '', laid = 0, wreckAt = null;
+let ctx = null, gfx = null, berths = [], centre = null, water = null, dirty = true, timer = 0, quayside = '', laid = 0, wreckAt = null, wreckNear = null;
 const afloat = new Map();       // ship id → what is drawn of her
 const piers = [];               // { spot, mesh, owner }
 const offs = [];
@@ -42,6 +42,8 @@ export async function init(c) {
   for (const kind of Object.keys(SIZE)) for (const side of ['crown', 'pirates']) { const g = gfx.ship(kind, side); if (g) { g.position.set(0, -400, 0); models.push(g); } }
   offs.push(events.on('game:ready', () => { for (const g of models) gfx.group.remove(g); }));
   events.on('game:ready', placeWreck);
+  // where a town without a landing place had its middle when the wreck was put there: it may have grown the other way since
+  if (world.saves) world.saves.keep('harbour', { save: () => ({ wreckNear }), load: (was) => { wreckNear = was.wreckNear; } });
   sync();
 }
 
@@ -125,7 +127,9 @@ function layJetties() {
 }
 
 function placeWreck() {
-  const { world } = ctx, spot = reef(world, makeRng(hash2(world.seed, 4099)), world.buildings.list.length ? heart() : world.landing);
+  const { world } = ctx;
+  wreckNear = wreckNear || world.landing || heart();
+  const spot = reef(world, makeRng(hash2(world.seed, 4099)), wreckNear);
   if (!spot) return;
   wreckAt = spot;
   const kit = new Kit(spot.x, level(), spot.z, hash2(world.seed, 11) % 628 / 100);

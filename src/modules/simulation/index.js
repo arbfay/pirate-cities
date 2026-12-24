@@ -129,9 +129,26 @@ export async function init(c) {
   api.services = services.api;
   world.simulation = { api };
   if (world.history) world.history.keep('services', services.keeper());
+  if (world.saves) {
+    world.saves.keep('services', services);
+    world.saves.keep('simulation', {
+      save: () => ({ clock: clock.save(), economy: economy.save(), trade: trade.save(), ranks: milestones.save(), notifications }),
+      load(was) {
+        clock.load(was.clock);
+        economy.load(was.economy);
+        trade.load(was.trade);
+        milestones.load(was.ranks);
+        notifications.splice(0, Infinity, ...was.notifications);
+        events.emit('time:set', world.time.hour);
+        events.emit('economy:changed', world.economy);
+        events.emit('trade:changed', { ship: null, trade: world.economy.trade });
+      },
+      start: (was) => clock.start(was.clock),
+    });
+  }
 
   events.on('notification', (n) => {
-    if (!n) return;
+    if (!n || n.quiet) return;
     notifications.unshift({ ...n, day: world.time.totalDays, hour: world.time.hour });
     if (notifications.length > 50) notifications.length = 50;
   });

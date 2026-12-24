@@ -214,6 +214,11 @@ export async function init(ctx) {
     after: () => { for (const l of grid.lots) l.y = world.terrain.getHeight(l.x, l.z); shownGeometry = -1; },   // drape the overlay over the ground again
   });
 
+  if (world.saves) world.saves.keep('zones', {
+    save: () => { settle(); return grid.save(); },
+    load: (paint) => { grid.load(paint); world.zones.lots = grid.lots; shownGeometry = -1; emitChanged([], 'opened'); },
+  });
+
   await ground.init();
 
   // roads may already exist (module order is roads → zoning, but be robust to re-init)

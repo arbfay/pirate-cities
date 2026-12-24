@@ -3,18 +3,21 @@
  * seeded, so the same park always comes out the same and "another layout" is just another seed.
  *
  *   layOut(world, region, { style, seed }) → { paths: [{ pts, w }], plaza: { x, z, r } | null, beds: [rect…],
- *                                              items: [{ kind, x, z, yaw, s? }…], gates: [{x, z}…] }
+ *                                              items: [{ kind, x, z, yaw, s? }…], gates: [{x, z}…], blind, yaw }
+ *
+ * `as` lays it out from the same gates and the same way round as an earlier layout: a saved town may have got more streets
+ * since, and its parks should not look different for it.
  */
 import { makeRng } from '../../shared/random.js';
 import { fromLocal } from '../../shared/plots.js';
 
 const TAU = Math.PI * 2;
 
-export function layOut(world, region, { style, seed }) {
+export function layOut(world, region, { style, seed, as = null }) {
   const rng = makeRng(seed >>> 0), P = new Plan(world, region, rng);
-  P.findGates();
+  if (as) Object.assign(P, { gates: as.gates, blind: as.blind, yaw: as.yaw }); else P.findGates();
   STYLES[style](P);
-  return { paths: P.paths, plaza: P.plaza, beds: P.beds, items: P.items, gates: P.gates };
+  return { paths: P.paths, plaza: P.plaza, beds: P.beds, items: P.items, gates: P.gates, blind: !!P.blind, yaw: P.yaw };
 }
 
 class Plan {

@@ -6,6 +6,7 @@
  *   read(region, fn, untouched)      the average of fn(value, at) over the region; `untouched` where nothing is known
  *   at(x, z)                         → { value, at } | null
  *   forget(region)                   somebody works there now and knows better
+ *   save() / load(list)              for saved towns
  */
 const STEP = 4;                  // metres a square
 
@@ -26,6 +27,8 @@ export class GroundMemory {
     }
     if (count) fn(last, count);
   }
+  save() { return [...this.known].map(([k, { value, at }]) => [k, value, at]); }
+  load(list) { this.known = new Map(list.map(([k, value, at]) => [k, { value, at }])); }
   keep(region, value, at) { this._each(region, (k) => this.known.set(k, { value, at })); }
   forget(region) { if (this.known.size) this._each(region, (k) => this.known.delete(k)); }
   read(region, fn, untouched) {

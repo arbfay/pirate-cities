@@ -20,6 +20,13 @@ export class Milestones {
     this._update();
   }
 
+  /** For a saved town (see core/Save): which rank it has, and which warnings it has had lately. */
+  save() { return { index: this.index, hour: this.hour, settled: this._hadResidents, told: [...this._alertTimers], active: [...this._activeAlerts] }; }
+  load({ index, hour, settled, told, active }) {
+    Object.assign(this, { index, hour, _hadResidents: settled, _alertTimers: new Map(told), _activeAlerts: new Set(active) });
+    this._update();
+  }
+
   _update() {
     const e = this.world.economy;
     const next = RANKS[this.index + 1] || null;

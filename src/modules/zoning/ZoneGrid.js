@@ -513,6 +513,30 @@ export class ZoneGrid {
     this._back = null;
   }
 
+  /**
+   * The paint and the plots of a saved town (see core/Save). The grid follows from the streets; a plot stays the one it was
+   * even where today's streets would cut it another way, because somebody lives on it. Plots nobody has built on keep their names too.
+   */
+  save() {
+    this.ensure();
+    return {
+      next: this._nextLot,
+      paint: this.cells.filter((c) => c.type).map((c) => [c.x, c.z, ZONE_BY_INDEX[c.type].id]),
+      lots: this.lots.map((l) => [l.id, l.type, l.depth, l.posts.flatMap((p) => [p.x, p.z]), l._cells.flatMap((c) => [c.x, c.z, c.k, c.yaw]), l.buildingId]),
+    };
+  }
+  load({ next, paint, lots }) {
+    const key = (x, z) => { const { cx, cz } = this.world.toCell(x, z); return this.key(cx, cz); };
+    const split = (list, n, make) => Array.from({ length: list.length / n }, (_, i) => make(...list.slice(i * n, i * n + n)));
+    this._nextLot = next;
+    this.put({
+      paint: paint.map(([x, z, type]) => ({ x, z, key: key(x, z), type: zoneIndexOf(type) })).filter((p) => p.type > 0),
+      lots: lots.map(([id, type, depth, posts, cells, buildingId]) => ({
+        lot: { id }, type, depth, buildingId, posts: split(posts, 2, (x, z) => ({ x, z })), _cells: split(cells, 4, (x, z, k, yaw) => ({ x, z, k, yaw, key: key(x, z) })),
+      })),
+    }, Infinity);
+  }
+
   // ------------------------------------------------------------------ queries
   /** Oriented cell under a world point, or null. */
   cellAt(x, z) {

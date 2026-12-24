@@ -9,9 +9,10 @@
  */
 import * as THREE from 'three';
 import { ROAD_TYPES, BED, surfaceOffset, bedDrop } from './RoadTypes.js';
-import { makeCurvePieces, anchorIndices, segSegIntersect, closestOnPolyline, headingOf, wrapPi } from './curves.js';
+import { RoadCurve, baseFromData, baseToData, makeCurvePieces, anchorIndices, segSegIntersect, closestOnPolyline, headingOf, wrapPi } from './curves.js';
 import { computeJunction } from './Junctions.js';
 import { hash2, hashString, makeRng } from '../../shared/random.js';
+import { pack, unpack } from '../../shared/pack.js';
 
 const SAMPLE_DS = 2; // metres between dense centreline samples (also the height profile resolution)
 const SMOOTH_HALF = 18; // metres: half-width of the triangular height-smoothing kernel
@@ -244,15 +245,16 @@ export class RoadNetwork {
 
   _takeSlot() { return this._freeSlots.length ? this._freeSlots.pop() : this._nextSlot < 4096 ? this._nextSlot++ : 0; }
 
-  _addSegment(nodeA, nodeB, type, curve) {
-    const id = 's' + this._nextSeg++;
-    const length = curve.getLength();
-    const seg = {
-      id, a: nodeA.id, b: nodeB.id, type: type.id, width: type.width, length, curve,
+  _blank(id, a, b, type, curve) {
+    return {
+      id, a, b, type: type.id, width: type.width, length: curve.getLength(), curve,
       points: [], lanes: [], pedestrianLanes: [],
       trimA: 0, trimB: 0, deadA: true, deadB: true,
       phase: 0, samples: null, heights: null, heightStep: 1, bbox: null, slot: 0, traffic: 0,
     };
+  }
+  _addSegment(nodeA, nodeB, type, curve) {
+    const id = 's' + this._nextSeg++, seg = this._blank(id, nodeA.id, nodeB.id, type, curve);
     seg.slot = this._takeSlot();
     seg.phase = Math.floor(makeRng(hash2(this.world.seed, hashString(id)))() * 40) * 1.5;
     this._sample(seg);
@@ -469,6 +471,34 @@ export class RoadNetwork {
     this._removeSegmentInternal(seg);
     this._finishMutation();
     return true;
+  }
+
+  /**
+   * The streets of a saved town (see core/Save). Pieces of one longer street share the curve under them, and which streets
+   * meet in what order at a corner matters as well. Heights are kept as they were surveyed: by now the ground lies under them.
+   */
+  save() {
+    const bases = [], at = new Map(), curve = ({ base }) => { if (!at.has(base)) { at.set(base, bases.length); bases.push(baseToData(base)); } return at.get(base); };
+    const segments = [...this.segments.values()].map((s) => [s.id, s.a, s.b, s.type, curve(s.curve), s.curve.u0, s.curve.u1, s.phase, pack(s.rawHeights)]);
+    return { next: [this._nextNode, this._nextSeg], bases, nodes: [...this.nodes.values()].map((n) => [n.id, n.x, n.y, n.z, n.segments]), segments };
+  }
+  load({ next, bases, nodes, segments }) {
+    const curves = bases.map(baseFromData);
+    this._beginMutation();
+    [this._nextNode, this._nextSeg] = next;
+    for (const [id, x, y, z] of nodes) this.nodes.set(id, { id, x, y, z, segments: [], junction: null });
+    for (const [id, a, b, type, base, u0, u1, , heights] of segments) {
+      const curve = new RoadCurve(curves[base], u0, u1), seg = { ...this._blank(id, a, b, ROAD_TYPES[type], curve), slot: this._takeSlot(), profileFinal: true };
+      this._sample(seg);
+      seg.rawHeights = unpack(heights, Float32Array);
+      seg.heights = seg.rawHeights.slice();
+      seg.heightStep = seg.samples.ds;
+      seg.y0 = this.nodes.get(a).y;
+      this._enter(seg);
+    }
+    for (const [id, , , , order] of nodes) this.nodes.get(id).segments = order.slice();
+    this._finishMutation({ grade: false });
+    for (const [id, , , , , , , phase] of segments) this.segments.get(id).phase = phase;         // where the cobbles were joined up in another order
   }
 
   /** Undo for streets (see core/History). The very same segments come back, so plots and houses still know them. */

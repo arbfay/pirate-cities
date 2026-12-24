@@ -180,6 +180,21 @@ export class ParksModel extends Areas {
   _sown(d) { const c = this.world.land.at(d.x, d.z); return !!c && c.kind !== 'park' && isArea(c.kind); }
   _plotted(d) { return ((this.world.services && this.world.services.list) || []).some((s) => s.plot && inPoly(s.plot.poly, d.x, d.z) && inRect(s, d.x, d.z, 0.5)); }
 
+  // ------------------------------------------------------------------ saved towns (see core/Save)
+  _keeps(park) { const { layout: { gates, blind, yaw }, extras, ...own } = super._keeps(park); return { ...own, as: { gates, blind, yaw } }; }
+  _opened(park) {
+    const { style, seed, as } = park;
+    delete park.as;
+    park.layout = layOut(this.world, park.region, { style, seed, as });
+    this.onArea(park, 'opened');
+  }
+  save() { return { ...super.save(), decor: this.decor }; }
+  load({ decor, ...areas }) {
+    for (const d of decor) if (DECOR[d.type]) { this.decor.push(d); this._byId.set(d.id, d); }
+    super.load(areas);
+    this.onDecor();
+  }
+
   // ------------------------------------------------------------------ undo (see core/History)
   _facts(p) { return { seed: p.seed, cleared: p.cleared.slice() }; }
   _differs(w) { return w.seed !== w.area.seed || w.cleared.length !== w.area.cleared.length; }

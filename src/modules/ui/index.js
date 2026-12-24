@@ -141,6 +141,7 @@ export async function init(ctx) {
     hud.toolbar.refreshHistory(p);
     if (p.did) hud.toasts.push({ kind: 'info', icon: p.did, title: p.did === 'undo' ? `Undone: ${p.redo}` : `Redone: ${p.undo}`, life: 2400, quiet: true });
   });
+  events.on('town:saved', () => { if (hud.settings.isOpen) hud.settings.refresh(); });
   events.on('building:levelup', (b) => {
     if (b && hud.info.isOpen && hud.info.current && hud.info.current.entity === b) hud.info.refresh();
   });
@@ -151,6 +152,7 @@ export async function init(ctx) {
 
   // ---------- keyboard shortcuts (keydown so modifiers are exact; camera keys stay in core Input) ----------
   window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyS') { e.preventDefault(); if (!e.repeat && world.saves.api) world.saves.api.now(); return; }
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
     const code = e.code || e.key;
     let handled = true;

@@ -40,7 +40,7 @@ export async function init(c) {
 
   model.onArea = (park, what) => {
     if (what === 'gone') { drop(park.id); return; }
-    if (what === 'laid') {
+    if (what !== 'dressed') {
       ground.drop(meshes.get(park.id));
       const { layout, region } = park, bed = layout.beds.length ? rectField(layout.beds) : undefined;
       meshes.set(park.id, ground.build({ bounds: region.bounds, edge: region.edge, path: pathField(layout), bed, ...SURFACE[park.style], seed: park.seed }));
@@ -84,6 +84,8 @@ export async function init(c) {
     settle: () => { if (reshape) { reshape = 0; if (model.list.length || model.decor.length) model.reshape(); } },
     after: () => { if (model.decor.length) model.tidy(); },        // a house may stand by now where an ornament did
   });
+
+  if (world.saves) world.saves.keep('parks', model);
 
   offs = [
     events.on('roads:changed', () => { reshape = 2; }),

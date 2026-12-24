@@ -11,6 +11,19 @@ import { edgeDistance, inPoly, polyBounds, rectPoly } from '../../shared/plots.j
 const TILE = 32;            // samples per side of the patches handed to the mesh
 const REACH = { h: 5, t: 1.5, m: 3 };   // metres round a house where its own ground, trees and undergrowth stay
 
+/** Heights changed one by one, handed to the mesh in patches: `add` every sample, then `done`. */
+export function patches(hm, changed) {
+  const tiles = new Map(), at = (i) => i * hm.spacing - hm.half;
+  return {
+    add(k) {
+      const i = k % hm.N, j = (k - i) / hm.N, id = Math.floor(j / TILE) * 1000 + Math.floor(i / TILE), t = tiles.get(id);
+      if (!t) tiles.set(id, { i0: i, i1: i, j0: j, j1: j });
+      else { t.i0 = Math.min(t.i0, i); t.i1 = Math.max(t.i1, i); t.j0 = Math.min(t.j0, j); t.j1 = Math.max(t.j1, j); }
+    },
+    done() { hm.version++; for (const t of tiles.values()) changed(t, at(t.i0), at(t.j0), at(t.i1), at(t.j1)); },
+  };
+}
+
 export function groundKeeper({ world, hm, vegetation, changed }) {
   const { trees, clearMask: mask, maskN, maskCell, half } = vegetation;
   let seen = null;
@@ -38,21 +51,15 @@ export function groundKeeper({ world, hm, vegetation, changed }) {
     put(diff, { since }) {
       const houses = world.buildings.list.filter((b) => b.id >= since).map((b) => { const poly = rectPoly(b.x, b.z, b.w, b.d, b.yaw); return { poly, box: polyBounds(poly, 6) }; });
       const lived = (x, z, reach) => houses.some(({ poly, box: b }) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && (inPoly(poly, x, z) || edgeDistance(poly, x, z) < reach));
-      const left = { h: new Map(), t: new Map(), m: new Map() }, tiles = new Map();
+      const left = { h: new Map(), t: new Map(), m: new Map() }, moved = patches(hm, changed);
       for (const what of ['h', 't', 'm']) for (const [k, v] of diff[what]) {
         const [x, z] = place[what](k);
         if (lived(x, z, REACH[what])) { left[what].set(k, v); continue; }
         if (what === 't') trees[k].alive = v;
         else if (what === 'm') mask[k] = v;
-        else {
-          hm.data[k] = v;
-          const i = k % hm.N, j = (k - i) / hm.N, id = Math.floor(j / TILE) * 1000 + Math.floor(i / TILE), t = tiles.get(id);
-          if (!t) tiles.set(id, { i0: i, i1: i, j0: j, j1: j });
-          else { t.i0 = Math.min(t.i0, i); t.i1 = Math.max(t.i1, i); t.j0 = Math.min(t.j0, j); t.j1 = Math.max(t.j1, j); }
-        }
+        else { hm.data[k] = v; moved.add(k); }
       }
-      hm.version++;
-      for (const t of tiles.values()) { const [x0, z0] = place.h(t.j0 * hm.N + t.i0), [x1, z1] = place.h(t.j1 * hm.N + t.i1); changed(t, x0, z0, x1, z1); }
+      moved.done();
       vegetation._forceUpdate = vegetation._undergrowthDirty = true;
       return left;
     },

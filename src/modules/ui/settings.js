@@ -4,12 +4,34 @@ import { WEATHERS, QUALITIES } from './catalog.js';
 import { dayPhase } from './topbar.js';
 import { attach as attachPerfguard } from '../perfguard/index.js';
 
-/** Settings dropdown: time of day, weather, graphics quality, post effects, interface. */
+/** Settings dropdown: saving the town, time of day, weather, graphics quality, post effects, interface. */
 export function createSettings(hud) {
   const { world, events, ctx, tooltip } = hud;
   const engine = ctx.engine;
   let perf = null;
   try { perf = attachPerfguard(ctx); } catch (err) { console.warn('[ui] perfguard unavailable', err); }
+
+  // ---- the town ----
+  const keep = () => world.saves && world.saves.api, savedLabel = h('b', ''), savedHint = h('div.fc-set-hint'), townRow = h('div.fc-set-row.fc-set-wrap');
+  for (const [ic, label, title, desc, act] of [
+    ['check', 'Save now', 'Save now', 'The town saves itself every two minutes, and whenever you look away from the page.', () => keep().now()],
+    ['copy', 'Keep a copy', 'Keep a copy', 'Puts the town as it is now aside. Whatever happens next, you can go back to it from the start screen.', () => keep().copy()],
+    ['save', 'Save to a file', 'Save to a file', 'To keep it safe, move it to another computer or give it to somebody. The start screen opens it again.', () => keep().file()],
+    ['ship', 'Start screen', 'Back to the start screen', 'Saves the town first. There you find all your towns, and can start another.', () => keep().leave()],
+  ]) {
+    const b = h('button.fc-btn', { onClick: async () => { b.disabled = true; try { await act(); } finally { b.disabled = false; refresh(); } } }, svg(icon(ic)), label);
+    tooltip.attach(b, { icon: ic, title, desc });
+    townRow.appendChild(b);
+  }
+  const townSection = h('div.fc-set-section', h('div.fc-set-label', 'Your town', savedLabel), townRow, savedHint);
+  function refreshTown() {
+    const s = keep() && keep().state;
+    if (!s) { townSection.style.display = 'none'; return; }
+    const min = Math.floor((Date.now() - s.at) / 60000);
+    setText(savedLabel, s.busy ? 'Saving …' : !s.at ? 'Not saved yet' : min < 1 ? 'Saved just now' : min === 1 ? 'Saved a minute ago' : `Saved ${min} minutes ago`);
+    setText(savedHint, s.why ? `${s.why} Save it to a file to keep it.` : 'Towns are kept in this browser. Clearing its data clears them too.');
+    setClass(savedHint, 'is-bad', !!s.why);
+  }
 
   // ---- time of day ----
   const timeLabel = h('b', fmtClock(world.time.hour));
@@ -45,7 +67,7 @@ export function createSettings(hud) {
   const qualityBtns = {};
   for (const q of QUALITIES) {
     const b = h('button', { onClick: () => setQuality(q) }, q);
-    tooltip.attach(b, { icon: 'sparkle', title: `${q[0].toUpperCase() + q.slice(1)} quality`, desc: 'Shadow resolution, draw distance, detail density and post effects. Reloads the game.' });
+    tooltip.attach(b, { icon: 'sparkle', title: `${q[0].toUpperCase() + q.slice(1)} quality`, desc: 'Shadow resolution, draw distance, detail density and post effects. The game loads again and goes on with your town.' });
     qualityBtns[q] = b;
     qualitySeg.appendChild(b);
   }
@@ -53,8 +75,9 @@ export function createSettings(hud) {
     if (q === engine.quality.name) return;
     const url = new URL(window.location.href);
     url.searchParams.set('quality', q);
-    hud.toasts.push({ kind: 'info', title: `Switching to ${q} quality`, text: 'Reloading the city…', life: 2500 });
-    setTimeout(() => window.location.assign(url.toString()), 350);
+    hud.toasts.push({ kind: 'info', title: `Switching to ${q} quality`, text: 'The town is saved, and opens again in a moment.', life: 2500, quiet: true });
+    if (keep()) keep().again(url.toString());                        // without a save it stays as it is: a prettier view is not worth a town
+    else window.location.assign(url.toString());
   }
   const toggles = h('div.fc-toggles');
   const toggleDefs = [
@@ -70,7 +93,7 @@ export function createSettings(hud) {
     toggleEls.push([b, get]);
     toggles.appendChild(b);
   }
-  const graphicsSection = h('div.fc-set-section', h('div.fc-set-label', 'Graphics'), qualitySeg, h('div.fc-set-hint', 'Quality presets reload the game. Effects toggle instantly.'), toggles);
+  const graphicsSection = h('div.fc-set-section', h('div.fc-set-label', 'Graphics'), qualitySeg, h('div.fc-set-hint', 'Another quality loads the game again and goes on where you were. Effects toggle instantly.'), toggles);
 
   // ---- performance (perfguard: hardware detection + the runtime frame-time guard) ----
   // A visitor on unknown hardware needs to see WHY the game picked a preset, and be able to
@@ -122,12 +145,13 @@ export function createSettings(hud) {
   const closeBtn = h('button.fc-info-close', { 'aria-label': 'Close settings', onClick: () => close() }, svg(icon('close')));
   const el = h('div.fc-panel.fc-settings', { role: 'dialog', 'aria-label': 'Settings' },
     h('div.fc-set-head', svg(icon('settings')), h('h3', 'Settings'), closeBtn),
-    timeSection, weatherSection, graphicsSection, performanceSection, interfaceSection,
+    townSection, timeSection, weatherSection, graphicsSection, performanceSection, interfaceSection,
   );
   hud.root.appendChild(el);
 
   function refreshToggles() { for (const [b, get] of toggleEls) setClass(b, 'is-on', !!get()); }
   function refresh() {
+    refreshTown();
     if (!dragging) range.value = String(((world.time.hour % 24) + 24) % 24);
     setText(timeLabel, `${fmtClock(world.time.hour)} · ${dayPhase(world.time.hour)}`);
     for (const w of WEATHERS) setClass(weatherBtns[w], 'is-on', world.env.weather === w);

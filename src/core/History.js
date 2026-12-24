@@ -108,11 +108,14 @@ export class History {
     return entry;
   }
 
+  /** What was just changed reaches everybody at once instead of over the next frames. */
+  settle() { for (const n of SETTLE) if (this.keepers[n] && this.keepers[n].settle) this.keepers[n].settle(); }
+
   _record(entry, action) {
     const { economy } = this.world, money = economy.money, had = holding(economy);
     this._busy = true;
     try { return action(); } finally {
-      for (const n of SETTLE) if (this.keepers[n] && this.keepers[n].settle) this.keepers[n].settle();
+      this.settle();
       this._busy = false;
       entry.spent += money - economy.money;
       for (const m of MATERIAL_IDS) entry.used[m] += (had[m] || 0) - ((economy.stock && economy.stock[m]) || 0);
