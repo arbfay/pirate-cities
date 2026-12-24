@@ -19,6 +19,7 @@
  * (two LOD rings). Growth advances with the game clock (world.time.elapsedGameSeconds).
  */
 import * as THREE from 'three';
+import { Unopened } from '../../core/Save.js';
 import { makeRng, hash2, hashString } from '../../shared/random.js';
 import { createMaterials } from './materials.js';
 import { makeGeometries } from './geometry.js';
@@ -473,12 +474,13 @@ const saved = {
   }),
   load({ next, rng: state, clock, list }) {
     const lots = new Map(currentLots().map((l) => [l.id, l]));
+    let homeless = 0;
     nextId = next;
     rng.state = state;
     ({ lastGameT, growthAcc, dayAcc, reconcileAcc } = clock);
     for (const { extra: { duration, minCap, plinth, site, poly }, ...b } of list) {
       const lot = lots.get(b.lotId);
-      if (!lot || !TYPES.includes(b.type)) continue;
+      if (!lot || !TYPES.includes(b.type)) { homeless++; continue; }
       const e = { b, lot, site: { ...site, x: b.x, z: b.z, yaw: b.yaw, poly: poly || lot.poly }, recipe: null, refs: [], detail: null, detailStep: -1, plinth, duration, minCap };
       applyRecipe(e);
       entries.set(b.id, e);
@@ -489,6 +491,7 @@ const saved = {
       mount(e);
     }
     for (const lot of lots.values()) if (lot.buildingId != null && !entries.has(lot.buildingId)) lot.buildingId = null;
+    if (homeless > list.length / 20) throw new Unopened('Its houses no longer fit on their plots.');       // better closed than empty
     detailDirty = true;
     bump();
     emit('buildings:changed');

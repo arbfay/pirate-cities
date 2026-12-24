@@ -1,10 +1,10 @@
 /**
  * saves — keeps the player's town (`world.saves.api`).
  *
- * The game saves by itself: every EVERY seconds if anything has happened (a new town after FIRST), when the player looks away from the page, and before
- * it is loaded again. A town has one place for that, so there is always one, up to date. `copy()` puts one beside it that stays as it
- * is; going on from a copy starts a place of its own. Nothing is saved unasked before the player has done something, so a look at the
- * demo port leaves no trace.
+ * The game saves by itself: every EVERY seconds if anything has happened (a new town after FIRST), when the player looks away
+ * from the page, and before it is loaded again. A town has one place for that, always up to date. `copy()` puts one beside it that
+ * stays as it is; going on from a copy starts a place of its own. Nothing is saved unasked before the player has done something, so
+ * a look at the demo port leaves no trace.
  *
  *   now({ quiet }) → true or false      copy()      file()      leave() to the start screen      again(url) the page anew, same town
  *   state → { at, busy, why }           `why` it is not being saved, in words
@@ -40,6 +40,8 @@ export async function init(c) {
   engine.onAfterRender(() => { if (wanted.length && engine.renderEnabled) { picture = paint(engine.renderer.domElement) || picture; for (const go of wanted.splice(0)) go(); } });
   document.addEventListener('visibilitychange', away);
   window.addEventListener('pagehide', away);
+  // back again through the browser's history, just as it was: by now the town may have gone on somewhere else
+  window.addEventListener('pageshow', (e) => { if (e.persisted) window.location.reload(); });
 }
 
 /** Nobody else may write over this town: if it is open in another tab as well, this one goes on beside it. */

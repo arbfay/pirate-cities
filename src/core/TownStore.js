@@ -15,7 +15,7 @@ import { trouble } from './Save.js';
 const NAME = 'pirate-cities', LIST = 'towns', TEXT = 'texts', ASKED = 'pirate-cities.open', WHY = 'pirate-cities.why', GAME = 'Pirate Cities';
 let opening = null;
 
-/** For the same reason a town is cut in pieces: anything longer than 64 kB is only fetched from the page later on. */
+/** A town is cut in pieces: anything longer than 64 kB a browser only fetches from the page later on, when it may be gone (see `change`). */
 const PIECE = 30000;
 const pieces = (id) => IDBKeyRange.bound(`${id}/`, `${id}/~`), piece = (id, n) => `${id}/${String(n).padStart(5, '0')}`;
 

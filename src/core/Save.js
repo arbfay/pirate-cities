@@ -8,7 +8,7 @@
  *   finish(part)    once everything stands (optional): what the others have disturbed on the way
  *   start(part)     the player sees the town (optional): let it run on
  *
- *   write()         → text       await read(text)      start()        keep(name, part)
+ *   write() → text         read(text)         start()         keep(name, part)
  *
  * What a part holds may change with the game, but towns people have saved must open for good. Whoever changes what an old
  * part means raises VERSION and adds to UPDATES how a town of the version before becomes one of the new. The same goes for the
