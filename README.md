@@ -128,7 +128,13 @@ Open the treasury (**T**) to see where it all comes from and goes to.
 
 ## Ships, the Crown and the pirates
 
-Once some thirty people live in your town, ships begin to call. Each one drops anchor as near as the water allows, up the river too, with an offer, and leaves after two or three days, or one day if the captain is in no mood to wait. Click a ship, or press **8** for the harbour, to see what she wants. Jetties go up by themselves as you build warehouses, and busy warehouses bring more ships.
+Once some thirty people live in your town, ships begin to call. Each one drops anchor as near as the water allows, up the river too, with an offer, and leaves after two or three days, or one day if the captain is in no mood to wait. Jetties go up by themselves as you build warehouses, and busy warehouses bring more ships.
+
+![Offers over the masts of three ships, and the card of a navy captain who wants to buy provisions](assets/harbour.jpg)
+
+**What they want is written over their masts:** whose ship it is, the goods, and the gold you would get or pay. The ring runs out as her stay does. Click it, or the ship, and her card shows the price next to the usual one, who will like the deal and who won't, and the answers. You can go on building meanwhile: nothing is bought or sold unless you say so. Only an inspector and pirates who want tribute open their card by themselves, because they take silence for an answer.
+
+Press **8** for the harbour. It takes you to the ships if they are out of sight, and shows what both sides think of you, what waits in the warehouses and the charters you have signed.
 
 **Everything has two buyers.** Half of the provisions, tobacco, dye-wood and copper you make goes into the warehouses until they are full. Passing merchants take the rest at the usual price.
 
@@ -143,7 +149,9 @@ Once some thirty people live in your town, ships begin to call. Each one drops a
 - **Turning a ship away** costs a little standing with her side and pleases the other.
 - **An inspector wants an answer.** Pay the fine, or lose a good deal of standing. A town the Crown already dislikes also gets a frigate across its harbour mouth for four days.
 
-**Charters.** At 40, 120, 300, 700, 1,500 and 3,000 people your town reaches a new rank and faces a question, such as "Who may trade here?". Three charters answer it: one from the Crown, one from the pirates and one of the town's own. You sign one, for good. It brings gold at once and a lasting advantage, and the later ones need good standing with the side that offers them. There is no hurry: a question stays open until you decide. But a charter doesn't make its side like you any better, so good standing has to come from your deals and your streets.
+**Charters.** At 40, 120, 300, 700, 1,500 and 3,000 people your town reaches a new rank and faces a question, such as "Who may trade here?". Three cards answer it: one from the Crown, one from the pirates and one of the town's own. The clock waits while you choose. You sign one, for good. It brings gold at once and a lasting advantage, and the later ones need good standing with the side that offers them. There is no hurry: a question stays open until you decide. But a charter doesn't make its side like you any better, so good standing has to come from your deals and your streets.
+
+![Three cards that answer a new rank's question, each with a picture, its gold and what it changes](assets/charters.jpg)
 
 ![Fireworks over the port and a banner with its new rank](assets/new-rank.jpg)
 
@@ -153,8 +161,6 @@ Once some thirty people live in your town, ships begin to call. Each one drops a
 - Shops and trading houses toss a coin for every ƒ10 they bring in, so a busy market glitters.
 - Houses sparkle when they are improved.
 - A new rank gets three guns and fireworks, more of them the higher the rank.
-
-![The harbour panel over the port, with standing, three offers and a pirate galleon at anchor](assets/harbour.jpg)
 
 ## Running the port
 
@@ -209,7 +215,8 @@ Towns are kept in your browser, so clearing its data clears them too, and some b
 | Back to where you landed | Home |
 | Roads / zoning / land | 1 / 2 / 3 |
 | Services / parks / demolish / charts | 4 / 5 / 6 / 7 |
-| Harbour: ships, standing and charters | 8 or B, or click a ship |
+| Harbour: ships, standing and warehouses | 8 or B |
+| What a ship wants | Click her, or the bubble over her mast |
 | Place a service off the street, at any angle | Shift, then comma or period to turn it |
 | Turn a decoration before placing it | Comma or period |
 | Brush size for zones, parks, fields, woods and quarries | [ and ] |

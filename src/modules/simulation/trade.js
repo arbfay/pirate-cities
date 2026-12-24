@@ -9,14 +9,14 @@
  *   hours                counts game hours; `at` and `until` of ships are given in it
  *   standing             { crown, pirates }, 0..100. It drifts to where the town itself puts it (shared/trade.js, homeOf)
  *   store, room, made    goods waiting in the warehouses, room for each kind, loads a week that are made of each
- *   ships                { id, name, captain, side, hull, state: 'arriving'|'anchored'|'leaving', at, until, mooring, over, offer }
+ *   ships                { id, name, captain, side, hull, state: 'arriving'|'anchored'|'leaving', at, since, until, mooring, over, offer }; at anchor from hour `since` to `until`
  *   grainFor, closedFor, rowdyFor, robbedFor, blockedFor, taughtFor, seen     hours that something still lasts (`seen`: that the Crown has heard of a deal with pirates)
  *   trouble              0..1, what crews ashore add to disorder and theft
  *   deals                [{ hour, side, pay }] of the last week
  *   charters             { signed: [id], pending: [rank] }
  * What it all changes is boiled down to `economy.perks` (PLAIN in shared/trade.js lists every key), which the economy reads.
  *
- * Pure: the ships are drawn by the harbour module, the panel is in ui/harbour.js.
+ * Pure: the ships are drawn by the harbour module, what they want is shown by ui/masts.js and ui/shipcard.js.
  */
 import { CHARTERS, GOOD_IDS, KEPT, PLAIN, SAILING, SIDES, SIDE_IDS, SIGNED, START_STANDING, STORE, STORE_PER_HAND, homeOf, levelOf, noGoods, perksOf } from '../../shared/trade.js';
 import { clamp, clamp01 } from '../../shared/math.js';
@@ -162,9 +162,9 @@ export class Trade {
   }
   _anchor(ship) {
     const t = this.state, kind = OFFERS[ship.offer.kind], [a, b] = kind.brief ? BRIEF : STAY;
-    ship.state = 'anchored';
+    ship.state = 'anchored'; ship.since = t.hours;
     ship.until = t.hours + Math.round(a + (b - a) * this.rng());
-    this._tell({ kind: ship.side, icon: SIDES[ship.side].icon, title: `${kind.title(ship.offer, ship)}: the ${ship.name}`, text: kind.says(ship.offer, ship), open: 'harbour', ship: ship.id });
+    this._tell({ kind: ship.side, icon: SIDES[ship.side].icon, title: `${kind.title(ship.offer, ship)}: the ${ship.name}`, text: kind.says(ship.offer, ship), open: 'harbour', ship: ship.id, filed: !kind.unasked, urgent: !!kind.unasked });       // her bubble says it
     this._changed(ship);
   }
   _sail(ship) { ship.state = 'leaving'; ship.at = this.state.hours + SAILING; this._changed(ship); }

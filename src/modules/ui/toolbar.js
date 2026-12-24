@@ -28,7 +28,7 @@ export function createToolbar(hud) {
   // not a tool: who lies at anchor, and what they want (harbour.js)
   const shipBadge = h('span.fc-badge');
   const harbourBtn = h('button.fc-cat.fc-harbour-btn', { style: { '--cat': '#e2b84a' }, 'aria-label': 'Harbour', 'aria-expanded': 'false', onClick: () => hud.harbour.toggle() }, h('i.fc-cat-notch'), h('span.fc-cat-plate', svg(icon('ship'))), h('span.fc-cat-label', 'Harbour'), h('span.fc-key', '8'), shipBadge);
-  tooltip.attach(harbourBtn, () => ({ icon: 'ship', color: '#e2b84a', title: 'Harbour', key: '8', desc: 'Ships that lie at anchor and what they offer, what the Crown and the pirates think of you, and the town’s charters.' }));
+  tooltip.attach(harbourBtn, () => ({ icon: 'ship', color: '#e2b84a', title: 'Harbour', key: '8', desc: 'The ships at anchor, what the Crown and the pirates think of you, what waits in the warehouses, and the town’s charters.' }));
   dock.appendChild(harbourBtn);
   /** `n` things wait for an answer. */
   function refreshHarbour(n) { setText(shipBadge, String(n)); setClass(harbourBtn, 'has-ships', n > 0); }

@@ -57,6 +57,18 @@ export function svg(markup, cls) {
   return wrap;
 }
 
+/**
+ * A click handler for buttons that make things move: what a click does can put another button under the pointer, so the second
+ * half of a double click is not for that one. `settle()` says that something has just moved by itself.
+ */
+const SETTLE = 400;
+let settled = 0;
+export const settle = () => { settled = performance.now(); };
+export const act = (fn) => (e) => { if (e.timeStamp - settled < SETTLE) return; settled = e.timeStamp; fn(e); };
+
+/** “2 days”, “7 hours” */
+export const fmtHours = (n) => (n >= 36 ? `${Math.round(n / 24)} days` : n >= 2 ? `${Math.round(n)} hours` : 'an hour');
+
 /** Set text only when it changed (avoids layout churn every frame). */
 export function setText(el, text) {
   if (el && el.textContent !== text) el.textContent = text;

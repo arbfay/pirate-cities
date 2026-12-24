@@ -34,7 +34,7 @@ export function createCheer(hud) {
     if (at) {
       const p = ctx.cameraController.target.clone().set(at.x, at.y, at.z).project(ctx.camera), x = (p.x * 0.5 + 0.5) * window.innerWidth, y = (0.5 - p.y * 0.5) * window.innerHeight;
       const under = document.elementFromPoint(x, y);
-      if (p.z < 1 && !(under && hud.root.contains(under) && under.closest('.fc-panel'))) from = { x, y };
+      if (p.z < 1 && !(under && hud.root.contains(under) && under.closest('.fc-panel, .fc-card, .fc-choose'))) from = { x, y };
     }
     from = from || pressed() || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
     return { x: from.x / z, y: from.y / z };
